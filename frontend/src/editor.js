@@ -754,7 +754,7 @@ export async function editSession(node, parentId = '', startSection = '', multi 
       out.push(h('div', { class: 'grid2' },
         field('For SSH sessions', cmd('ssh', 'ssh -l <USER> -p <PORT> <HOST>')),
         field('For telnet sessions', cmd('telnet', 'telnet <HOST> <PORT>'))),
-        h('p', { class: 'hint', style: { color: 'var(--faint)' }, text: 'Empty uses the command shown, which works on Linux, macOS and Cisco IOS, IOS XE and NX-OS. One ssh, telnet or connect command with <USER>, <HOST> and <PORT>, for example telnet <HOST> /vrf MGMT.' }));
+        h('p', { class: 'hint', style: { color: 'var(--faint)' }, text: 'A command for every session that goes through here: YACM puts each one\'s address, port and user name in place of <HOST>, <PORT> and <USER>, so do not type an address. Empty uses the command shown, which works on Linux, macOS and Cisco IOS, IOS XE and NX-OS. One ssh, telnet or connect command, for example telnet <HOST> /vrf MGMT. Then pick this session as the jump host of the devices behind it.' }));
     }
     return out;
   }
