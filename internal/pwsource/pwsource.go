@@ -9,6 +9,7 @@ package pwsource
 import (
 	"context"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -70,6 +71,15 @@ func (k *KeePass) Password(ref string) (string, error) {
 		return "", err
 	}
 	return e.GetPassword(), nil
+}
+
+// UserName returns the user name of the entry ref ("" when it has none).
+func (k *KeePass) UserName(ref string) (string, error) {
+	e, err := k.find(ref)
+	if err != nil {
+		return "", err
+	}
+	return e.GetContent("UserName"), nil
 }
 
 func (k *KeePass) find(ref string) (*gokeepasslib.Entry, error) {
@@ -206,20 +216,49 @@ func (b *Bitwarden) Lock() {
 
 // Password returns the password of item ref (its name or ID).
 func (b *Bitwarden) Password(ctx context.Context, ref string) (string, error) {
+	out, err := b.get(ctx, "password", ref)
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimRight(string(out), "\r\n"), nil
+}
+
+// UserName returns the login user name of item ref ("" when it has none).
+func (b *Bitwarden) UserName(ctx context.Context, ref string) (string, error) {
+	out, err := b.get(ctx, "item", ref)
+	if err != nil {
+		return "", err
+	}
+	var item struct {
+		Login *struct {
+			Username string `json:"username"`
+		} `json:"login"`
+	}
+	if err := json.Unmarshal(out, &item); err != nil {
+		return "", fmt.Errorf("Bitwarden item %q: %w", ref, err)
+	}
+	if item.Login == nil {
+		return "", nil
+	}
+	return item.Login.Username, nil
+}
+
+// get runs bw get what ref with the session.
+func (b *Bitwarden) get(ctx context.Context, what, ref string) ([]byte, error) {
 	b.mu.Lock()
 	s := b.session
 	b.mu.Unlock()
 	if s == "" {
-		return "", errors.New("Bitwarden is locked")
+		return nil, errors.New("Bitwarden is locked")
 	}
 	if strings.TrimSpace(ref) == "" || strings.HasPrefix(ref, "-") {
-		return "", errors.New("give the Bitwarden item's name or ID")
+		return nil, errors.New("give the Bitwarden item's name or ID")
 	}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	out, err := runBW(ctx, b.program(), []string{"BW_SESSION=" + s}, "get", "password", ref)
+	out, err := runBW(ctx, b.program(), []string{"BW_SESSION=" + s}, "get", what, ref)
 	if err != nil {
-		return "", fmt.Errorf("Bitwarden item %q: %w", ref, err)
+		return nil, fmt.Errorf("Bitwarden item %q: %w", ref, err)
 	}
-	return strings.TrimRight(string(out), "\r\n"), nil
+	return out, nil
 }

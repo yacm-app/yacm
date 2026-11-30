@@ -81,11 +81,31 @@ func (a *App) UnlockBitwarden(password string) error {
 // Bitwarden session.
 func (a *App) LockPasswordManagers() { a.pm.lock() }
 
-// CheckSecretSource looks an entry up (for the profile editor). It never
-// returns the password.
-func (a *App) CheckSecretSource(src store.SecretSource) error {
-	_, err := a.sourcePassword(context.Background(), &src)
-	return err
+// CheckSecretSource looks an entry up (for the profile editor) and returns
+// its user name ("" when it has none), which the editor puts in the
+// profile. It never returns the password.
+func (a *App) CheckSecretSource(src store.SecretSource) (string, error) {
+	ctx := context.Background()
+	if _, err := a.sourcePassword(ctx, &src); err != nil {
+		return "", err
+	}
+	switch src.Kind {
+	case "keepass":
+		a.pm.mu.Lock()
+		kp := a.pm.kp
+		a.pm.mu.Unlock()
+		if kp != nil {
+			u, _ := kp.UserName(src.Ref)
+			return u, nil
+		}
+	case "bitwarden":
+		u, err := a.pm.bw.UserName(ctx, src.Ref)
+		if err != nil {
+			applog.Warnf("Bitwarden item %q: no user name: %v", src.Ref, err)
+		}
+		return u, nil
+	}
+	return "", nil
 }
 
 func (a *App) sourcePassword(ctx context.Context, src *store.SecretSource) (string, error) {

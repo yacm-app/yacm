@@ -12,7 +12,7 @@ export interface Backend {
   ChangeDataFolder(a1: string, a2: string): Promise<void>;
   ChangeMasterPassword(a1: string, a2: string): Promise<void>;
   CheckForUpdate(): Promise<any>;
-  CheckSecretSource(a1: any): Promise<void>;
+  CheckSecretSource(a1: any): Promise<string>;
   ChooseDirectory(a1: string): Promise<string>;
   ChooseFile(a1: string, a2: string): Promise<string>;
   ChooseFiles(a1: string, a2: string): Promise<string[]>;
