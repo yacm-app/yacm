@@ -25,7 +25,7 @@ func ValidOnwardCommand(c string) error {
 		rest = strings.ReplaceAll(rest, tok, "x")
 	}
 	if !strings.Contains(c, "<HOST>") {
-		return errors.New("the command on the jump host needs <HOST> where the device's address goes")
+		return errors.New("the command on the jump host needs <HOST>: YACM puts there the address of each session that goes through it")
 	}
 	if strings.ContainsAny(rest, ";|&`$()<>{}\\\"'*?!") {
 		return fmt.Errorf("the command on the jump host %q may only hold words, options and <USER>, <HOST>, <PORT>", c)
