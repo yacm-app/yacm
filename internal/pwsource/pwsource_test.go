@@ -29,7 +29,9 @@ func writeKDBX(t *testing.T, password string) (string, gokeepasslib.UUID) {
 	t.Helper()
 	core := gokeepasslib.NewGroup()
 	core.Name = "Core"
-	core.Entries = append(core.Entries, entry("tacacs", "core-secret"), entry("shared", "a"))
+	tacacs := entry("tacacs", "core-secret")
+	tacacs.Values = append(tacacs.Values, gokeepasslib.ValueData{Key: "UserName", Value: gokeepasslib.V{Content: "jsmith"}})
+	core.Entries = append(core.Entries, tacacs, entry("shared", "a"))
 	lab := gokeepasslib.NewGroup()
 	lab.Name = "Lab"
 	lab.Entries = append(lab.Entries, entry("tacacs", "lab-secret"), entry("shared", "b"), entry("only-here", "unique"))
@@ -76,6 +78,12 @@ func TestKeePass(t *testing.T) {
 	if _, err := kp.Password("Core/none"); err == nil {
 		t.Fatal("a missing entry was found")
 	}
+	if u, err := kp.UserName("Core/tacacs"); err != nil || u != "jsmith" {
+		t.Fatalf("user name %q %v", u, err)
+	}
+	if u, err := kp.UserName("only-here"); err != nil || u != "" {
+		t.Fatalf("an entry without a user name: %q %v", u, err)
+	}
 }
 
 func TestBitwarden(t *testing.T) {
@@ -91,6 +99,9 @@ func TestBitwarden(t *testing.T) {
 		case "get":
 			if env[0] != "BW_SESSION=SESSIONKEY" {
 				return nil, errors.New("locked")
+			}
+			if args[1] == "item" {
+				return []byte(`{"name":"core tacacs","login":{"username":"jsmith","password":"item-secret"}}`), nil
 			}
 			return []byte("item-secret\n"), nil
 		}
@@ -112,6 +123,9 @@ func TestBitwarden(t *testing.T) {
 	last := got[len(got)-1]
 	if strings.Join(last[2:], " ") != "get password core tacacs" {
 		t.Fatalf("bw called as %q", last)
+	}
+	if u, err := b.UserName(context.Background(), "core tacacs"); err != nil || u != "jsmith" {
+		t.Fatalf("user name %q %v", u, err)
 	}
 	if _, err := b.Password(context.Background(), "--raw"); err == nil {
 		t.Fatal("an option as item name")

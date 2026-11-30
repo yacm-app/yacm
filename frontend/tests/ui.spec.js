@@ -1895,10 +1895,13 @@ test('a credential profile can take its password from KeePass, checked after unl
   await expect(unlock).toContainText('wrong master password');
   await unlock.locator('input').fill('kp-master');
   await unlock.getByRole('button', { name: 'Unlock' }).click();
-  await expect(dlg).toContainText('Found. The password is read from there each time it is needed.');
+  await expect(dlg).toContainText('Found. User name jsmith taken from the entry; the password is read from there each time it is needed.');
+  // Check puts the entry's user name in the profile.
+  await expect(dlg.locator('.field', { hasText: 'User name' }).first().locator('input')).toHaveValue('jsmith');
   await dlg.getByRole('button', { name: 'Create profile' }).click();
   const [out, secrets] = (await calls(page, 'SaveCredential')).at(-1).args;
   expect(out.source).toEqual({ kind: 'keepass', ref: 'Network/tacacs' });
+  expect(out.user).toBe('jsmith');
   expect(secrets.password).toBe(null);
   expect(errors).toEqual([]);
 });

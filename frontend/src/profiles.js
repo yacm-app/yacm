@@ -94,8 +94,13 @@ export function editProfile(c, after, preset = {}) {
         try {
           const st = await api.PasswordManagerStatus();
           if (!(kind === 'keepass' ? st.keepassUnlocked : st.bitwardenUnlocked) && !(await unlockManager(kind))) { status.textContent = ''; return; }
-          await api.CheckSecretSource({ kind, ref: p.source.ref.trim() });
-          status.textContent = 'Found. The password is read from there each time it is needed.';
+          const entryUser = await api.CheckSecretSource({ kind, ref: p.source.ref.trim() });
+          // The entry's user name goes into the profile once; the password
+          // stays in the password manager.
+          if (entryUser) user.value = entryUser;
+          status.textContent = entryUser
+            ? `Found. User name ${entryUser} taken from the entry; the password is read from there each time it is needed.`
+            : 'Found. The password is read from there each time it is needed.';
         } catch (e) { status.textContent = errMsg(e); }
       } } });
       methodBox.append(h('label', { class: 'field mono' }, h('span', { text: kind === 'keepass' ? 'KeePass entry' : 'Bitwarden item' }), h('div', { class: 'with-btn' }, ref, check), status),

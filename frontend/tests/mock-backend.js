@@ -87,7 +87,7 @@
     UnlockKeePass: pw => { if (pw !== 'kp-master') throw new Error('the KeePass database could not be opened (wrong master password or key file?)'); pm.keepass = true; return null; },
     UnlockBitwarden: () => { pm.bitwarden = true; return null; },
     LockPasswordManagers: () => { pm.keepass = pm.bitwarden = false; return null; },
-    CheckSecretSource: src => { if (src.ref !== 'Network/tacacs') throw new Error(`no KeePass entry "${src.ref}"`); return null; },
+    CheckSecretSource: src => { if (src.ref !== 'Network/tacacs') throw new Error(`no KeePass entry "${src.ref}"`); return 'jsmith'; },
     LocalFolderSorts: () => localSorts,
     SetFolderSort: (id, sort) => {
       const n = nodes.find(x => x.id === id);

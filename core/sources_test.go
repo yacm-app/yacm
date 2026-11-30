@@ -19,6 +19,7 @@ func testKDBX(t *testing.T) string {
 	e := gokeepasslib.NewEntry()
 	e.Values = append(e.Values,
 		gokeepasslib.ValueData{Key: "Title", Value: gokeepasslib.V{Content: "tacacs"}},
+		gokeepasslib.ValueData{Key: "UserName", Value: gokeepasslib.V{Content: "jsmith"}},
 		gokeepasslib.ValueData{Key: "Password", Value: gokeepasslib.V{Content: "from-keepass", Protected: w.NewBoolWrapper(true)}})
 	g := gokeepasslib.NewGroup()
 	g.Name = "Network"
@@ -52,7 +53,7 @@ func TestKeePassProfile(t *testing.T) {
 	if v := a.secret(store.SecretCredPassword(c.ID)); v != "" {
 		t.Fatalf("a locked KeePass answered %q", v)
 	}
-	if err := a.CheckSecretSource(*c.Source); err == nil {
+	if _, err := a.CheckSecretSource(*c.Source); err == nil {
 		t.Fatal("check passed while locked")
 	}
 	if err := a.UnlockKeePass("wrong"); err == nil {
@@ -63,6 +64,10 @@ func TestKeePassProfile(t *testing.T) {
 	}
 	if v := a.secret(store.SecretCredPassword(c.ID)); v != "from-keepass" {
 		t.Fatalf("password %q", v)
+	}
+	// Check gives the entry's user name for the profile.
+	if u, err := a.CheckSecretSource(*c.Source); err != nil || u != "jsmith" {
+		t.Fatalf("check: %q %v", u, err)
 	}
 	if !a.PasswordManagerStatus().KeePassUnlocked {
 		t.Fatal("status says locked")

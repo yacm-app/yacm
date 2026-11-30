@@ -107,7 +107,8 @@ Hovering shows each label.
   one) or from Bitwarden (through its `bw` command line program, signed in
   once with `bw login`) instead of the YACM vault: *Password kept in* >
   *KeePass* or *Bitwarden*, with the entry (KeePass: `Group/Title`, a title or
-  its UUID; Bitwarden: the item's name or ID) and *Check*. The database is
+  its UUID; Bitwarden: the item's name or ID) and *Check*, which also puts the
+  entry's user name in the profile. The database is
   chosen in Settings > Integrations. YACM only reads it, asks for its master
   password when a session first needs it, and locks it with the vault; the
   password is read each time it is needed, so a change in KeePass or
