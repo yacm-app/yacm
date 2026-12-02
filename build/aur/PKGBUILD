@@ -1,0 +1,34 @@
+# Maintainer: The YACM Authors <support@yacm.app>
+# Built from build/aur/PKGBUILD in https://github.com/yacm-app/yacm
+
+pkgname=yacm-bin
+pkgver=1.2.0
+pkgrel=1
+pkgdesc='SSH, telnet and serial connection manager for network engineers'
+arch=('x86_64')
+url='https://yacm.app'
+license=('GPL-3.0-or-later')
+depends=('gdk-pixbuf2' 'glib2' 'glibc' 'gtk3' 'hicolor-icon-theme' 'libsoup3' 'webkit2gtk-4.1')
+provides=('yacm')
+conflicts=('yacm')
+options=('!strip' '!debug')
+_raw="https://raw.githubusercontent.com/yacm-app/yacm/v${pkgver}"
+source=("https://github.com/yacm-app/yacm/releases/download/v${pkgver}/yacm-${pkgver}-linux-amd64.tar.gz"
+        "yacm-${pkgver}.desktop::${_raw}/build/linux/yacm.desktop"
+        "yacm-${pkgver}.svg::${_raw}/build/icon.svg"
+        "yacm-${pkgver}.png::${_raw}/build/appicon-256.png")
+sha256sums=('fccdbf03daf12f1960804e65be0474489e30482e53320c2fc1c8f921a7876b57'
+            '7302e71dd5d5b60a9d5f8788ddcf715334f7fa43d75cca245ce2b504df2892f4'
+            'dcc2f578a2d29bd5e8b6ab527548d36f371895e11c339c2d203e3ec9a35144de'
+            '8f715a951fcb5262a64e2098a7c897d59b5ce8aeb32e7424593e681dc4777de9')
+
+package() {
+  cd "yacm-${pkgver}-linux-amd64"
+  install -Dm755 yacm "${pkgdir}/usr/bin/yacm"
+  install -Dm644 README.md THIRD-PARTY-NOTICES.txt -t "${pkgdir}/usr/share/doc/yacm/"
+  # The additional terms under GPLv3 section 7.
+  install -Dm644 NOTICE.md -t "${pkgdir}/usr/share/licenses/${pkgname}/"
+  install -Dm644 "${srcdir}/yacm-${pkgver}.desktop" "${pkgdir}/usr/share/applications/yacm.desktop"
+  install -Dm644 "${srcdir}/yacm-${pkgver}.svg" "${pkgdir}/usr/share/icons/hicolor/scalable/apps/yacm.svg"
+  install -Dm644 "${srcdir}/yacm-${pkgver}.png" "${pkgdir}/usr/share/icons/hicolor/256x256/apps/yacm.png"
+}

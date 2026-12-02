@@ -40,3 +40,20 @@ choco push yacm.<version>.nupkg --source https://push.chocolatey.org/ --api-key 
 
 A new package waits for moderation (automatic checks, then a person),
 usually a few days; updates of an approved package go faster.
+
+## AUR (Arch Linux)
+
+`aur/` is the `yacm-bin` package: the Linux tar.gz of a release, with the
+menu entry and icons from the tag. The *AUR package* workflow builds it in an
+Arch Linux container on every pull request that changes it.
+
+First time, with an account on aur.archlinux.org and an SSH key added there:
+
+```sh
+git clone ssh://aur@aur.archlinux.org/yacm-bin.git
+cp build/aur/PKGBUILD build/aur/.SRCINFO yacm-bin/
+cd yacm-bin && git add PKGBUILD .SRCINFO && git commit -m "yacm-bin 1.2.0" && git push
+```
+
+After each release: the script above updates both files; commit and push
+them to the AUR the same way.

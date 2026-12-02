@@ -1,0 +1,33 @@
+# Builds the AUR package (build/aur) in an Arch Linux container: .SRCINFO
+# must match the PKGBUILD, the sources must match their SHA-256, and namcap
+# checks the result. Runs on pull requests that change it and by hand.
+name: AUR package
+
+on:
+  pull_request:
+    paths: ['build/aur/**', '.github/workflows/aur.yml']
+  workflow_dispatch:
+
+permissions: read-all
+
+jobs:
+  build:
+    if: ${{ !github.event.repository.private }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    container: archlinux:base-devel
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Build and check
+        run: |
+          pacman -Syu --noconfirm --needed namcap gtk3 webkit2gtk-4.1
+          useradd -m builder
+          install -d -o builder /home/builder/pkg
+          install -o builder -m 644 build/aur/PKGBUILD build/aur/.SRCINFO /home/builder/pkg/
+          cd /home/builder/pkg
+          su builder -c 'makepkg --printsrcinfo' | diff -u .SRCINFO -
+          su builder -c 'makepkg --noconfirm'
+          namcap PKGBUILD
+          namcap yacm-bin-*.pkg.tar.zst
+          pacman -Qlp yacm-bin-*.pkg.tar.zst

@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 The YACM Authors. Additional terms under GPLv3 section 7: see NOTICE.md.
 
-// Sets the version and the SHA-256 of the Windows zips in the Scoop manifest
-// and the Chocolatey package after a release:
+// Sets the version and the SHA-256 of the release files in the Scoop
+// manifest, the Chocolatey package and the AUR package after a release:
 //   node build/package-managers.mjs 1.2.0 SHA256SUMS.txt
-// SHA256SUMS.txt is the release file of that version.
+// SHA256SUMS.txt is the release file of that version; the AUR package also
+// takes the menu entry and icons at the tag v<version>, which must be here.
 import { readFileSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 
 const version = (process.argv[2] || '').replace(/^v/, '');
 const sumsFile = process.argv[3];
@@ -53,4 +56,23 @@ edit('chocolatey/tools/chocolateyinstall.ps1', [
   [/x64   = '[0-9a-f]{64}'/, `x64   = '${x64}'`],
   [/arm64 = '[0-9a-f]{64}'/, `arm64 = '${arm64}'`],
 ]);
-console.log(`Scoop and Chocolatey files set to ${version}.`);
+
+// AUR: the Linux tar.gz, and the files at the tag.
+const linux = `yacm-${version}-linux-amd64.tar.gz`;
+if (!sums[linux]) { console.error(`${linux} is not in ${sumsFile}`); process.exit(1); }
+const atTag = f => createHash('sha256')
+  .update(execFileSync('git', ['show', `v${version}:${f}`], { maxBuffer: 1 << 26 })).digest('hex');
+const aur = [sums[linux], ...['build/linux/yacm.desktop', 'build/icon.svg', 'build/appicon-256.png'].map(atTag)];
+let pkgbuild = readFileSync(at('aur/PKGBUILD'), 'utf8')
+  .replace(/^pkgver=.*$/m, `pkgver=${version}`)
+  .replace(/^pkgrel=.*$/m, 'pkgrel=1')
+  .replace(/^sha256sums=\([^)]*\)/m, 'sha256sums=(' + aur.map(h => `'${h}'`).join('\n            ') + ')');
+writeFileSync(at('aur/PKGBUILD'), pkgbuild);
+let srcinfo = readFileSync(at('aur/.SRCINFO'), 'utf8')
+  .replace(/^\tpkgver = .*$/m, `\tpkgver = ${version}`)
+  .replace(/^\tpkgrel = .*$/m, '\tpkgrel = 1')
+  .replace(/(v|yacm-)\d+\.\d+\.\d+(?=[/.-])/g, `$1${version}`);
+let i = 0;
+srcinfo = srcinfo.replace(/^\tsha256sums = .*$/gm, () => `\tsha256sums = ${aur[i++]}`);
+writeFileSync(at('aur/.SRCINFO'), srcinfo);
+console.log(`Scoop, Chocolatey and AUR files set to ${version}.`);
