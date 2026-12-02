@@ -11,15 +11,15 @@ node build/package-managers.mjs 1.2.0 SHA256SUMS.txt   # the release file
 
 ## Scoop
 
-`scoop/yacm.json` is the manifest for the
-[Extras bucket](https://github.com/ScoopInstaller/Extras). Once it is
-there, the bucket's bot follows new releases by itself (`checkver`,
-`autoupdate` with the hashes from `SHA256SUMS.txt`).
-
-- First time: a pull request to ScoopInstaller/Extras adding
-  `bucket/yacm.json` (their template asks for a linked issue "yacm@1.2.0:
-  package request" and a check with `scoop install .\bucket\yacm.json`).
-- Then: nothing; `scoop update yacm` gets new versions.
+The [YACM bucket](https://github.com/yacm-app/scoop-bucket) has its own copy of
+the manifest and a workflow that moves it to each new release (checked against
+the release's build provenance); nothing to do here.
+`scoop/yacm.json` is the same manifest for the
+[Extras bucket](https://github.com/ScoopInstaller/Extras), once YACM is known
+well enough for it: a package request issue first, then a pull request adding
+`bucket/yacm.json` (title `yacm@<version>: Add new manifest`); its bot then
+follows new releases (`checkver`, `autoupdate` with the hashes from
+`SHA256SUMS.txt`).
 
 ## Chocolatey
 
