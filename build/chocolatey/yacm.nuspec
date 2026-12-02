@@ -2,7 +2,7 @@
 <package xmlns="http://schemas.microsoft.com/packaging/2015/06/nuspec.xsd">
   <metadata>
     <id>yacm</id>
-    <version>1.1.0</version>
+    <version>1.2.0</version>
     <title>YACM (Yet Another Connection Manager)</title>
     <authors>The YACM Authors</authors>
     <owners>yacm-app</owners>
@@ -11,7 +11,7 @@
     <projectSourceUrl>https://github.com/yacm-app/yacm</projectSourceUrl>
     <docsUrl>https://github.com/yacm-app/yacm/blob/main/docs/guide.md</docsUrl>
     <bugTrackerUrl>https://github.com/yacm-app/yacm/issues</bugTrackerUrl>
-    <releaseNotes>https://github.com/yacm-app/yacm/releases/tag/v1.1.0</releaseNotes>
+    <releaseNotes>https://github.com/yacm-app/yacm/releases/tag/v1.2.0</releaseNotes>
     <iconUrl>https://cdn.jsdelivr.net/gh/yacm-app/yacm@main/build/appicon-256.png</iconUrl>
     <licenseUrl>https://github.com/yacm-app/yacm/blob/main/LICENSE</licenseUrl>
     <requireLicenseAcceptance>false</requireLicenseAcceptance>

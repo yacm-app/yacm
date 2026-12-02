@@ -1,12 +1,12 @@
 $ErrorActionPreference = 'Stop'
 $toolsDir = Split-Path -Parent $MyInvocation.MyCommand.Definition
-$version = '1.1.0'
+$version = '1.2.0'
 
 $arm = $env:PROCESSOR_ARCHITECTURE -eq 'ARM64' -or $env:PROCESSOR_ARCHITEW6432 -eq 'ARM64'
 $arch = if ($arm) { 'arm64' } else { 'x64' }
 $sums = @{
-  x64   = '1e7b52e9444e4ac23030f732bcc037ac75397f44433f70e62383591cfeb838f0'
-  arm64 = '37da834f1f38814c39ac324e3051ac4a31e0196ca735fb50027c86aaa3941a61'
+  x64   = 'fa2e49d9c1b3319c1549d7fd87eb1e5462f59e1415acd6ee64dcd23a85af3936'
+  arm64 = 'bf4714eae3ecb43176bac59ffbaaadb0bd0e2e1c637d0d1e355bc8a2914b2bd0'
 }
 
 Install-ChocolateyZipPackage -PackageName $env:ChocolateyPackageName `
