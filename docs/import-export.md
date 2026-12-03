@@ -66,6 +66,23 @@ never crosses the network in clear text). The token can be kept in the
 vault; a kept token is only sent to the address it was saved with. Imported devices go into a new group whose defaults hold the chosen
 credential profile and jump host, so changing the group changes every device.
 
+The group remembers the query, so it can follow NetBox later: right click
+it > **Synchronise with NetBox…**. *Show changes* lists what would happen,
+then *Synchronise* does it (a backup is made first):
+
+- devices new in NetBox become sessions, in the site (and role) subgroups
+  that are already there;
+- a session whose device has another primary IP takes the new address;
+- a session whose device is no longer in NetBox is not deleted but tagged
+  *Not in NetBox*; the tag goes again if the device comes back.
+
+Names, logins and every other setting stay as you have them, and NetBox
+itself is never changed. Any other folder (an import from before 1.3, or
+sessions you added by hand) can be linked the same way with **Link to
+NetBox…**: its sessions are matched to devices by name, then by address,
+and the rest stay untouched. A copy of a synchronised session or folder is
+not linked.
+
 Both imports can give the new group a credential profile, a jump host and a
 user name for devices without one.
 

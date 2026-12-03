@@ -1905,3 +1905,32 @@ test('a credential profile can take its password from KeePass, checked after unl
   expect(secrets.password).toBe(null);
   expect(errors).toEqual([]);
 });
+
+test('a folder from NetBox synchronises after a preview', async ({ page }) => {
+  const syncPlan = { devices: 3, same: 1,
+    new: [{ name: 'core-sw3', to: '10.0.0.3' }], moved: [{ sessionId: 's2', name: 'core-sw2', from: '10.0.0.2', to: '10.0.0.22' }],
+    gone: [{ sessionId: 's1', name: 'core-sw1', from: '10.0.0.1' }], back: [], linked: [] };
+  const errors = await open(page, { syncPlan, nodes: [
+    { id: 'g1', parentId: '', name: 'DC Zagreb', isGroup: true, expanded: true, order: 0, netbox: { url: 'https://netbox.example.net/', site: 'zg', status: 'active', groupBy: 'site', protocol: 'ssh', synced: '2026-12-01T08:00:00Z' } },
+    { id: 's1', parentId: 'g1', name: 'core-sw1', order: 0, session: { protocol: 'ssh', host: '10.0.0.1', port: 22, netboxId: 'device/1' } },
+    { id: 's2', parentId: 'g1', name: 'core-sw2', order: 1, session: { protocol: 'ssh', host: '10.0.0.2', port: 22, netboxId: 'device/2' } },
+    { id: 'g2', parentId: '', name: 'Lab', isGroup: true, expanded: true, order: 1 },
+  ] });
+  await page.locator('#tree .row', { hasText: 'Lab' }).click({ button: 'right' });
+  await expect(page.getByRole('menu')).toContainText('Link to NetBox…');
+  await page.keyboard.press('Escape');
+  await page.locator('#tree .row', { hasText: 'DC Zagreb' }).click({ button: 'right' });
+  await page.getByRole('menu').getByText('Synchronise with NetBox…').click();
+  const dlg = page.getByRole('dialog');
+  await expect(dlg).toContainText('Linked to https://netbox.example.net/');
+  await expect(dlg.getByLabel('Site (slug, empty = all)')).toHaveValue('zg');
+  await dlg.getByRole('button', { name: 'Show changes' }).click();
+  await expect(dlg.locator('.sync-part[data-kind="moved"]')).toContainText('10.0.0.2 → 10.0.0.22');
+  await expect(dlg.locator('.sync-part[data-kind="gone"]')).toContainText('core-sw1');
+  await expect(dlg.locator('.sync-part[data-kind="new"]')).toContainText('core-sw3');
+  await dlg.getByRole('button', { name: 'Synchronise' }).click();
+  await expect(page.getByRole('dialog')).toContainText('DC Zagreb is synchronised with NetBox');
+  const [req] = (await calls(page, 'NetBoxSync')).at(-1).args;
+  expect(req).toMatchObject({ groupId: 'g1', url: 'https://netbox.example.net/', site: 'zg', status: 'active', protocol: 'ssh' });
+  expect(errors).toEqual([]);
+});

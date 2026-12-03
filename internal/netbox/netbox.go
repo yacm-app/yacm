@@ -16,6 +16,7 @@ import (
 	"net/http"
 	"net/url"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -301,6 +302,9 @@ func toDevice(o apiObject, kind string) Device {
 	return d
 }
 
+// Key names the NetBox object a session comes from ("device/12", "vm/7").
+func (d Device) Key() string { return d.Kind + "/" + strconv.Itoa(d.ID) }
+
 // Layout options for BuildNodes.
 const (
 	GroupBySite     = "site"
@@ -312,6 +316,13 @@ const (
 // grouped by site (and role). Every device gets "inherit" for the login,
 // jump host and algorithms so the import group's defaults apply.
 func BuildNodes(devs []Device, parentID, groupBy string, proto store.Protocol, port int) []*store.Node {
+	return BuildNodesInto(devs, parentID, groupBy, proto, port, nil)
+}
+
+// BuildNodesInto is BuildNodes for adding to an existing group: find
+// returns the ID of a subgroup that is already there (parent ID and name),
+// so only missing subgroups are made.
+func BuildNodesInto(devs []Device, parentID, groupBy string, proto store.Protocol, port int, find func(parentID, name string) (string, bool)) []*store.Node {
 	if proto != store.ProtoTelnet {
 		proto = store.ProtoSSH
 	}
@@ -328,6 +339,13 @@ func BuildNodes(devs []Device, parentID, groupBy string, proto store.Protocol, p
 			if id, ok := groups[key]; ok {
 				parent = id
 				continue
+			}
+			if find != nil {
+				if id, ok := find(parent, path[i]); ok {
+					groups[key] = id
+					parent = id
+					continue
+				}
 			}
 			g := &store.Node{ID: store.NewID(), IsGroup: true, Name: path[i], ParentID: parent, Order: order[parent]}
 			order[parent]++
@@ -361,7 +379,7 @@ func BuildNodes(devs []Device, parentID, groupBy string, proto store.Protocol, p
 			desc = append(desc, "virtual machine")
 		}
 		n := &store.Node{ID: store.NewID(), ParentID: parent, Name: d.Name, Description: strings.Join(desc, " · "), Order: order[parent],
-			Session: &store.Session{Protocol: proto, Host: d.Host, Port: port, CredentialID: store.Inherit, Clusters: nil}}
+			Session: &store.Session{Protocol: proto, Host: d.Host, Port: port, CredentialID: store.Inherit, NetBoxID: d.Key()}}
 		order[parent]++
 		if proto == store.ProtoSSH {
 			n.Session.Auth = store.AuthAsk

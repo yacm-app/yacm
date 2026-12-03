@@ -67,7 +67,10 @@ type Node struct {
 	Defaults *GroupDefaults `json:"defaults,omitempty"` // groups only
 	// SortBy keeps a group's contents sorted (groups only); nil = the order
 	// you arranged. Older versions keep it and show the stored order.
-	SortBy  *FolderSort `json:"sortBy,omitempty"`
+	SortBy *FolderSort `json:"sortBy,omitempty"`
+	// NetBox ties a group to the NetBox query its sessions came from, so it
+	// can be synchronised (groups only; changed through SetNetBoxLink).
+	NetBox  *NetBoxLink `json:"netbox,omitempty"`
 	Updated time.Time   `json:"updated"`
 	// Library is set (at run time only) on nodes that come from a team
 	// library; such nodes are read-only and never saved with your sessions.
@@ -89,6 +92,30 @@ type FolderSort struct {
 	// Extra keeps members written by a newer YACM (see internal/jsonx).
 	Extra jsonx.Unknown `json:"-"`
 }
+
+// NetBoxLink is the NetBox query a group's sessions come from. The API
+// token is not here: it stays in the vault.
+type NetBoxLink struct {
+	URL         string    `json:"url"`
+	Site        string    `json:"site,omitempty"`
+	Role        string    `json:"role,omitempty"`
+	Tag         string    `json:"tag,omitempty"`
+	Status      string    `json:"status,omitempty"`
+	IncludeVMs  bool      `json:"includeVms,omitempty"`
+	InsecureTLS bool      `json:"insecureTls,omitempty"`
+	GroupBy     string    `json:"groupBy,omitempty"`  // site, site-role, none
+	Protocol    Protocol  `json:"protocol,omitempty"` // of new sessions
+	Port        int       `json:"port,omitempty"`
+	User        string    `json:"user,omitempty"` // of new sessions
+	Synced      time.Time `json:"synced,omitempty"`
+
+	// Extra keeps members written by a newer YACM (see internal/jsonx).
+	Extra jsonx.Unknown `json:"-"`
+}
+
+// NotInNetBox is the tag a synchronisation puts on sessions whose device
+// is no longer in NetBox.
+const NotInNetBox = "Not in NetBox"
 
 // SortKeys are the known FolderSort keys.
 var SortKeys = map[string]bool{"name": true, "name-desc": true, "address": true, "type": true, "recent": true, "count": true, "manual": true}
@@ -380,6 +407,9 @@ type Session struct {
 	After         []LocalCommand `json:"after,omitempty"`
 	Clusters      []string       `json:"clusters,omitempty"`
 	Macros        []Macro        `json:"macros,omitempty"`
+	// NetBoxID is the NetBox object the session comes from ("device/12",
+	// "vm/7"), for synchronisation; copies do not keep it.
+	NetBoxID string `json:"netboxId,omitempty"`
 	// SSH port forwards and the outbound proxy (nil: the group's).
 	Tunnels []Tunnel `json:"tunnels,omitempty"`
 	Proxy   *Proxy   `json:"proxy,omitempty"`

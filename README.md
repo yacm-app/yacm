@@ -130,7 +130,8 @@ hardware, get the separate demo download for your system
 - **Session logs for audits**: file names from a template with the group,
   host, date and the change or ticket number YACM asks for when connecting.
 - **Import** from other programs, CSV and Excel lists and NetBox, with
-  passwords moved into the vault ([details](docs/import-export.md)).
+  passwords moved into the vault, and folders that stay in step with NetBox
+  ([details](docs/import-export.md)).
 
 ### Every device, every path
 

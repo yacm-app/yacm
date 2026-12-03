@@ -653,6 +653,10 @@ func (s *Store) Upsert(n *Node) (*Node, error) {
 		}
 		keepUnknownNode(c, old)
 		c.SortBy = old.SortBy // changed only through SetSortBy
+		c.NetBox = old.NetBox // changed only through SetNetBoxLink
+		if c.Session != nil && old.Session != nil && c.Session.NetBoxID == "" {
+			c.Session.NetBoxID = old.Session.NetBoxID // the editor does not change it
+		}
 		if c.ParentID != old.ParentID {
 			if s.isAncestor(c.ID, c.ParentID) {
 				return nil, errors.New("cannot move a group into itself")
@@ -825,6 +829,31 @@ func (s *Store) SetSortBy(id string, sort *FolderSort) error {
 	return s.saveLocked()
 }
 
+// SetNetBoxLink ties a group to a NetBox query (nil: no longer).
+func (s *Store) SetNetBoxLink(id string, link *NetBoxLink) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.readOnly {
+		return ErrReadOnly
+	}
+	if err := s.libraryRefusalLocked(id, ""); err != nil {
+		return err
+	}
+	n, ok := s.nodes[id]
+	if !ok {
+		return ErrNotFound
+	}
+	if !n.IsGroup {
+		return errors.New("only folders can be synchronised with NetBox")
+	}
+	if link != nil {
+		c := *link
+		link = &c
+	}
+	n.NetBox = link
+	return s.saveLocked()
+}
+
 func (s *Store) SetExpanded(id string, open bool) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -958,6 +987,7 @@ func (s *Store) Duplicate(id string) (*Node, map[string]string, error) {
 	c := clone(n)
 	c.ID = NewID()
 	c.Name = n.Name + " (copy)"
+	c.Session.NetBoxID = "" // one session per NetBox device
 	c.Order = s.nextOrder(c.ParentID)
 	c.Updated = time.Now().UTC()
 	ruleMap := map[string]string{}
@@ -1058,6 +1088,11 @@ func (s *Store) CopyNodes(ids []string, parentID string, index int) ([]*Node, ma
 		c := clone(n)
 		c.ID = idMap[n.ID]
 		c.Updated = now
+		// A copy is not synchronised with NetBox: one session per device.
+		c.NetBox = nil
+		if c.Session != nil {
+			c.Session.NetBoxID = ""
+		}
 		if topSet[n.ID] {
 			c.ParentID = parentID
 			name := c.Name
