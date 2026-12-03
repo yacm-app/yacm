@@ -31,14 +31,17 @@ func vncResponse(password string, challenge []byte) ([]byte, error) {
 	if len(challenge) != 16 {
 		return nil, errors.New("the VNC challenge is not 16 bytes")
 	}
-	// VNC authentication is DES by its definition (RFC 6143 section 7.2.2);
-	// it is offered only when the server asks for it.
-	blk, err := des.NewCipher(vncKey(password)) // lgtm[go/weak-crypto]
+	// VNC authentication is DES by its definition (RFC 6143 section 7.2.2):
+	// a server that asks for it can be answered no other way. The session
+	// says that VNC itself is not encrypted.
+	blk, err := des.NewCipher(vncKey(password))
 	if err != nil {
 		return nil, err
 	}
 	out := make([]byte, 16)
+	// codeql[go/weak-cryptographic-algorithm]
 	blk.Encrypt(out[:8], challenge[:8])
+	// codeql[go/weak-cryptographic-algorithm]
 	blk.Encrypt(out[8:], challenge[8:])
 	return out, nil
 }
