@@ -73,6 +73,15 @@ func (f *ftpClient) pasv() net.Conn {
 	return d
 }
 
+func freeTCP(t *testing.T) int {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	return ln.Addr().(*net.TCPAddr).Port
+}
+
 func TestFTPServer(t *testing.T) {
 	m, ev, dir := newManager(t)
 	body := data(300 << 10)
@@ -82,7 +91,7 @@ func TestFTPServer(t *testing.T) {
 	if err := os.Mkdir(filepath.Join(dir, "configs"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	st, err := m.Start(Config{Kind: "ftp", Folder: dir, Bind: "127.0.0.1", Port: 0, AllowUpload: true})
+	st, err := m.Start(Config{Kind: "ftp", Folder: dir, Bind: "127.0.0.1", Port: freeTCP(t), AllowUpload: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -175,10 +184,10 @@ func TestFTPServer(t *testing.T) {
 
 func TestFTPUploadsOffAndPassivePorts(t *testing.T) {
 	m, _, dir := newManager(t)
-	if _, err := m.Start(Config{Kind: "ftp", Folder: dir, Bind: "127.0.0.1", PassivePorts: "80-90"}); err == nil {
+	if _, err := m.Start(Config{Kind: "ftp", Folder: dir, Bind: "127.0.0.1", Port: freeTCP(t), PassivePorts: "80-90"}); err == nil {
 		t.Fatal("passive ports below 1024 were accepted")
 	}
-	st, err := m.Start(Config{Kind: "ftp", Folder: dir, Bind: "127.0.0.1", Port: 0, User: "dev", Password: "s3cret", PassivePorts: "52100-52110"})
+	st, err := m.Start(Config{Kind: "ftp", Folder: dir, Bind: "127.0.0.1", Port: freeTCP(t), User: "dev", Password: "s3cret", PassivePorts: "52100-52110"})
 	if err != nil {
 		t.Fatal(err)
 	}
