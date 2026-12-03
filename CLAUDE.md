@@ -29,12 +29,15 @@ dependencies must be permissively licensed (`tools/licensecheck`).
   value for teams and large networks. Security wording: "helps you meet
   NIS2, ISO 27001, PCI DSS", never "certified" or "compliant" without a
   certificate (`docs/security-compliance.md`).
-- Between 0.9.0 and 1.0 only fixes and release work (docs, packaging,
-  distribution): no new features or structural changes.
-- New features are built in the private repository `yacm-dev`, whose `main`
-  shares this history; fixes land here first and are merged there, and the
-  features come here with the version that brings them. Commits there follow
-  the same rules, since they become public.
+- Work for the next version is built here, on the branch `next`, through
+  pull requests (CI and CodeQL run on them too). `main` keeps what was
+  released plus fixes, so a fix release can come from it at any time:
+  fixes go to `main` and are then merged into `next`. At the next version's
+  first release candidate, `next` is merged into `main` (a merge commit, not
+  a squash).
+- The private repository `yacm-dev` holds only work that stays private
+  (modules); its `main` follows this `main`. Commits there follow the same
+  rules.
 - Changes reach `main` through pull requests: a branch, CI and CodeQL green,
   then merge (squash). No direct pushes to `main`. The maintainer approves
   Dependabot pull requests before they are merged.
