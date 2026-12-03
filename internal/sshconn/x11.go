@@ -76,8 +76,8 @@ func parseDisplay(d string) (x11Display, error) {
 	}
 	out.number = num
 	if scr != "" {
-		s, err := strconv.Atoi(scr)
-		if err != nil || s < 0 {
+		s, err := strconv.ParseUint(scr, 10, 16)
+		if err != nil {
 			return out, fmt.Errorf("X display %q: the screen is not a number", d)
 		}
 		out.screen = uint32(s)
