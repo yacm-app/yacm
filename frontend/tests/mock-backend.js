@@ -137,7 +137,7 @@
     LocalExists: () => false,
     ChooseFiles: () => cfg.chooseFiles || [],
     ChooseFile: () => cfg.chooseFile || '',
-    FileServerStatuses: () => ['tftp', 'http', 'scp'].map(k => servers[k] || { kind: k, running: false }),
+    FileServerStatuses: () => ['tftp', 'http', 'scp', 'ftp'].map(k => servers[k] || { kind: k, running: false }),
     LocalAddresses: () => [{ ip: '10.1.1.5', interface: 'eth0' }],
     ChooseSaveAs: (title, dir, name) => `/home/ivan/Desktop/${name}`,
     SessionCommandToFile: () => 'x-cmd',
@@ -152,7 +152,7 @@
     FileServerViaTunnel: (tabId, kind) => ({ address: '127.0.0.1', port: servers[kind]?.port || 0, via: 'core-sw1', reachable: true }),
     FileServerStart: cfg => (cfg.port < 1024 && window.__mockConfig?.lowPorts && lowPortAllowed > cfg.port
       ? (() => { throw new Error(`port ${cfg.port} needs administrator rights on this system: allow it once (YACM asks for the password), or choose a port above 1024 (for example 6969) and give it in the device command`); })()
-      : servers[cfg.kind] = { kind: cfg.kind, running: true, port: cfg.port, bind: '', folder: cfg.folder, allowUpload: cfg.allowUpload, user: cfg.kind === 'scp' ? 'yacm' : '', password: cfg.kind === 'scp' ? 'Secret123abcd' : '', hostKey: 'SHA256:x' }),
+      : servers[cfg.kind] = { kind: cfg.kind, running: true, port: cfg.port, bind: '', folder: cfg.folder, allowUpload: cfg.allowUpload, user: cfg.kind === 'scp' || cfg.kind === 'ftp' ? 'yacm' : '', password: cfg.kind === 'scp' || cfg.kind === 'ftp' ? 'Secret123abcd' : '', hostKey: 'SHA256:x', passivePorts: cfg.passivePorts || '' }),
   };
   const App = new Proxy({}, {
     get: (_, method) => (...args) => {
