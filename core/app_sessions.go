@@ -318,7 +318,7 @@ func (a *App) run(ctx context.Context, t *tab, approveBefore bool) {
 		sc, err = sshconn.Dial(ctx, sshconn.Config{
 			Hops: hops, Profile: eff.Algorithms, ConnectTimeout: timeout,
 			KeepAlive:    time.Duration(ss.KeepAlive) * time.Second,
-			AgentForward: ss.AgentForward, Cols: t.cols, Rows: t.rows,
+			AgentForward: ss.AgentForward, X11: x11Of(ss), Cols: t.cols, Rows: t.rows,
 			KnownHosts: a.kh, Prompter: tabPrompter{a, t.id, node.Name},
 			SaveSecret: func(name, v string) error { return a.vault.Set(name, v) },
 			SaveUser:   a.saveUser,
@@ -1059,4 +1059,12 @@ func (a *App) LogNamePreview(tmpl string) string {
 	}
 	return store.LogFileName(tmpl, store.LogNameValues{Name: "core-sw1", Host: "10.0.0.1", Protocol: "ssh", User: "admin",
 		Group: "Zagreb", Path: "DC/Zagreb", Ticket: "CHG0012345", Time: time.Now()})
+}
+
+// x11Of is the X11 forwarding of an SSH session (nil: off).
+func x11Of(ss *store.Session) *sshconn.X11 {
+	if !ss.X11Forward {
+		return nil
+	}
+	return &sshconn.X11{Display: ss.X11Display}
 }

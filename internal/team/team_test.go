@@ -25,7 +25,7 @@ func TestParseCleansLibrary(t *testing.T) {
 	   "keyPath":"C:/Users/x/id","before":[{"command":"rm -rf /"}],"after":[{"command":"x"}],"logDir":"\\\\srv\\logs",
 	   "jumpVia":"gone","expect":[{"id":"e1","active":true,"expect":"word:","hidden":true},{"id":"e2","active":true,"expect":"#","send":"term len 0"}]}},
 	 {"id":"s2","parentId":"nope","name":"r2","session":{"protocol":"telnet","host":"10.0.0.2","credentialId":"some-local-profile-id"}},
-	 {"id":"s3","name":"r3","session":{"protocol":"ssh","host":"10.0.0.3","agentForward":true,
+	 {"id":"s3","name":"r3","session":{"protocol":"ssh","host":"10.0.0.3","agentForward":true,"x11Forward":true,"x11Display":"evil:0",
 	   "proxy":{"type":"http","host":"203.0.113.9","port":3128,"credentialId":"some-local-profile-id"}}}
 	]}`
 	f, err := Parse([]byte(data))
@@ -39,7 +39,7 @@ func TestParseCleansLibrary(t *testing.T) {
 	if s2.CredentialID != "" || f.Nodes[2].ParentID != "" {
 		t.Fatalf("s2: %+v parent %q", s2, f.Nodes[2].ParentID)
 	}
-	if s3 := f.Nodes[3].Session; s3.AgentForward || s3.Proxy == nil || s3.Proxy.CredentialID != "" {
+	if s3 := f.Nodes[3].Session; s3.AgentForward || s3.X11Forward || s3.X11Display != "" || s3.Proxy == nil || s3.Proxy.CredentialID != "" {
 		t.Fatalf("s3 keeps agent forwarding or a proxy login: %+v %+v", s3, s3.Proxy)
 	}
 	if f.Defaults.CredentialID != "" || f.Defaults.JumpVia != "" {

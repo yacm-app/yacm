@@ -1934,3 +1934,20 @@ test('a folder from NetBox synchronises after a preview', async ({ page }) => {
   expect(req).toMatchObject({ groupId: 'g1', url: 'https://netbox.example.net/', site: 'zg', status: 'active', protocol: 'ssh' });
   expect(errors).toEqual([]);
 });
+
+test('X11 forwarding is switched on per SSH session, with its display', async ({ page }) => {
+  const errors = await open(page);
+  await page.locator('#tree .row.session', { hasText: 'core-sw1' }).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Edit' }).click();
+  await page.getByRole('button', { name: 'Authentication' }).click();
+  const pane = page.locator('.editor .pane');
+  const disp = pane.getByLabel('X display');
+  await expect(disp).toBeDisabled();
+  await pane.getByLabel('Forward X11 (graphical programs)').check();
+  await expect(disp).toBeEnabled();
+  await disp.fill('localhost:10.0');
+  await page.getByRole('button', { name: 'Save session' }).click();
+  const s = (await calls(page, 'SaveNode')).at(-1).args[0].session;
+  expect(s).toMatchObject({ x11Forward: true, x11Display: 'localhost:10.0' });
+  expect(errors).toEqual([]);
+});

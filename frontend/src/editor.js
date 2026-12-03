@@ -258,7 +258,7 @@ const LIST_MODES = [['add', 'Add to each'], ['replace', 'Replace in each'], ['re
 // Settings by section, with the names shown when they differ.
 const MULTI_SECTIONS = {
   Connection: { protocol: 'Connection type', 'node.parentId': 'Group', clusters: 'Tags', port: 'Port', serial: 'Serial line settings', ipmi: 'IPMI cipher suite', connectTimeout: 'Connect timeout', keepAlive: 'SSH keepalive', antiIdle: 'Anti-idle', antiIdleText: 'Anti-idle text' },
-  Authentication: { credentialId: 'Login', user: 'User name', auth: 'Method', keyPath: 'Key file', certPath: 'Certificate', algorithms: 'Algorithms', agentForward: 'Agent forwarding' },
+  Authentication: { credentialId: 'Login', user: 'User name', auth: 'Method', keyPath: 'Key file', certPath: 'Certificate', algorithms: 'Algorithms', agentForward: 'Agent forwarding', x11Forward: 'X11 forwarding', x11Display: 'X display' },
   'Jump hosts': { jumpVia: 'Jump host', jump: 'Jump hosts', onward: 'As a jump host' },
   'Tunnels and proxy': { tunnels: 'Tunnels', proxy: 'Outbound proxy' },
   Automation: { expect: 'Automation rules', expectTimeout: 'Rule timeout', initialReturn: 'Press Enter once', before: 'Before connecting', after: 'After disconnecting' },
@@ -664,8 +664,12 @@ export async function editSession(node, parentId = '', startSection = '', multi 
     };
     const algoHint = h('span', { class: 'hint', text: algoText[s.algorithms === 'inherit' ? (g.value || 'secure') : s.algorithms] || '' });
     const fwd = h('input', { type: 'checkbox', checked: s.agentForward, on: { change: e => (s.agentForward = e.target.checked) } });
+    const disp = h('input', { type: 'text', spellcheck: false, value: s.x11Display || '', placeholder: /Win/i.test(navigator.platform || navigator.userAgent || '') ? 'localhost:0' : 'From DISPLAY', disabled: !s.x11Forward, on: { input: e => (s.x11Display = e.target.value.trim()) } });
+    const x11 = h('input', { type: 'checkbox', checked: !!s.x11Forward, on: { change: e => { s.x11Forward = e.target.checked; disp.disabled = !e.target.checked; } } });
     return [h('h3', { text: 'Security', style: { marginTop: '18px' } }), field('Algorithms', algo, algoHint),
-      check('Forward SSH agent', fwd, 'Lets this server use your agent keys for onward hops. Enable only on servers you trust.')];
+      check('Forward SSH agent', fwd, 'Lets this server use your agent keys for onward hops. Enable only on servers you trust.'),
+      check('Forward X11 (graphical programs)', x11, 'Programs started on the server open their windows here, as with ssh -X. Needs an X server on this computer: your Linux desktop, XQuartz on macOS, VcXsrv or Xming on Windows, and X11Forwarding on the server. The server can then see what those windows show and type into them: only for servers you trust.'),
+      field('X display', disp, 'Where the X server listens; empty uses DISPLAY (Windows: localhost:0).')];
   }
 
   function jumps() {
