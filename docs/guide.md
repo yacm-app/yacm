@@ -265,7 +265,13 @@ Hovering shows each label.
   default its own, *YACM file servers* in Downloads, never Downloads or the
   home folder itself), with uploads and HTTP folder listing off until you
   switch them on, allowed device addresses, a generated SCP password and
-  switching off after 15 minutes without transfers. An upload may be at most
+  switching off after 15 minutes without transfers. An **FTP** server is
+  there for old devices that know only `copy ftp:` (some switches, UPS
+  cards): it has a generated login like SCP, offers passive and active mode
+  (active only back to the device's own address), and can keep its data
+  connections to a port range for a firewall. FTP is not encrypted, so the
+  password and the files cross the network in clear text; it is meant for a
+  lab or management network. An upload may be at most
   16 GB and always leaves 1 GB free on the disk; stopping a server also
   disconnects devices that are logged in to it. Devices reach only files in
   the shared folder: a symbolic link in it that leads elsewhere (or any

@@ -10,6 +10,7 @@ export const WHATS_NEW = [
   {
     version: '1.3.0',
     items: [
+      ['FTP server', 'For old devices that know only copy ftp:, next to TFTP, HTTP and SCP: a generated login, passive and active mode and a data port range for a firewall; the command helper writes the copy command. Not encrypted, so for lab and management networks.'],
       ['NetBox synchronisation', 'Right click a folder > Synchronise with NetBox: new devices become sessions, changed addresses follow, and sessions whose device is gone are tagged, after a preview. Older folders can be linked; their sessions are matched by name or address.'],
     ],
   },

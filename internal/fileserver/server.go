@@ -21,7 +21,7 @@ import (
 
 // Config is one server's settings.
 type Config struct {
-	Kind        string `json:"kind"` // tftp, http, scp
+	Kind        string `json:"kind"` // tftp, http, scp, ftp
 	Folder      string `json:"folder"`
 	Bind        string `json:"bind"` // "" = all addresses
 	Port        int    `json:"port"`
@@ -30,7 +30,7 @@ type Config struct {
 	// Listing lets the HTTP server list folders (off: only named files are
 	// served, so nobody on the network can browse the folder).
 	Listing bool `json:"listing"`
-	// SCP login (the password is generated when empty).
+	// SCP and FTP login (the password is generated when empty).
 	User     string `json:"user"`
 	Password string `json:"password"`
 	// MaxUpload refuses larger uploads (0: DefaultMaxUpload). Uploads also
@@ -42,6 +42,9 @@ type Config struct {
 	// IdleStop switches the server off after this many minutes without a
 	// transfer (0: never).
 	IdleStop int `json:"idleStop"`
+	// PassivePorts is the FTP data port range ("50000-50100"; empty: any),
+	// to open in a firewall.
+	PassivePorts string `json:"passivePorts,omitempty"`
 
 	allow []*net.IPNet
 	touch func()
@@ -188,6 +191,8 @@ type Status struct {
 	Allow    []string `json:"allow,omitempty"`
 	IdleStop int      `json:"idleStop,omitempty"`
 	StopsAt  string   `json:"stopsAt,omitempty"` // RFC 3339, with IdleStop
+	// PassivePorts: FTP data ports, as set.
+	PassivePorts string `json:"passivePorts,omitempty"`
 }
 
 type server interface {
@@ -264,6 +269,17 @@ func (m *Manager) Start(cfg Config) (Status, error) {
 			cfg.Password = randomPassword()
 		}
 		s, err = startSCP(cfg, m.keyFile)
+	case "ftp":
+		if cfg.Port == 0 {
+			cfg.Port = 21
+		}
+		if cfg.User == "" {
+			cfg.User = "yacm"
+		}
+		if cfg.Password == "" {
+			cfg.Password = randomPassword()
+		}
+		s, err = startFTP(cfg)
 	default:
 		return Status{}, fmt.Errorf("unknown server %q", cfg.Kind)
 	}
@@ -336,7 +352,7 @@ func (m *Manager) Stop(kind string) {
 
 // StopAll stops every server (YACM closes).
 func (m *Manager) StopAll() {
-	for _, k := range []string{"tftp", "http", "scp"} {
+	for _, k := range []string{"tftp", "http", "scp", "ftp"} {
 		m.Stop(k)
 	}
 }
@@ -355,12 +371,15 @@ func (m *Manager) status(kind string) Status {
 	if sc, ok := s.(*SCP); ok {
 		st.User, st.Password, st.HostKey = cfg.User, cfg.Password, sc.Fingerprint()
 	}
+	if _, ok := s.(*FTP); ok {
+		st.User, st.Password, st.PassivePorts = cfg.User, cfg.Password, cfg.PassivePorts
+	}
 	return st
 }
 
-// Statuses lists the three servers.
+// Statuses lists the servers.
 func (m *Manager) Statuses() []Status {
-	return []Status{m.status("tftp"), m.status("http"), m.status("scp")}
+	return []Status{m.status("tftp"), m.status("http"), m.status("scp"), m.status("ftp")}
 }
 
 // LocalAddr is an IP address of this computer.
