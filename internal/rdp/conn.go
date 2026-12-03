@@ -102,11 +102,10 @@ type Cursor struct {
 
 // Connect connects on nc (TCP to the server, port 3389) and logs in.
 func Connect(ctx context.Context, nc net.Conn, cfg Config) (*Client, error) {
-	if cfg.Width < 200 || cfg.Height < 200 {
+	if cfg.Width < 200 || cfg.Height < 200 || cfg.Width > 8192 || cfg.Height > 8192 {
 		cfg.Width, cfg.Height = 1024, 768
 	}
-	cfg.Width = min(cfg.Width, 8192) &^ 3 // a multiple of 4, as Windows likes
-	cfg.Height = min(cfg.Height, 8192)
+	cfg.Width &^= 3 // a multiple of 4, as Windows likes
 	if cfg.KeyboardLayout == 0 {
 		cfg.KeyboardLayout = 0x409
 	}

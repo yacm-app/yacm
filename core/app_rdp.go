@@ -43,7 +43,7 @@ func rdpSize(o *store.RDPOptions, w, h int) (int, int) {
 		if a, b, ok := strings.Cut(o.Size, "x"); ok {
 			x, _ := strconv.Atoi(a)
 			y, _ := strconv.Atoi(b)
-			if x > 0 && y > 0 {
+			if x >= 200 && y >= 200 && x <= 8192 && y <= 8192 {
 				return x, y
 			}
 		}
