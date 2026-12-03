@@ -256,13 +256,10 @@ func (n *ntlm) authenticateMsg(challenge []byte) ([]byte, error) {
 
 // seal encrypts a message and puts the 16-byte signature in front.
 func (n *ntlm) seal(msg []byte) []byte {
-	if len(msg) > 1<<20 {
-		msg = msg[:1<<20] // CredSSP messages are small; nothing real is this long
-	}
 	seq := binary.LittleEndian.AppendUint32(nil, n.sendSeq)
 	n.sendSeq++
-	out := make([]byte, 16+len(msg))
-	n.sendSeal.XORKeyStream(out[16:], msg)
+	out := append(make([]byte, 16), msg...)
+	n.sendSeal.XORKeyStream(out[16:], out[16:])
 	sum := hmacMD5(n.sendSign, seq, msg)[:8]
 	binary.LittleEndian.PutUint32(out, 1)
 	n.sendSeal.XORKeyStream(out[4:12], sum)
