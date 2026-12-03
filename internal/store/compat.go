@@ -45,6 +45,15 @@ func (v FolderSort) MarshalJSON() ([]byte, error) {
 	return jsonx.Marshal(plain(v), v.Extra)
 }
 
+func (v *NetBoxLink) UnmarshalJSON(b []byte) error {
+	type plain NetBoxLink
+	return jsonx.Unmarshal(b, (*plain)(v), &v.Extra)
+}
+func (v NetBoxLink) MarshalJSON() ([]byte, error) {
+	type plain NetBoxLink
+	return jsonx.Marshal(plain(v), v.Extra)
+}
+
 func (v *LocalOptions) UnmarshalJSON(b []byte) error {
 	type plain LocalOptions
 	return jsonx.Unmarshal(b, (*plain)(v), &v.Extra)
@@ -266,6 +275,9 @@ func DropUnknown(n *Node) {
 	if n.SortBy != nil {
 		n.SortBy.Extra = nil
 	}
+	if n.NetBox != nil {
+		n.NetBox.Extra = nil
+	}
 	ss := n.Session
 	if ss == nil {
 		return
@@ -351,7 +363,8 @@ func HasUnknown(n *Node) bool {
 	if n == nil {
 		return false
 	}
-	if len(n.Extra) > 0 || (n.Defaults != nil && len(n.Defaults.Extra) > 0) {
+	if len(n.Extra) > 0 || (n.Defaults != nil && len(n.Defaults.Extra) > 0) ||
+		(n.SortBy != nil && len(n.SortBy.Extra) > 0) || (n.NetBox != nil && len(n.NetBox.Extra) > 0) {
 		return true
 	}
 	ss := n.Session

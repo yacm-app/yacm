@@ -59,6 +59,9 @@
     ListBackups: () => backups,
     KnownHostEntries: () => [],
     NetBoxDefaults: () => ({ url: '', hasToken: false }),
+    NetBoxSyncInfo: id => { const g = nodes.find(n => n.id === id); return { groupName: g.name, link: g.netbox || null, sessions: nodes.filter(n => n.parentId === id && n.session).length, hasToken: true }; },
+    NetBoxSyncPreview: () => cfg.syncPlan,
+    NetBoxSync: req => { const g = nodes.find(n => n.id === req.groupId); g.netbox = { ...(g.netbox || {}), url: req.url, synced: '2026-12-03T10:00:00Z' }; return cfg.syncPlan; },
     DefaultHighlightRules: () => [],
     SessionsUnder: ids => {
       const out = new Set();

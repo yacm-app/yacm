@@ -8,6 +8,12 @@
 //   { version: '1.1.0', items: [['Title', 'One or two sentences.'], …] },
 export const WHATS_NEW = [
   {
+    version: '1.3.0',
+    items: [
+      ['NetBox synchronisation', 'Right click a folder > Synchronise with NetBox: new devices become sessions, changed addresses follow, and sessions whose device is gone are tagged, after a preview. Older folders can be linked; their sessions are matched by name or address.'],
+    ],
+  },
+  {
     version: '1.2.0',
     items: [
       ['Edit many sessions in the editor', 'Select sessions or a group and edit them in the same editor as one session: every setting, with a mark on what you change. Lists such as automation rules, saved commands and tags can be added to each session, replaced or cleaned of matching entries. Names and addresses stay each session\'s own.'],

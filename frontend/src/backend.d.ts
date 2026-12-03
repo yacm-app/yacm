@@ -96,6 +96,9 @@ export interface Backend {
   NetBoxDefaults(): Promise<any>;
   NetBoxImport(a1: any): Promise<any | null>;
   NetBoxPreview(a1: any): Promise<any | null>;
+  NetBoxSync(a1: any): Promise<any | null>;
+  NetBoxSyncInfo(a1: string): Promise<any | null>;
+  NetBoxSyncPreview(a1: any): Promise<any | null>;
   OpenBackupFolder(): Promise<void>;
   OpenDataFolder(): Promise<void>;
   OpenLogFolder(): Promise<void>;

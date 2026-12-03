@@ -491,3 +491,93 @@ async function netboxDialog(after) {
     ],
   });
 }
+
+// ---------- NetBox synchronisation ----------
+
+/** @type {[string, string, (c: any) => string][]} */
+const syncSections = [
+  ['new', 'New in NetBox: sessions are added', c => c.to],
+  ['moved', 'Address changed: the session follows', c => `${c.from} → ${c.to}`],
+  ['gone', `No longer in NetBox: tagged “Not in NetBox”, not deleted`, c => c.from],
+  ['back', 'Back in NetBox: the tag goes', () => ''],
+  ['linked', 'Matched by name or address: linked to NetBox', c => (c.to && c.to !== c.name ? `NetBox: ${c.to}` : '')],
+];
+
+function syncPlanView(plan, done) {
+  const total = syncSections.reduce((n, [k]) => n + (plan[k]?.length || 0), 0);
+  const head = h('div', { class: 'item' }, h('div', { class: 'main' },
+    h('div', { class: 'title', text: total ? `${plural(total, 'change', 'changes')}${done ? ' made' : ''}` : 'Nothing to change' }),
+    h('div', { class: 'meta', text: `${plural(plan.devices, 'device', 'devices')} in NetBox for this query · ${plural(plan.same, 'session', 'sessions')} unchanged` })));
+  const parts = syncSections.filter(([k]) => plan[k]?.length).map(([k, title, detail]) => h('div', { class: 'sync-part', 'data-kind': k },
+    h('h3', { text: `${title} (${plan[k].length})`, style: { margin: '10px 0 4px', fontSize: '14px', fontWeight: 600 } }),
+    ...plan[k].slice(0, 50).map(c => h('div', { class: 'item' }, h('div', { class: 'main' },
+      h('div', { class: 'title', text: c.name }), detail(c) ? h('div', { class: 'meta', text: detail(c) }) : null))),
+    plan[k].length > 50 ? h('div', { class: 'hint', text: `and ${plan[k].length - 50} more` }) : null));
+  return [head, ...parts];
+}
+
+export async function netboxSyncDialog(groupId, after) {
+  let info;
+  try { info = await api.NetBoxSyncInfo(groupId); } catch (e) { toast(errMsg(e), 'error'); return; }
+  const def = await api.NetBoxDefaults().catch(() => ({ url: '', hasToken: false }));
+  const l = info.link || {};
+  const url = h('input', { type: 'text', value: l.url || def.url || '', spellcheck: false, placeholder: 'https://netbox.example.net' });
+  const token = h('input', { type: 'password', autocomplete: 'off', placeholder: info.hasToken ? 'Saved in the vault. Type to replace.' : 'API token (read access is enough)' });
+  const saveTok = h('input', { type: 'checkbox', checked: state.vault.unlocked, disabled: !state.vault.unlocked });
+  const insecure = h('input', { type: 'checkbox', checked: !!l.insecureTls });
+  const site = h('input', { type: 'text', spellcheck: false, value: l.site || '', placeholder: 'zagreb-dc1' });
+  const role = h('input', { type: 'text', spellcheck: false, value: l.role || '', placeholder: 'core-switch' });
+  const tag = h('input', { type: 'text', spellcheck: false, value: l.tag || '', placeholder: 'managed' });
+  const status = h('select', {}, ...[['active', 'Active only'], ['planned', 'Planned'], ['staged', 'Staged'], ['any', 'Any status']].map(([v, t]) => h('option', { value: v, text: t, selected: (l.status || 'active') === v })));
+  const vms = h('input', { type: 'checkbox', checked: !!l.includeVms });
+  const groupBy = h('select', {}, ...[['site', 'Site'], ['site-role', 'Site, then role'], ['none', 'No subgroups']].map(([v, t]) => h('option', { value: v, text: t, selected: (l.groupBy || 'site') === v })));
+  let proto = l.protocol === 'telnet' ? 'telnet' : 'ssh';
+  const protoSeg = seg([{ value: 'ssh', label: 'SSH' }, { value: 'telnet', label: 'Telnet' }], proto, v => (proto = v));
+  const user = h('input', { type: 'text', spellcheck: false, value: l.user || '', placeholder: 'Only when the folder has no login profile' });
+  const result = h('div', { class: 'list', hidden: true });
+  const req = () => ({
+    groupId, url: url.value.trim(), token: token.value.trim(), site: site.value.trim(), role: role.value.trim(), tag: tag.value.trim(),
+    status: status.value, includeVms: vms.checked, insecureTls: insecure.checked, saveToken: saveTok.checked,
+    groupBy: groupBy.value, protocol: proto, port: l.port || 0, user: user.value.trim(),
+  });
+  const show = async () => {
+    preview.disabled = true;
+    result.hidden = false;
+    result.replaceChildren(h('div', { class: 'empty-note', text: 'Asking NetBox…' }));
+    try {
+      result.replaceChildren(...syncPlanView(await api.NetBoxSyncPreview(req()), false));
+    } catch (e) {
+      result.replaceChildren(h('div', { class: 'empty-note', style: { color: 'var(--danger)' }, text: errMsg(e) }));
+    } finally { preview.disabled = false; }
+  };
+  const preview = h('button', { type: 'button', class: 'btn', text: 'Show changes', on: { click: show } });
+  const when = l.synced && !l.synced.startsWith('0001') ? new Date(l.synced).toLocaleString() : '';
+  openDialog({
+    title: `Synchronise ${info.groupName} with NetBox`,
+    sub: info.link
+      ? `Linked to ${l.url}${when ? `, last synchronised ${when}` : ''}. New devices become sessions, changed addresses follow, and sessions whose device is gone are tagged. Names and other settings stay as you have them. Nothing in NetBox is changed.`
+      : `This folder is not linked to NetBox yet. Its ${plural(info.sessions, 'session', 'sessions')} are matched to devices by name, then by address; the rest stay as they are. Nothing in NetBox is changed.`,
+    wide: true,
+    body: h('div', { class: 'pane', style: { padding: '14px 20px', overflow: 'auto', flex: '1' } },
+      h('div', { class: 'grid2' }, field('NetBox address', url), field('API token', token)),
+      check('Remember the token in the vault', saveTok, state.vault.unlocked ? null : 'Unlock the vault to remember it.'),
+      check('Accept a self-signed certificate', insecure, 'Only for your own lab server. The connection is still encrypted, but the server is not verified.'),
+      h('h3', { text: 'Which devices', style: { margin: '12px 0 8px', fontSize: '16px', fontWeight: 600 } }),
+      h('div', { class: 'grid2' }, field('Site (slug, empty = all)', site), field('Role (slug, empty = all)', role), field('Tag (slug, empty = all)', tag), field('Status', status)),
+      check('Also virtual machines', vms),
+      h('h3', { text: 'New sessions', style: { margin: '12px 0 8px', fontSize: '16px', fontWeight: 600 } }),
+      h('div', { class: 'grid2' }, field('Subgroups by', groupBy), h('div', { class: 'field' }, h('span', { text: 'Protocol' }), protoSeg), field('User name', user)),
+      h('div', { style: { display: 'flex', gap: '10px', alignItems: 'center', margin: '10px 0' } }, preview),
+      result),
+    buttons: [
+      { label: 'Cancel' },
+      { label: 'Synchronise', kind: 'primary', default: true, onClick: async () => {
+        const plan = await api.NetBoxSync(req());
+        await reload();
+        after && after();
+        openDialog({ title: `${info.groupName} is synchronised with NetBox`, medium: true,
+          body: h('div', { class: 'list', style: { padding: '10px 20px' } }, ...syncPlanView(plan, true)), buttons: [{ label: 'Close', kind: 'primary', default: true }] });
+      } },
+    ],
+  });
+}
