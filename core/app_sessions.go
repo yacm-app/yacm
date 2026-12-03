@@ -281,6 +281,10 @@ func (a *App) run(ctx context.Context, t *tab, approveBefore bool) {
 		a.tabLog(t, "vault is locked: stored passwords are not available, you will be asked")
 	}
 	a.unlockForSession(ctx, t, eff)
+	if ss.Protocol == store.ProtoVNC {
+		a.runVNC(ctx, t, node, eff)
+		return
+	}
 
 	var c conn
 	summary := ""

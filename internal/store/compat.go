@@ -90,6 +90,15 @@ func (v IPMIOptions) MarshalJSON() ([]byte, error) {
 	return jsonx.Marshal(plain(v), v.Extra)
 }
 
+func (v *VNCOptions) UnmarshalJSON(b []byte) error {
+	type plain VNCOptions
+	return jsonx.Unmarshal(b, (*plain)(v), &v.Extra)
+}
+func (v VNCOptions) MarshalJSON() ([]byte, error) {
+	type plain VNCOptions
+	return jsonx.Marshal(plain(v), v.Extra)
+}
+
 func (v *Credential) UnmarshalJSON(b []byte) error {
 	type plain Credential
 	return jsonx.Unmarshal(b, (*plain)(v), &v.Extra)
@@ -212,7 +221,7 @@ func (v fileFormat) MarshalJSON() ([]byte, error) {
 // opened or edited here.
 func KnownProtocol(p Protocol) bool {
 	switch p {
-	case ProtoSSH, ProtoTelnet, ProtoSerial, ProtoLocal, ProtoIPMI:
+	case ProtoSSH, ProtoTelnet, ProtoSerial, ProtoLocal, ProtoIPMI, ProtoVNC:
 		return true
 	}
 	return false
@@ -242,6 +251,9 @@ func keepUnknownNode(c, old *Node) {
 		}
 		if c.Session.IPMI != nil && old.Session.IPMI != nil {
 			c.Session.IPMI.Extra = jsonx.Keep(c.Session.IPMI.Extra, old.Session.IPMI.Extra)
+		}
+		if c.Session.VNC != nil && old.Session.VNC != nil {
+			c.Session.VNC.Extra = jsonx.Keep(c.Session.VNC.Extra, old.Session.VNC.Extra)
 		}
 		if c.Session.Onward != nil && old.Session.Onward != nil {
 			c.Session.Onward.Extra = jsonx.Keep(c.Session.Onward.Extra, old.Session.Onward.Extra)
@@ -291,6 +303,9 @@ func DropUnknown(n *Node) {
 	}
 	if ss.Onward != nil {
 		ss.Onward.Extra = nil
+	}
+	if ss.VNC != nil {
+		ss.VNC.Extra = nil
 	}
 	if ss.IPMI != nil {
 		ss.IPMI.Extra = nil
@@ -371,7 +386,7 @@ func HasUnknown(n *Node) bool {
 	if ss == nil {
 		return false
 	}
-	if !KnownProtocol(ss.Protocol) || len(ss.Extra) > 0 || (ss.Serial != nil && len(ss.Serial.Extra) > 0) || (ss.Local != nil && len(ss.Local.Extra) > 0) || (ss.Onward != nil && len(ss.Onward.Extra) > 0) || (ss.IPMI != nil && len(ss.IPMI.Extra) > 0) {
+	if !KnownProtocol(ss.Protocol) || len(ss.Extra) > 0 || (ss.Serial != nil && len(ss.Serial.Extra) > 0) || (ss.Local != nil && len(ss.Local.Extra) > 0) || (ss.Onward != nil && len(ss.Onward.Extra) > 0) || (ss.IPMI != nil && len(ss.IPMI.Extra) > 0) || (ss.VNC != nil && len(ss.VNC.Extra) > 0) {
 		return true
 	}
 	for _, j := range ss.Jump {

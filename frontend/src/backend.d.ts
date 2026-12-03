@@ -148,6 +148,11 @@ export interface Backend {
   UnlockBitwarden(a1: string): Promise<void>;
   UnlockKeePass(a1: string): Promise<void>;
   UnlockVault(a1: string): Promise<void>;
+  VNCClipboard(a1: string, a2: string): Promise<void>;
+  VNCDrawn(a1: string): Promise<void>;
+  VNCKey(a1: string, a2: number, a3: boolean): Promise<void>;
+  VNCPointer(a1: string, a2: number, a3: number, a4: number): Promise<void>;
+  VNCRefresh(a1: string): Promise<void>;
   WaitForDevice(a1: string): Promise<void>;
   Write(a1: string, a2: string): Promise<void>;
 }

@@ -891,15 +891,10 @@ func knownHostLineFor(line string, hosts map[string]bool) bool {
 // sameTarget reports whether two sessions connect to the same place.
 func sameTarget(a, b *store.Session) bool {
 	port := func(s *store.Session) int {
-		switch {
-		case s.Port != 0:
+		if s.Port != 0 {
 			return s.Port
-		case s.Protocol == store.ProtoTelnet:
-			return 23
-		case s.Protocol == store.ProtoSSH:
-			return 22
 		}
-		return 0
+		return store.DefaultPort(s.Protocol)
 	}
 	if a.Protocol != b.Protocol || !strings.EqualFold(strings.TrimSpace(a.Host), strings.TrimSpace(b.Host)) || port(a) != port(b) {
 		return false

@@ -26,6 +26,9 @@ const (
 	// ProtoIPMI is a server console through IPMI Serial-over-LAN (iDRAC,
 	// iLO, any IPMI 2.0 BMC). Settings in Session.IPMI.
 	ProtoIPMI Protocol = "ipmi"
+	// ProtoVNC is a remote desktop through VNC (RFB). Settings in
+	// Session.VNC.
+	ProtoVNC Protocol = "vnc"
 )
 
 // AuthMethod is how an SSH session authenticates.
@@ -361,6 +364,20 @@ type IPMIOptions struct {
 	Extra jsonx.Unknown `json:"-"`
 }
 
+// VNCOptions are the settings of a VNC session.
+type VNCOptions struct {
+	// ViewOnly sends no keys and no pointer.
+	ViewOnly bool `json:"viewOnly,omitempty"`
+	// Exclusive asks the server to disconnect other viewers.
+	Exclusive bool `json:"exclusive,omitempty"`
+	// Scale: "fit" (the default) shrinks the screen to the tab, "none"
+	// shows it at its own size with scroll bars.
+	Scale string `json:"scale,omitempty"`
+
+	// Extra keeps members written by a newer YACM (see internal/jsonx).
+	Extra jsonx.Unknown `json:"-"`
+}
+
 // Session is the connection definition of a non-group node.
 type Session struct {
 	Protocol Protocol `json:"protocol"`
@@ -401,6 +418,8 @@ type Session struct {
 	Local *LocalOptions `json:"local,omitempty"`
 	// IPMI: settings of an IPMI Serial-over-LAN session.
 	IPMI *IPMIOptions `json:"ipmi,omitempty"`
+	// VNC: settings of a VNC session.
+	VNC *VNCOptions `json:"vnc,omitempty"`
 	// Onward: when this SSH session is a jump host, how sessions go on
 	// from it (nil = TCP forwarding).
 	Onward *OnwardOptions `json:"onward,omitempty"`
@@ -687,6 +706,8 @@ func DefaultPort(p Protocol) int {
 		return 23
 	case ProtoIPMI:
 		return 623
+	case ProtoVNC:
+		return 5900
 	}
 	return 0
 }

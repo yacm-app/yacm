@@ -12,7 +12,7 @@ const BAUDS = [1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200, 230400];
 
 function blankSession(protocol = 'ssh') {
   return {
-    protocol, host: '', port: { telnet: 23, ipmi: 623 }[protocol] || 22, user: '',
+    protocol, host: '', port: { telnet: 23, ipmi: 623, vnc: 5900 }[protocol] || 22, user: '',
     auth: 'password', keyPath: '', certPath: '', jump: [], algorithms: 'secure', keepAlive: 30, agentForward: false, connectTimeout: 15,
     serial: { device: '', baud: 9600, dataBits: 8, parity: 'none', stopBits: '1' },
     local: { kind: 'shell', shell: '', dir: '', target: '', namespace: '', container: '', context: '', command: '' },
@@ -110,7 +110,7 @@ function proxyFields(get, set, parentId, { group = false } = {}) {
       else set({ type: v, host: p?.host || '', port: p?.port || (v === 'http' ? 3128 : 1080), credentialId: p?.credentialId || '' });
       paint();
     });
-    const parts = [field('Outbound proxy', mode, 'Reaches the device, or its first SSH jump host, through a company SOCKS5 or HTTP proxy, for SSH and telnet. Tunnels and file transfers use the same connection.')];
+    const parts = [field('Outbound proxy', mode, 'Reaches the device, or its first SSH jump host, through a company SOCKS5 or HTTP proxy, for SSH, telnet and VNC. Tunnels and file transfers use the same connection.')];
     if (p && (p.type === 'socks5' || p.type === 'http')) {
       const host = h('input', { type: 'text', value: p.host || '', spellcheck: false, placeholder: 'proxy.example.net', on: { input: e => (p.host = e.target.value.trim()) } });
       const port = h('input', { type: 'number', min: 1, max: 65535, value: p.port || '', on: { input: e => (p.port = +e.target.value) } });
@@ -426,11 +426,11 @@ export async function editSession(node, parentId = '', startSection = '', multi 
   const sections = [
     ['Connection', connection],
     ['Authentication', auth, () => s.protocol !== 'local'],
-    ['Jump hosts', jumps, () => s.protocol === 'ssh' || s.protocol === 'telnet'],
-    ['Tunnels and proxy', tunnels, () => s.protocol === 'ssh' || s.protocol === 'telnet'],
-    ['Automation', automation],
-    ['Saved commands', macros],
-    ['Terminal and logs', terminal],
+    ['Jump hosts', jumps, () => s.protocol === 'ssh' || s.protocol === 'telnet' || s.protocol === 'vnc'],
+    ['Tunnels and proxy', tunnels, () => s.protocol === 'ssh' || s.protocol === 'telnet' || s.protocol === 'vnc'],
+    ['Automation', automation, () => s.protocol !== 'vnc'],
+    ['Saved commands', macros, () => s.protocol !== 'vnc'],
+    ['Terminal and logs', terminal, () => s.protocol !== 'vnc'],
   ];
   let current = 0;
   const show = i => {
@@ -465,13 +465,13 @@ export async function editSession(node, parentId = '', startSection = '', multi 
     const net = multi ? multi.nodes.filter(x => x.session.protocol === 'ssh' || x.session.protocol === 'telnet') : [];
     const serials = multi ? multi.nodes.length - net.length : 0;
     // A list, not buttons: more connection types are coming.
-    const types = [['ssh', 'SSH'], ['telnet', 'Telnet'], ...(multi ? [] : [['serial', 'Serial'], ['local', 'Local'], ['ipmi', 'IPMI SOL']])];
+    const types = [['ssh', 'SSH'], ['telnet', 'Telnet'], ...(multi ? [] : [['serial', 'Serial'], ['local', 'Local'], ['ipmi', 'IPMI SOL'], ['vnc', 'VNC (remote desktop)']])];
     const proto = multi && !net.length ? h('div', { class: 'hint', text: [...protocols].map(p => protoLabel[p] || p).join(', ') }) : h('select', {
       class: 'proto-select', 'aria-label': 'Connection type',
       on: {
         change: e => {
           const v = e.target.value;
-          const defPort = { ssh: 22, telnet: 23, ipmi: 623 };
+          const defPort = { ssh: 22, telnet: 23, ipmi: 623, vnc: 5900 };
           // With many sessions each one's default port follows (see PatchSessions).
           if (!multi && (!s.port || s.port === defPort[s.protocol])) s.port = defPort[v] || 0;
           s.protocol = v; refreshNav(); show(0);
@@ -527,6 +527,7 @@ export async function editSession(node, parentId = '', startSection = '', multi 
       const port = h('input', { type: 'number', min: 1, max: 65535, value: s.port, on: { input: e => (s.port = +e.target.value) } });
       out.push(h('div', { class: 'grid-host' }, h('label', { class: 'field mono' }, h('span', { text: 'Host' }), host), h('label', { class: 'field mono' }, h('span', { text: 'Port' }), port)));
       if (s.protocol === 'ipmi') out.push(...ipmiFields());
+      if (s.protocol === 'vnc') out.push(...vncFields());
       if (s.protocol === 'telnet') out.push(h('p', { class: 'warning', text: 'Telnet is not encrypted: the password and everything you type cross the network in clear text. Use it only on isolated lab or out-of-band networks.' }));
     }
     out.push(...keepOpenFields());
@@ -546,6 +547,20 @@ export async function editSession(node, parentId = '', startSection = '', multi 
     cs.value = String(s.ipmi.cipherSuite || 0);
     return [field('Cipher suite', cs, 'Most BMCs (iDRAC, iLO, Supermicro) offer 17 and 3. Pick one only when the BMC allows no other.'),
       h('p', { class: 'hint', style: { color: 'var(--faint)' }, text: 'The host is the BMC (iDRAC, iLO, IPMI address), not the server. YACM opens the server’s serial console through IPMI 2.0 Serial-over-LAN on UDP 623. Type ~. at the start of a line to end it.' })];
+  }
+
+  // vncFields: the settings of a VNC session.
+  function vncFields() {
+    if (!s.vnc) s.vnc = {};
+    const v = s.vnc;
+    const scale = h('select', { on: { change: e => (v.scale = e.target.value === 'fit' ? '' : e.target.value) } },
+      h('option', { value: 'fit', text: 'Fit the tab' }), h('option', { value: 'none', text: 'Own size (scroll)' }));
+    scale.value = v.scale || 'fit';
+    return [h('div', { class: 'grid2' }, field('Screen', scale),
+      h('div', { class: 'field' }, h('span', { text: 'Control' }),
+        check('View only', h('input', { type: 'checkbox', checked: !!v.viewOnly, on: { change: e => (v.viewOnly = e.target.checked) } }), 'Sends no keys, no mouse and no clipboard.'),
+        check('Disconnect other viewers', h('input', { type: 'checkbox', checked: !!v.exclusive, on: { change: e => (v.exclusive = e.target.checked) } }), 'Asks the server for the desktop alone; otherwise others watching stay.'))),
+      h('p', { class: 'hint', style: { color: 'var(--faint)' }, text: 'VNC servers (TigerVNC, TightVNC, x11vnc, RealVNC with VNC password, macOS Screen Sharing) usually listen on 5900 plus the display number. The VNC password login and the picture are not encrypted: use a jump host for networks you do not trust.' })];
   }
 
   // localFields: what a local session runs.
@@ -601,14 +616,14 @@ export async function editSession(node, parentId = '', startSection = '', multi 
   // Keepalive, connect timeout and anti-idle: what keeps the session open.
   function keepOpenFields() {
     const out = [h('h3', { text: 'Keeping the session open', style: { marginTop: '18px' } })];
-    if (s.protocol === 'ssh' || s.protocol === 'telnet') {
+    if (s.protocol === 'ssh' || s.protocol === 'telnet' || s.protocol === 'vnc') {
       const ka = h('input', { type: 'number', min: 0, max: 600, value: s.keepAlive || 0, disabled: s.protocol !== 'ssh', on: { input: e => (s.keepAlive = Math.max(0, +e.target.value || 0)) } });
       const ct = h('input', { type: 'number', min: 1, max: 300, value: s.connectTimeout || 15, on: { input: e => (s.connectTimeout = +e.target.value) } });
       out.push(h('div', { class: 'grid2' },
         field('SSH keepalive every (seconds, 0 = off)', ka, s.protocol === 'ssh' ? 'Invisible packets that keep firewalls and NAT from dropping a quiet connection, and notice a dead one. They do not stop the device’s exec-timeout.' : 'SSH only.'),
         field('Connect timeout (seconds)', ct)));
     }
-    out.push(antiIdleFields(s, n.parentId));
+    if (s.protocol !== 'vnc') out.push(antiIdleFields(s, n.parentId));
     return out;
   }
 
@@ -620,10 +635,10 @@ export async function editSession(node, parentId = '', startSection = '', multi 
     if (!prof) {
       const user = h('input', { type: 'text', value: s.user, spellcheck: false, on: { input: e => (s.user = e.target.value) } });
       out.push(h('label', { class: 'field mono' }, h('span', { text: 'Username' }), user,
-        s.protocol === 'ssh' ? h('span', { class: 'hint', text: 'Empty: YACM asks for it when connecting.' }) : null));
+        s.protocol === 'ssh' ? h('span', { class: 'hint', text: 'Empty: YACM asks for it when connecting.' }) : s.protocol === 'vnc' ? h('span', { class: 'hint', text: 'Only macOS Screen Sharing asks for a user; other VNC servers want just the password.' }) : null));
     }
     if (s.protocol !== 'ssh') {
-      out.push(h('p', { class: 'lead', text: s.protocol === 'ipmi' ? 'The user name and password of the BMC (iDRAC, iLO, IPMI user). The user needs IPMI over LAN and Serial-over-LAN rights; the server’s own console login comes after, in the terminal.' : s.protocol === 'telnet' ? 'Telnet has no login protocol of its own. The user name and password are sent by automation rules using <USER> and <PASS>.' : 'Serial consoles log in through the device prompt. Automation rules can send the user name and password using <USER> and <PASS>.' }));
+      out.push(h('p', { class: 'lead', text: s.protocol === 'vnc' ? 'The VNC password of the server (8 characters count). Empty: YACM asks when connecting.' : s.protocol === 'ipmi' ? 'The user name and password of the BMC (iDRAC, iLO, IPMI user). The user needs IPMI over LAN and Serial-over-LAN rights; the server’s own console login comes after, in the terminal.' : s.protocol === 'telnet' ? 'Telnet has no login protocol of its own. The user name and password are sent by automation rules using <USER> and <PASS>.' : 'Serial consoles log in through the device prompt. Automation rules can send the user name and password using <USER> and <PASS>.' }));
       if (vaultOK && !prof) out.push(secretField('Password', flags.password, v => (sec.password = v), reveal('password')));
       return out;
     }
@@ -764,7 +779,7 @@ export async function editSession(node, parentId = '', startSection = '', multi 
   }
 
   function tunnels() {
-    if (s.protocol === 'telnet') {
+    if (s.protocol === 'telnet' || s.protocol === 'vnc') {
       return [h('h3', { text: 'Outbound proxy' }), proxyFields(() => s.proxy, v => (s.proxy = v), n.parentId)];
     }
     const out = [h('h3', { text: 'Tunnels' }),
@@ -976,6 +991,7 @@ export async function editSession(node, parentId = '', startSection = '', multi 
         const o = out.session;
         if (o.protocol !== 'serial') delete o.serial; else { o.host = ''; o.port = 0; }
         if (o.protocol !== 'ipmi') delete o.ipmi; else { o.jump = []; o.jumpVia = ''; o.tunnels = []; }
+        if (o.protocol !== 'vnc') delete o.vnc;
         if (o.protocol !== 'local') delete o.local; else { o.host = ''; o.port = 0; o.jump = []; o.jumpVia = ''; o.credentialId = ''; }
         if (o.protocol !== 'ssh') o.auth = '';
         if (o.protocol === 'serial') { o.jump = []; o.jumpVia = ''; }
@@ -985,7 +1001,8 @@ export async function editSession(node, parentId = '', startSection = '', multi 
         o.before = o.before.filter(c => c.command.trim());
         o.after = o.after.filter(c => c.command.trim());
         o.macros = o.macros.filter(m => m.text.trim());
-        if (o.protocol !== 'ssh') { o.tunnels = []; o.proxy = null; }
+        if (o.protocol !== 'ssh') o.tunnels = [];
+        if (!['ssh', 'telnet', 'vnc'].includes(o.protocol)) o.proxy = null;
         o.tunnels = (o.tunnels || []).filter(t => t.port || t.host || t.hostPort);
         if (!o.tunnels.length) delete o.tunnels;
         if (!o.proxy) delete o.proxy;

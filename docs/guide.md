@@ -8,7 +8,7 @@ formats are in [import-export.md](import-export.md), security in
 - [Getting started](#getting-started)
 - [Sessions, groups and finding them](#sessions-groups-and-finding-them)
 - [Logins](#logins)
-- [Connections: SSH, telnet, serial, local, jump hosts](#connections-ssh-telnet-serial-local-jump-hosts)
+- [Connections: SSH, telnet, serial, IPMI, VNC, local, jump hosts](#connections-ssh-telnet-serial-ipmi-vnc-local-jump-hosts)
 - [Files and file servers](#files-and-file-servers)
 - [Tunnels and proxies](#tunnels-and-proxies)
 - [Working in the terminal](#working-in-the-terminal)
@@ -131,7 +131,7 @@ Hovering shows each label.
 - **Local commands** before connecting and after disconnecting (optionally
   confirmed), with `YACM_HOST`, `YACM_PORT`, `YACM_USER` and `YACM_NAME` set.
 
-## Connections: SSH, telnet, serial, IPMI, local, jump hosts
+## Connections: SSH, telnet, serial, IPMI, VNC, local, jump hosts
 
 - **SSH** uses an embedded client (`golang.org/x/crypto/ssh`), so it behaves
   the same on every operating system:
@@ -193,6 +193,26 @@ Hovering shows each label.
   closing the tab does too. If the BMC reports that another SOL session is
   open, close that one first. SOL goes straight to the BMC: no jump hosts,
   tunnels or proxy.
+- **VNC remote desktops**: a session of type *VNC* opens the desktop of a
+  server, a jump box or a lab VM in a tab, with YACM's own VNC client (no
+  viewer to install). It works with TigerVNC, TightVNC, x11vnc, RealVNC set
+  to *VNC password*, the VNC servers of hypervisors and macOS Screen Sharing
+  (which asks for the Mac's user name too). The port is 5900 plus the
+  display number. The password is kept in the vault or asked for, and asked
+  again if the server refuses it. The connection can go through SSH jump
+  hosts (encrypted up to the jump host) or the outbound proxy; on its own,
+  VNC is not encrypted, as the status bar says. The desktop shrinks to fit
+  the tab or shows at its own size with scroll bars (*Edit > Connection*, or
+  *Own size* / *Fit* in the status bar). Keys and the mouse go to the remote
+  desktop, except YACM's own shortcuts; *Send* in the status bar has
+  Ctrl+Alt+Del, *Send the clipboard to the remote clipboard* and *Type the
+  clipboard*, which types the text key by key for login screens the
+  clipboard does not reach. Text copied on the remote desktop lands on this
+  computer's clipboard. *View only* sends nothing; *Disconnect other
+  viewers* asks the server for the desktop alone. VNC sessions take part in
+  tags, Go to session and reopening at start. Servers that offer only their own
+  encrypted logins (VeNCrypt, RealVNC's RA2) need *VNC password* switched
+  on; YACM says which logins the server offered.
 - **Local terminals**: a session of type *Local* opens a shell on this
   computer in a tab (PowerShell, PowerShell 7, Command Prompt, WSL or Git
   Bash on Windows; your login shell, bash, zsh or fish on macOS and Linux; or

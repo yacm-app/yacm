@@ -412,7 +412,7 @@ func Validate(n *Node) error {
 	}
 	ss := n.Session
 	switch ss.Protocol {
-	case ProtoSSH, ProtoTelnet, ProtoIPMI:
+	case ProtoSSH, ProtoTelnet, ProtoIPMI, ProtoVNC:
 		if strings.TrimSpace(ss.Host) == "" {
 			return errors.New("host is required")
 		}
@@ -476,7 +476,7 @@ func Validate(n *Node) error {
 	if err := validAntiIdle(ss.AntiIdle, &ss.AntiIdleText); err != nil {
 		return err
 	}
-	if ss.Protocol != ProtoSSH && ss.Protocol != ProtoTelnet {
+	if ss.Protocol != ProtoSSH && ss.Protocol != ProtoTelnet && ss.Protocol != ProtoVNC {
 		ss.JumpVia, ss.Jump = "", nil
 	}
 	if ss.Protocol != ProtoSSH || (ss.Onward != nil && ss.Onward.Mode == "") {
@@ -499,6 +499,16 @@ func Validate(n *Node) error {
 		ss.Tunnels, ss.Proxy = nil, nil
 		if ss.IPMI != nil && (ss.IPMI.CipherSuite < 0 || ss.IPMI.CipherSuite > 19) {
 			return fmt.Errorf("unknown IPMI cipher suite %d", ss.IPMI.CipherSuite)
+		}
+	}
+	if ss.Protocol != ProtoVNC {
+		ss.VNC = nil
+	} else {
+		// SSH port forwards belong to SSH sessions; a jump host or the
+		// outbound proxy can carry the VNC connection.
+		ss.Tunnels = nil
+		if ss.VNC != nil && ss.VNC.Scale != "" && ss.VNC.Scale != "fit" && ss.VNC.Scale != "none" {
+			return fmt.Errorf("unknown VNC scaling %q", ss.VNC.Scale)
 		}
 	}
 	if ss.Protocol != ProtoLocal {

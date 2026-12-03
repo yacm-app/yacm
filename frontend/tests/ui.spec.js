@@ -1970,3 +1970,93 @@ test('the FTP server runs with a login and the command carries it', async ({ pag
   await expect(dlg.locator('.srv-helper')).toContainText('not encrypted');
   expect(errors).toEqual([]);
 });
+
+test('a VNC session is set up with its own settings', async ({ page }) => {
+  const errors = await open(page);
+  await page.locator('#tree').click({ button: 'right', position: { x: 60, y: 400 } });
+  await page.getByRole('menuitem', { name: 'New session' }).click();
+  const dlg = page.getByRole('dialog', { name: 'New session' });
+  await dlg.locator('.field', { hasText: 'Name' }).first().locator('input').fill('lab desktop');
+  await dlg.getByLabel('Connection type').selectOption('vnc');
+  await expect(dlg.getByRole('button', { name: 'Jump hosts' })).toBeEnabled();
+  await expect(dlg.getByRole('button', { name: 'Automation' })).toBeDisabled();
+  await expect(dlg.getByRole('button', { name: 'Terminal and logs' })).toBeDisabled();
+  await dlg.locator('label.field', { hasText: 'Host' }).locator('input').fill('10.1.1.30');
+  await expect(dlg.locator('label.field', { hasText: 'Port' }).locator('input')).toHaveValue('5900');
+  await dlg.locator('.field', { hasText: 'Screen' }).locator('select').selectOption('none');
+  await dlg.getByLabel('View only').check();
+  await dlg.getByRole('button', { name: 'Tunnels and proxy' }).click();
+  await expect(dlg.locator('.pane')).toContainText('Outbound proxy');
+  await dlg.getByRole('button', { name: 'Authentication' }).click();
+  await expect(dlg).toContainText('The VNC password of the server');
+  await dlg.getByRole('button', { name: 'Create session' }).click();
+  const saved = (await calls(page, 'SaveNode')).at(-1).args[0].session;
+  expect(saved).toMatchObject({ protocol: 'vnc', host: '10.1.1.30', port: 5900, vnc: { viewOnly: true, scale: 'none' } });
+  expect(saved.ipmi).toBeUndefined();
+  expect(errors).toEqual([]);
+});
+
+test('a VNC tab shows the remote desktop and sends the mouse and the keys', async ({ page }) => {
+  const errors = await open(page, { nodes: [
+    { id: 'v1', parentId: '', name: 'lab desktop', order: 0, session: { protocol: 'vnc', host: '10.1.1.30', port: 5900 } },
+  ] });
+  await page.locator('#tree .row.session', { hasText: 'lab desktop' }).dblclick();
+  const tab = page.locator('.term.vnc-tab');
+  await expect(tab).toContainText('Connecting to lab desktop');
+  const [req] = (await calls(page, 'Connect')).at(-1).args;
+  expect(req.nodeId).toBe('v1');
+  const id = req.tabId;
+  await page.evaluate(i => window.__emit('tab:log', { tabId: i, text: 'connecting to 10.1.1.30:5900 (VNC)…' }), id);
+  await expect(tab.locator('.vnc-log')).toContainText('10.1.1.30:5900');
+  await page.evaluate(i => window.__emit('tab:status', { tabId: i, state: 'connected', summary: 'VNC 3.8 · VNC password · no encryption' }), id);
+  await expect(tab.locator('.vnc-overlay')).toBeHidden();
+  // A 4x2 screen: red on the left, blue on the right.
+  await page.evaluate(i => {
+    const c = document.createElement('canvas');
+    c.width = 4; c.height = 2;
+    const g = c.getContext('2d');
+    g.fillStyle = '#ff0000'; g.fillRect(0, 0, 2, 2);
+    g.fillStyle = '#0000ff'; g.fillRect(2, 0, 2, 2);
+    window.__emit('vnc:frame', { tabId: i, width: 4, height: 2, rects: [{ x: 0, y: 0, w: 4, h: 2, png: c.toDataURL('image/png').split(',')[1] }] });
+  }, id);
+  await expect.poll(async () => (await calls(page, 'VNCDrawn')).length).toBe(1);
+  const px = await page.evaluate(() => {
+    const c = /** @type {HTMLCanvasElement} */ (document.querySelector('.vnc-screen'));
+    return [c.width, c.height, ...c.getContext('2d').getImageData(0, 0, 4, 1).data];
+  });
+  expect(px.slice(0, 3)).toEqual([4, 2, 255]);
+  expect(px.slice(10, 13)).toEqual([0, 0, 255]);
+  await expect(page.locator('#statusbar')).toContainText('none: VNC sends the screen and keys in clear text');
+  await expect(page.locator('#statusbar')).toContainText('4 × 2');
+
+  // The canvas is shrunk to the tab only when it is bigger: here it shows
+  // at 4x2, so a click on its right half is on x 2 or 3.
+  const box = await tab.locator('.vnc-screen').boundingBox();
+  await page.mouse.click(box.x + box.width * 0.8, box.y + box.height / 2);
+  const ptr = (await calls(page, 'VNCPointer')).map(c => c.args);
+  expect(ptr.some(([t, x, , b]) => t === id && x >= 2 && b === 1)).toBe(true);
+  expect(ptr.at(-1)[3]).toBe(0);
+  await page.keyboard.press('a');
+  await page.keyboard.press('Enter');
+  const keys = (await calls(page, 'VNCKey')).map(c => c.args.slice(1));
+  expect(keys).toEqual([[97, true], [97, false], [0xff0d, true], [0xff0d, false]]);
+
+  await page.locator('.tab', { hasText: 'lab desktop' }).click({ button: 'right' });
+  await page.getByRole('menu').getByText('Send Ctrl+Alt+Del').click();
+  await expect.poll(async () => (await calls(page, 'VNCKey')).length).toBe(10);
+  const cad = (await calls(page, 'VNCKey')).slice(4).map(c => c.args.slice(1));
+  expect(cad).toEqual([[0xffe3, true], [0xffe9, true], [0xffff, true], [0xffff, false], [0xffe9, false], [0xffe3, false]]);
+
+  await page.evaluate(() => { window.__clipboard = 'show run'; });
+  await page.locator('.tab', { hasText: 'lab desktop' }).click({ button: 'right' });
+  await page.getByRole('menu').getByText('Type the clipboard').click();
+  await expect.poll(async () => (await calls(page, 'Write')).at(-1)?.args).toEqual([id, 'show run']);
+  await page.evaluate(i => window.__emit('vnc:clipboard', { tabId: i, text: 'copied there' }), id);
+  await expect.poll(() => page.evaluate(() => window.__clipboard)).toBe('copied there');
+
+  await page.locator('.tab', { hasText: 'lab desktop' }).locator('.close').click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Disconnect and close' }).click();
+  await expect(tab).toHaveCount(0);
+  expect((await calls(page, 'CloseTab')).at(-1).args).toEqual([id]);
+  expect(errors).toEqual([]);
+});
