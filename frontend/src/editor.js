@@ -985,7 +985,8 @@ export async function editSession(node, parentId = '', startSection = '', multi 
         o.before = o.before.filter(c => c.command.trim());
         o.after = o.after.filter(c => c.command.trim());
         o.macros = o.macros.filter(m => m.text.trim());
-        if (o.protocol !== 'ssh') { o.tunnels = []; o.proxy = null; }
+        if (o.protocol !== 'ssh') o.tunnels = [];
+        if (!['ssh', 'telnet'].includes(o.protocol)) o.proxy = null;
         o.tunnels = (o.tunnels || []).filter(t => t.port || t.host || t.hostPort);
         if (!o.tunnels.length) delete o.tunnels;
         if (!o.proxy) delete o.proxy;
