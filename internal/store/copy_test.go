@@ -93,8 +93,8 @@ func TestBulkProtocol(t *testing.T) {
 	if a := get(t1.ID); a.Protocol != ProtoTelnet || a.Port != 23 {
 		t.Fatalf("back %+v", a)
 	}
-	bad := "rdp"
+	bad := "spice"
 	if _, err := s.BulkUpdate([]string{t1.ID}, BulkChange{Protocol: &bad}); err == nil {
-		t.Fatal("rdp accepted")
+		t.Fatal("spice accepted")
 	}
 }
