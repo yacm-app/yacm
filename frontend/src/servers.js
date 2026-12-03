@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 The YACM Authors. Additional terms under GPLv3 section 7: see NOTICE.md.
 
-// File servers: TFTP, HTTP and SCP/SFTP on this computer, for devices that
+// File servers: TFTP, HTTP, SCP/SFTP and FTP on this computer, for devices that
 // copy files themselves (copy tftp: flash:, copy flash: scp:). One shared folder,
 // a list of what devices did, and ready commands for the device.
 import { api, on, state } from './api.js';
@@ -19,6 +19,7 @@ const KINDS = [
   { kind: 'tftp', label: 'TFTP', port: 69, note: 'UDP, no login: for lab and console networks. Anyone who reaches this computer can use it while it is on.' },
   { kind: 'http', label: 'HTTP', port: 8080, note: 'TCP, no login. Devices download with GET and upload with PUT.' },
   { kind: 'scp', label: 'SCP / SFTP', port: 2022, note: 'SSH with a generated password; devices copy with scp or sftp. Encrypted; also works through a jump host tunnel.' },
+  { kind: 'ftp', label: 'FTP', port: 21, note: 'Not encrypted: the generated password and the files cross the network in clear text. Only for old devices that know nothing better, on a lab or management network.' },
 ];
 
 // The protocols the command helper writes commands for: SFTP runs on the
@@ -28,6 +29,7 @@ const HELPER_KINDS = [
   { value: 'http', label: 'HTTP' },
   { value: 'scp', label: 'SCP' },
   { value: 'sftp', label: 'SFTP' },
+  { value: 'ftp', label: 'FTP' },
 ];
 /** @param {string} kind */
 const serverOf = kind => kind === 'sftp' ? 'scp' : kind;
@@ -93,14 +95,26 @@ const SCP_NO_PORT = new Set(['ios', 'iosxr', 'eos']);
 
 // deviceCommand builds the command a device types: dir "get" copies from
 // this computer to the device, "put" from the device to this computer.
-/** @param {{ platform: string, kind: string, dir: string, ip: string, port: number, file?: string, user?: string, dest?: string }} o */
-export function deviceCommand({ platform, kind, dir, ip, port, file, user, dest }) {
+/** @param {{ platform: string, kind: string, dir: string, ip: string, port: number, file?: string, user?: string, password?: string, dest?: string }} o */
+export function deviceCommand({ platform, kind, dir, ip, port, file, user, password, dest }) {
   const host = ip.includes(':') ? `[${ip}]` : ip;
-  const def = { tftp: 69, http: 80, scp: 22, sftp: 22 }[kind];
+  const def = { tftp: 69, http: 80, scp: 22, sftp: 22, ftp: 21 }[kind];
   const ssh = kind === 'scp' || kind === 'sftp';
   const hp = port && port !== def ? `${host}:${port}` : host;
   const f = file || 'FILE';
   const enc = encodeURIComponent(f).replace(/%2F/g, '/');
+  if (kind === 'ftp') {
+    // FTP takes the login in the address: ftp://user:password@host/file.
+    const url = `ftp://${encodeURIComponent(user || 'yacm')}:${encodeURIComponent(password || 'PASSWORD')}@${hp}/`;
+    if (platform === 'linux') return dir === 'get' ? `curl -fO ${url}${enc}` : `curl -fT ${f} ${url}`;
+    if (platform === 'junos') {
+      const local = dest || '/var/tmp/';
+      return dir === 'get' ? `file copy ${url}${enc} ${local}` : `file copy ${local.replace(/\/?$/, '/')}${f} ${url}${enc}`;
+    }
+    const fs = dest || { nxos: 'bootflash:', iosxr: 'harddisk:' }[platform] || 'flash:';
+    const vrf = platform === 'nxos' ? ' vrf management' : '';
+    return dir === 'get' ? `copy ${url}${enc} ${fs}${vrf}` : `copy ${fs}${f} ${url}${enc}${vrf}`;
+  }
   if (platform === 'linux') {
     if (kind === 'http') return dir === 'get' ? `curl -fO http://${hp}/${enc}` : `curl -fT ${f} http://${hp}/`;
     if (kind === 'tftp') return dir === 'get' ? `tftp ${host}${port !== 69 ? ` ${port}` : ''} -m binary -c get ${f}` : `tftp ${host}${port !== 69 ? ` ${port}` : ''} -m binary -c put ${f}`;
@@ -132,7 +146,7 @@ export function deviceNotes(platform, kind, port) {
   if (ssh && SCP_NO_PORT.has(platform) && port !== 22) notes.push(`${name} cannot give a port for ${kind.toUpperCase()}: set the SCP / SFTP server to port 22 (if nothing else uses it) or use HTTP.`);
   if (kind === 'sftp' && platform === 'junos') notes.push('Junos copies over SSH with scp: the command uses SCP on the same server and login.');
   if (platform === 'ios') {
-    const cmd = { tftp: 'ip tftp source-interface', http: 'ip http client source-interface', scp: 'ip ssh source-interface', sftp: 'ip ssh source-interface' }[kind];
+    const cmd = { tftp: 'ip tftp source-interface', http: 'ip http client source-interface', scp: 'ip ssh source-interface', sftp: 'ip ssh source-interface', ftp: 'ip ftp source-interface' }[kind];
     if (cmd) notes.push(`Through the management port (VRF Mgmt-intf on ISR and ASR routers, Mgmt-vrf on Catalyst 9000): configure ${cmd} GigabitEthernet0 first (Catalyst 9000: GigabitEthernet0/0).`);
   }
   if (platform === 'iosxr') notes.push('Through a management VRF: add the VRF at the end, for example … harddisk: vrf MGMT.');
@@ -207,9 +221,11 @@ export async function openServers({ tabId } = {}) {
 
   const ports = {};
   for (const k of KINDS) ports[k.kind] = h('input', { type: 'number', min: 1, max: 65535, value: LS.get(`port.${k.kind}`, String(k.port)), class: 'port-input', 'aria-label': `${k.label} port` });
+  // FTP data connections: any free port, or a range to open in a firewall.
+  const pasv = h('input', { type: 'text', spellcheck: false, value: LS.get('pasv', ''), placeholder: 'any', class: 'port-input', style: { width: '120px' }, 'aria-label': 'FTP data ports', title: 'Ports for FTP data connections, like 50000-50100, to open in a firewall. Empty: any free port.' });
 
   const cfgFor = kind => ({ kind, folder: folder.value.trim(), bind: bind.value, port: Number(ports[kind].value) || 0, allowUpload: upload.checked, overwrite: overwrite.checked, listing: listing.checked, user: '', password: '',
-    allow: allow.value.split(/[\s,;]+/).filter(Boolean), idleStop: idle.checked ? 15 : 0 });
+    allow: allow.value.split(/[\s,;]+/).filter(Boolean), idleStop: idle.checked ? 15 : 0, passivePorts: kind === 'ftp' ? pasv.value.trim() : '' });
   const remember = () => {
     LS.set('folder', folder.value.trim());
     LS.set('upload', upload.checked ? '1' : '0');
@@ -219,6 +235,7 @@ export async function openServers({ tabId } = {}) {
     LS.set('allow', allow.value.trim());
     LS.set('idle', idle.checked ? '1' : '0');
     for (const k of KINDS) LS.set(`port.${k.kind}`, ports[k.kind].value);
+    LS.set('pasv', pasv.value.trim());
   };
 
   const toggle = async (kind, on) => {
@@ -246,7 +263,7 @@ export async function openServers({ tabId } = {}) {
     statuses = (await api.FileServerStatuses()) || [];
     paint();
   };
-  [upload, overwrite, bind, allow, idle].forEach(el => el.addEventListener('change', restart));
+  [upload, overwrite, bind, allow, idle, pasv].forEach(el => el.addEventListener('change', restart));
   folder.addEventListener('change', restart);
 
   // Commands for the device.
@@ -337,18 +354,19 @@ export async function openServers({ tabId } = {}) {
     const base = raw.split('/').pop() || '';
     const spaced = dirSel === 'get' && /\s/.test(base);
     const file = spaced ? raw.slice(0, raw.length - base.length) + base.replace(/\s/g, '_') : raw;
-    const cmd = deviceCommand({ platform, kind: kindSel, dir: dirSel, ip, port, file, user: st?.user || 'yacm', dest: dirSel === 'put' && deviceFs ? deviceFs : undefined });
+    const cmd = deviceCommand({ platform, kind: kindSel, dir: dirSel, ip, port, file, user: st?.user || 'yacm', password: st?.password, dest: dirSel === 'put' && deviceFs ? deviceFs : undefined });
     out.textContent = cmd;
     const notes = [];
     if (spaced) notes.push(`Devices end a file name at a space, so the command asks for ${base.replace(/\s/g, '_')}; YACM's server sends “${base}” for it.`);
     if (!st?.running) notes.push(`Start the ${srv === 'scp' ? 'SCP / SFTP' : srv.toUpperCase()} server above first.`);
+    if (srv === 'ftp') notes.push('FTP is not encrypted: the password in the command and the file cross the network in clear text.');
     notes.push(...deviceNotes(platform, kindSel, port));
     if (srv === 'scp' && st?.running) notes.push(`The device asks for the password: ${st.password}`);
     if (route?.jump && !tun) notes.push(`${tabName(tab)} is behind the jump host ${route.jump} and cannot reach this computer directly. Open a tunnel through the jump host (HTTP, SCP or SFTP), or copy with Send file / Get file instead.`);
     if (direct && !tun && st?.running && kindSel !== 'tftp') notes.push(`If ${tabName(tab)} cannot connect to this computer (VPN, NAT, a firewall: “Connection refused” or a timeout), open a tunnel through this session: the command then copies from 127.0.0.1 on ${tabName(tab)}. Works with Linux servers; Cisco IOS and most network devices do not offer such tunnels.`);
     if (tun) notes.push(tun.reachable ? `Through the tunnel on ${tun.via}: the device copies from ${tun.address}:${tun.port}.` : `The tunnel on ${tun.via} is open, but the device probably cannot reach it: ${tun.note || 'its SSH server does not allow tunnels (AllowTcpForwarding).'}`);
     helperNote.textContent = notes.join(' ');
-    tunBtn.hidden = !(route?.jump || direct) || kindSel === 'tftp' || !st?.running || !!tun;
+    tunBtn.hidden = !(route?.jump || direct) || kindSel === 'tftp' || kindSel === 'ftp' || !st?.running || !!tun;
     tunBtn.textContent = route?.jump ? `Open a tunnel through ${route.jump}` : `Open a tunnel through ${tab ? tabName(tab) : 'this session'}`;
     typeBtn.disabled = !tab || tab.state !== 'connected';
     typeBtn.textContent = tab ? `Type into ${tabName(tab)}` : 'Type into the session';
@@ -379,12 +397,12 @@ export async function openServers({ tabId } = {}) {
       sw.addEventListener('change', () => toggle(k.kind, sw.checked));
       return h('div', { class: `srv-row${st.running ? ' on' : ''}` },
         h('label', { class: 'srv-name' }, sw, h('b', { text: k.label })),
-        h('label', { class: 'srv-port' }, 'Port ', ports[k.kind]),
+        h('label', { class: 'srv-port' }, 'Port ', ports[k.kind], k.kind === 'ftp' ? h('span', { style: { marginLeft: '8px' } }, 'Data ', pasv) : null),
         h('div', { class: 'srv-info' },
           st.running ? h('span', { class: 'ok-text', text: `Running on ${st.bind || 'all addresses'}, port ${st.port}${st.allow?.length ? `, only for ${st.allow.join(', ')}` : ''}${st.stopsAt ? `; switches off at ${new Date(st.stopsAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} unless used` : ''}` }) : h('span', { class: 'hint', text: k.note }),
-          st.running && k.kind === 'scp' ? h('div', { class: 'srv-login' }, 'Login ', h('code', { text: st.user }), ' password ', h('code', { text: st.password }),
+          st.running && (k.kind === 'scp' || k.kind === 'ftp') ? h('div', { class: 'srv-login' }, 'Login ', h('code', { text: st.user }), ' password ', h('code', { text: st.password }),
             h('button', { type: 'button', class: 'text-btn', text: 'Copy password', on: { click: () => navigator.clipboard?.writeText(st.password).catch(() => {}) } }),
-            h('div', { class: 'hint', text: `Host key ${st.hostKey}` })) : null));
+            k.kind === 'scp' ? h('div', { class: 'hint', text: `Host key ${st.hostKey}` }) : h('div', { class: 'hint', text: `Not encrypted.${st.passivePorts ? ` Data ports ${st.passivePorts}.` : ''}` })) : null));
     }));
     log.replaceChildren(...(activity.length ? activity.slice(0, 30).map(a => h('div', { class: `srv-ev ${a.state}` },
       h('span', { class: 'k', text: a.kind.toUpperCase() }),

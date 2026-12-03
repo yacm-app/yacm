@@ -1934,3 +1934,22 @@ test('a folder from NetBox synchronises after a preview', async ({ page }) => {
   expect(req).toMatchObject({ groupId: 'g1', url: 'https://netbox.example.net/', site: 'zg', status: 'active', protocol: 'ssh' });
   expect(errors).toEqual([]);
 });
+
+test('the FTP server runs with a login and the command carries it', async ({ page }) => {
+  const errors = await open(page);
+  await connectTabs(page, ['core-sw1']);
+  await page.click('#btn-servers');
+  const dlg = page.getByRole('dialog', { name: 'File servers and tunnels' });
+  const row = dlg.locator('.srv-row').last();
+  await expect(row).toContainText('Not encrypted');
+  await dlg.getByLabel('FTP data ports').fill('50000-50010');
+  await dlg.getByLabel('FTP server', { exact: true }).check();
+  const [cfg] = (await calls(page, 'FileServerStart')).at(-1).args;
+  expect(cfg).toMatchObject({ kind: 'ftp', port: 21, passivePorts: '50000-50010' });
+  await expect(row).toContainText('Secret123abcd');
+  await dlg.locator('.srv-helper .seg').nth(1).getByText('FTP', { exact: true }).click();
+  await dlg.locator('.srv-helper input[placeholder="file name"]').fill('c2960-lanbase.bin');
+  await expect(dlg.locator('.srv-cmd')).toHaveText(/^copy ftp:\/\/yacm:Secret123abcd@.+\/c2960-lanbase\.bin flash:$/);
+  await expect(dlg.locator('.srv-helper')).toContainText('not encrypted');
+  expect(errors).toEqual([]);
+});
