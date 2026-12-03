@@ -855,6 +855,20 @@ test('tunnels and an outbound proxy are saved with the session', async ({ page }
   expect(errors).toEqual([]);
 });
 
+test('a telnet session keeps its own outbound proxy when saved', async ({ page }) => {
+  const errors = await open(page);
+  await page.locator('#tree .row.session', { hasText: 'old-router' }).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Edit' }).click();
+  await page.getByRole('button', { name: 'Tunnels and proxy' }).click();
+  await page.locator('.field', { hasText: 'Outbound proxy' }).locator('select').selectOption('http');
+  await page.locator('.field', { hasText: 'Proxy host' }).locator('input').fill('proxy.example.net');
+  await page.getByRole('button', { name: 'Save session' }).click();
+  const saved = (await calls(page, 'SaveNode')).pop().args[0].session;
+  expect(saved.proxy).toEqual(expect.objectContaining({ type: 'http', host: 'proxy.example.net', port: 3128 }));
+  expect(saved.tunnels).toBeUndefined();
+  expect(errors).toEqual([]);
+});
+
 test('the file servers dialog starts a server and builds the device command', async ({ page }) => {
   const errors = await open(page);
   await page.click('#btn-servers');
