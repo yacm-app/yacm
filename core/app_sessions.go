@@ -168,7 +168,8 @@ func (a *App) Connect(req ConnectRequest) (string, error) {
 		if node.IsGroup {
 			return "", errors.New("cannot connect to a group")
 		}
-		go a.noteRecent(node.ID)
+		a.recentWG.Add(1)
+		go func() { defer a.recentWG.Done(); a.noteRecent(node.ID) }()
 	}
 	if node.Session != nil && !store.KnownProtocol(node.Session.Protocol) {
 		return "", newerTypeError(node)

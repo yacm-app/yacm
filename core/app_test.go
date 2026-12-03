@@ -29,6 +29,9 @@ func newTestApp(t *testing.T) *App {
 	if err := a.CreateVault("test-master-pw"); err != nil {
 		t.Fatal(err)
 	}
+	// The recent list is written in the background; it must be done before
+	// the temporary folder goes.
+	t.Cleanup(a.recentWG.Wait)
 	return a
 }
 
