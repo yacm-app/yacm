@@ -111,13 +111,15 @@ type Config struct {
 	ConnectTimeout time.Duration
 	KeepAlive      time.Duration
 	AgentForward   bool
-	Cols, Rows     int
-	Term           string
-	KnownHosts     *KnownHosts
-	Prompter       Prompter
-	SaveSecret     func(name, value string) error
-	SaveUser       func(key, user string) error // a username typed for a hop (Hop.UserKey)
-	Status         func(msg string)
+	// X11 forwards graphical programs to the X server here (nil: off).
+	X11        *X11
+	Cols, Rows int
+	Term       string
+	KnownHosts *KnownHosts
+	Prompter   Prompter
+	SaveSecret func(name, value string) error
+	SaveUser   func(key, user string) error // a username typed for a hop (Hop.UserKey)
+	Status     func(msg string)
 	// Dial reaches the first hop (an outbound proxy); nil dials directly.
 	Dial func(ctx context.Context, addr string, timeout time.Duration) (net.Conn, error)
 }
@@ -498,6 +500,14 @@ func Dial(ctx context.Context, cfg Config) (*Conn, error) {
 	if cfg.AgentForward && ag != nil {
 		if err := agent.ForwardToAgent(target, ag); err == nil {
 			_ = agent.RequestAgentForwarding(sess)
+		}
+	}
+	if cfg.X11 != nil {
+		// A refusal is reported, not fatal: the shell still works.
+		if err := startX11(target, sess, cfg.X11, cfg.Status); err != nil && cfg.Status != nil {
+			cfg.Status("X11 forwarding: " + err.Error())
+		} else if err == nil && cfg.Status != nil {
+			cfg.Status("X11 forwarding to " + localDisplay(cfg.X11))
 		}
 	}
 	modes := ssh.TerminalModes{ssh.ECHO: 1, ssh.TTY_OP_ISPEED: 38400, ssh.TTY_OP_OSPEED: 38400}

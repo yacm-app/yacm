@@ -151,7 +151,15 @@ Hovering shows each label.
     certificates), `@revoked` and hashed entries; unknown and changed keys are
     shown with their SHA256 fingerprints before anything is sent;
   - keepalives, agent forwarding (off unless enabled per session) and RFC 4335
-    break.
+    break;
+  - **X11 forwarding** (off unless enabled per session, *Edit > Authentication*),
+    as `ssh -X`: graphical programs started on the server open their windows
+    on this computer. It needs an X server here (the Linux desktop, XQuartz on
+    macOS, VcXsrv or Xming on Windows) and `X11Forwarding yes` on the server.
+    The display comes from `DISPLAY` (Windows: `localhost:0`) or the session.
+    Like OpenSSH, the server only gets a made-up cookie; the real one of the
+    local X server never leaves this computer. The server can see and type
+    into the windows it opens, so use it only with servers you trust.
 - **Jump hosts**: pick a saved SSH session as the jump host by searching
   (favourites and sessions already used as jump hosts come first); its
   address, login and its own jump host are used, so chains work and a bastion
@@ -407,7 +415,7 @@ and choose **Publish as team library…**; colleagues add the file under
   colleagues' links keep working.
 - **Redirected sessions**: YACM remembers where each library session pointed
   when you last connected (`team-seen.json`). If the address, port, protocol
-  or jump host, its proxy, agent forwarding or what it sends by itself
+  or jump host, its proxy, agent or X11 forwarding or what it sends by itself
   (automation rules, anti-idle text) have changed since, it shows the old and the new state and asks
   before sending your login. Whenever a library changes (also while YACM was
   closed), a list shows what was added, removed or changed, and who published
@@ -430,7 +438,7 @@ and choose **Publish as team library…**; colleagues add the file under
   sessions* switches such rules off and leaves such commands out.
 - **Never in a library**: passwords, passphrases, key files and certificates,
   local commands (they would run on colleagues' computers), log folders,
-  hidden automation values, proxy logins and agent forwarding. A library read from a file is cleaned of these
+  hidden automation values, proxy logins and agent and X11 forwarding. A library read from a file is cleaned of these
   again. A command library folder can go along (read-only in the command
   palette).
 - Team members can run different YACM versions: a library published with a

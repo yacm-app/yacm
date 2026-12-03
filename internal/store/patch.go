@@ -59,6 +59,8 @@ var patchFor = map[string][]Protocol{
 	"algorithms":     {ProtoSSH},
 	"keepAlive":      {ProtoSSH},
 	"agentForward":   {ProtoSSH},
+	"x11Forward":     {ProtoSSH},
+	"x11Display":     {ProtoSSH},
 	"tunnels":        {ProtoSSH},
 	"onward":         {ProtoSSH},
 	"serial":         {ProtoSerial},

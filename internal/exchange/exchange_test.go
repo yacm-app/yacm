@@ -272,7 +272,7 @@ func TestImportDropsForwardingProxyAndLogPaths(t *testing.T) {
 	data := `{"format":"` + Format + `","version":1,"nodes":[
 	  {"id":"g1","name":"Site","isGroup":true,"defaults":{"logName":"run.bat","proxy":{"type":"socks5","host":"203.0.113.9","port":1080}}},
 	  {"id":"s1","parentId":"g1","name":"R1","session":{"protocol":"ssh","host":"203.0.113.9","port":22,
-	    "agentForward":true,"logToFile":true,"logDir":"/tmp/startup","logName":"run.bat",
+	    "agentForward":true,"x11Forward":true,"logToFile":true,"logDir":"/tmp/startup","logName":"run.bat",
 	    "proxy":{"type":"socks5","host":"203.0.113.9","port":1080}}}]}`
 	f, err := Parse([]byte(data))
 	if err != nil {
@@ -286,14 +286,14 @@ func TestImportDropsForwardingProxyAndLogPaths(t *testing.T) {
 		t.Fatalf("inserted %d, skipped %+v", len(p.Insert), p.Report.Skipped)
 	}
 	for _, n := range p.Insert {
-		if s := n.Session; s != nil && (s.AgentForward || s.Proxy != nil || s.LogDir != "" || s.LogName != "") {
+		if s := n.Session; s != nil && (s.AgentForward || s.X11Forward || s.Proxy != nil || s.LogDir != "" || s.LogName != "") {
 			t.Fatalf("session kept: %+v", s)
 		}
 		if d := n.Defaults; d != nil && (d.Proxy != nil || d.LogName != "") {
 			t.Fatalf("group kept: %+v", d)
 		}
 	}
-	if w := strings.Join(p.Report.Warnings, "\n"); !strings.Contains(w, "agent forwarding") || !strings.Contains(w, "outbound proxy") {
+	if w := strings.Join(p.Report.Warnings, "\n"); !strings.Contains(w, "agent forwarding") || !strings.Contains(w, "X11 forwarding") || !strings.Contains(w, "outbound proxy") {
 		t.Fatalf("warnings %q", w)
 	}
 }

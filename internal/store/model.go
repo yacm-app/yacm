@@ -373,15 +373,20 @@ type Session struct {
 	CredentialID string `json:"credentialId,omitempty"`
 
 	// SSH
-	Auth           AuthMethod  `json:"auth,omitempty"`
-	KeyPath        string      `json:"keyPath,omitempty"`
-	CertPath       string      `json:"certPath,omitempty"` // empty = auto (<key>-cert.pub)
-	Jump           []JumpHost  `json:"jump,omitempty"`
-	JumpVia        string      `json:"jumpVia,omitempty"`    // saved SSH session used as jump host (replaces Jump); "inherit"
-	Algorithms     AlgoProfile `json:"algorithms,omitempty"` // or "inherit"
-	KeepAlive      int         `json:"keepAlive,omitempty"`  // seconds, 0 = off
-	AgentForward   bool        `json:"agentForward,omitempty"`
-	ConnectTimeout int         `json:"connectTimeout,omitempty"` // seconds
+	Auth         AuthMethod  `json:"auth,omitempty"`
+	KeyPath      string      `json:"keyPath,omitempty"`
+	CertPath     string      `json:"certPath,omitempty"` // empty = auto (<key>-cert.pub)
+	Jump         []JumpHost  `json:"jump,omitempty"`
+	JumpVia      string      `json:"jumpVia,omitempty"`    // saved SSH session used as jump host (replaces Jump); "inherit"
+	Algorithms   AlgoProfile `json:"algorithms,omitempty"` // or "inherit"
+	KeepAlive    int         `json:"keepAlive,omitempty"`  // seconds, 0 = off
+	AgentForward bool        `json:"agentForward,omitempty"`
+	// X11Forward shows graphical programs started on the server on the X
+	// server of this computer; X11Display is that X server ("" = $DISPLAY,
+	// on Windows localhost:0).
+	X11Forward     bool   `json:"x11Forward,omitempty"`
+	X11Display     string `json:"x11Display,omitempty"`
+	ConnectTimeout int    `json:"connectTimeout,omitempty"` // seconds
 
 	// Anti-idle types AntiIdleText after AntiIdle seconds without typing, only
 	// at a CLI prompt; no Enter unless the text contains {enter}.
