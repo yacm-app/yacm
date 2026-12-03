@@ -29,6 +29,8 @@ const (
 	// ProtoVNC is a remote desktop through VNC (RFB). Settings in
 	// Session.VNC.
 	ProtoVNC Protocol = "vnc"
+	// ProtoRDP is a Windows remote desktop (RDP). Settings in Session.RDP.
+	ProtoRDP Protocol = "rdp"
 )
 
 // AuthMethod is how an SSH session authenticates.
@@ -378,6 +380,24 @@ type VNCOptions struct {
 	Extra jsonx.Unknown `json:"-"`
 }
 
+// RDPOptions are the settings of an RDP session.
+type RDPOptions struct {
+	// Scale: "fit" (the default) shrinks the desktop to the tab, "none"
+	// shows it at its own size with scroll bars.
+	Scale string `json:"scale,omitempty"`
+	// Size of the remote desktop, "1920x1080"; empty: the tab's size when
+	// connecting.
+	Size string `json:"size,omitempty"`
+	// KeyboardLayout is the Windows keyboard layout of the session
+	// (0x409 US, 0x41a Croatian…); 0: US.
+	KeyboardLayout int `json:"keyboardLayout,omitempty"`
+	// NoClipboard leaves the clipboard out.
+	NoClipboard bool `json:"noClipboard,omitempty"`
+
+	// Extra keeps members written by a newer YACM (see internal/jsonx).
+	Extra jsonx.Unknown `json:"-"`
+}
+
 // Session is the connection definition of a non-group node.
 type Session struct {
 	Protocol Protocol `json:"protocol"`
@@ -420,6 +440,8 @@ type Session struct {
 	IPMI *IPMIOptions `json:"ipmi,omitempty"`
 	// VNC: settings of a VNC session.
 	VNC *VNCOptions `json:"vnc,omitempty"`
+	// RDP: settings of an RDP session.
+	RDP *RDPOptions `json:"rdp,omitempty"`
 	// Onward: when this SSH session is a jump host, how sessions go on
 	// from it (nil = TCP forwarding).
 	Onward *OnwardOptions `json:"onward,omitempty"`
@@ -697,6 +719,16 @@ func SecretPrefix(nodeID string) string { return "node/" + nodeID + "/" }
 
 func itoa(i int) string { return strconv.Itoa(i) }
 
+// ViaTCP says whether sessions of the type can go through SSH jump hosts
+// and the outbound proxy (they are a TCP connection to the device).
+func (p Protocol) ViaTCP() bool {
+	switch p {
+	case ProtoSSH, ProtoTelnet, ProtoVNC, ProtoRDP:
+		return true
+	}
+	return false
+}
+
 // DefaultPort returns the conventional port for a protocol.
 func DefaultPort(p Protocol) int {
 	switch p {
@@ -708,6 +740,8 @@ func DefaultPort(p Protocol) int {
 		return 623
 	case ProtoVNC:
 		return 5900
+	case ProtoRDP:
+		return 3389
 	}
 	return 0
 }

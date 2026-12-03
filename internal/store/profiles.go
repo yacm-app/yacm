@@ -350,7 +350,7 @@ func (s *Store) effectiveLocked(n *Node, visiting map[string]bool) (*Effective, 
 	}
 	if ss.Protocol != ProtoSSH {
 		e.Auth, e.KeyPath, e.CertPath = "", "", ""
-		if ss.Protocol == ProtoTelnet || ss.Protocol == ProtoVNC {
+		if ss.Protocol == ProtoTelnet || ss.Protocol == ProtoVNC || ss.Protocol == ProtoRDP {
 			// Telnet and VNC can go through SSH jump hosts too (a forwarded
 			// TCP channel to the device), and through the outbound proxy (to
 			// the first jump host, or to the device).
@@ -711,7 +711,7 @@ func (s *Store) BulkUpdate(ids []string, ch BulkChange) ([]string, error) {
 				}
 			}
 		}
-		if ss.Protocol == ProtoSSH || ss.Protocol == ProtoTelnet || ss.Protocol == ProtoVNC {
+		if ss.Protocol.ViaTCP() {
 			if ch.Port != nil {
 				ss.Port = *ch.Port
 			}
@@ -719,7 +719,7 @@ func (s *Store) BulkUpdate(ids []string, ch BulkChange) ([]string, error) {
 		if ss.Protocol == ProtoSSH && ch.Algorithms != nil {
 			ss.Algorithms = AlgoProfile(*ch.Algorithms)
 		}
-		if (ss.Protocol == ProtoSSH || ss.Protocol == ProtoTelnet || ss.Protocol == ProtoVNC) && ch.JumpVia != nil && *ch.JumpVia != id {
+		if ss.Protocol.ViaTCP() && ch.JumpVia != nil && *ch.JumpVia != id {
 			ss.JumpVia = *ch.JumpVia
 			if ss.JumpVia != "" || ch.ClearJumpHosts {
 				ss.Jump = nil

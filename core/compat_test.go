@@ -17,12 +17,12 @@ import (
 func TestNewerYACMData(t *testing.T) {
 	a := newTestApp(t)
 	g, _ := a.store.Upsert(&store.Node{Name: "DC", IsGroup: true})
-	rdp, err := a.store.Upsert(&store.Node{Name: "jump-win", ParentID: g.ID, Session: &store.Session{Protocol: "rdp", Host: "10.0.0.50"}})
+	rdp, err := a.store.Upsert(&store.Node{Name: "jump-win", ParentID: g.ID, Session: &store.Session{Protocol: "spice", Host: "10.0.0.50"}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if _, err := a.Connect(ConnectRequest{NodeID: rdp.ID, TabID: "t1", Cols: 80, Rows: 24}); err == nil || !strings.Contains(err.Error(), "newer version of YACM") {
-		t.Fatalf("connect to an rdp session: %v", err)
+		t.Fatalf("connect to a session of a newer type: %v", err)
 	}
 	if tb, _ := a.getTab("t1"); tb != nil {
 		t.Fatal("no tab should be left behind")
@@ -32,7 +32,7 @@ func TestNewerYACMData(t *testing.T) {
 	libPath := filepath.Join(t.TempDir(), "noc.json")
 	lib := `{"format":"yacm-team-library","version":1,"name":"NOC","revision":3,"app":"2.0.0","updatedBy":"kolega@pc","logins":[],
 	  "nodes":[{"id":"s1","name":"core-sw1","session":{"protocol":"ssh","host":"10.0.0.1","x11":true}},
-	           {"id":"w1","name":"jump-win","session":{"protocol":"rdp","host":"10.0.0.50","rdp":{"width":1920}}}]}`
+	           {"id":"w1","name":"jump-win","session":{"protocol":"spice","host":"10.0.0.50","spice":{"width":1920}}}]}`
 	if err := os.WriteFile(libPath, []byte(lib), 0o644); err != nil {
 		t.Fatal(err)
 	}

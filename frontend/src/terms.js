@@ -578,7 +578,7 @@ export function refreshTab(t) {
 
 const isTerm = t => t?.kind === 'terminal';
 // A session tab: a terminal, or a desktop (VNC) that also has a connection.
-const isSession = t => isTerm(t) || t?.kind === 'vnc';
+const isSession = t => isTerm(t) || t?.kind === 'vnc' || t?.kind === 'rdp';
 
 // paneOpeners open the sessions that are not terminals, by connection type
 // (vnc.js adds itself).

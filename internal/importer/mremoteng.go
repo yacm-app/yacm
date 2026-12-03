@@ -171,9 +171,22 @@ func mrngConnection(b *builder, path []string, n *mrngNode, c mrngCrypto) {
 		ss.Protocol, ss.Algorithms = store.ProtoSSH, store.AlgoCompatible
 	case "TELNET":
 		ss.Protocol = store.ProtoTelnet
+	case "RDP":
+		ss.Protocol = store.ProtoRDP
+		if d := n.attr("Domain"); d != "" && ss.User != "" && !strings.ContainsAny(ss.User, `\@`) {
+			ss.User = d + `\` + ss.User
+		}
+	case "VNC":
+		ss.Protocol = store.ProtoVNC
+		if strings.EqualFold(n.attr("VNCViewOnly"), "true") {
+			ss.VNC = &store.VNCOptions{ViewOnly: true}
+		}
 	default:
-		b.skip(name, n.attr("Protocol"), "only SSH, Telnet and serial sessions are supported")
+		b.skip(name, n.attr("Protocol"), "only SSH, Telnet, RDP and VNC sessions are supported")
 		return
+	}
+	if ss.Port == 0 {
+		ss.Port = store.DefaultPort(ss.Protocol)
 	}
 	if d := n.attr("Domain"); d != "" && ss.User != "" && ss.Protocol == store.ProtoSSH {
 		b.warn(name, "the Windows domain \""+d+"\" was not added to the user name")

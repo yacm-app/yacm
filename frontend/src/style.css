@@ -35,6 +35,7 @@
   --local: #c3a3f0;
   --ipmi: #ec9bb6;
   --vnc: #8fb3e8;
+  --rdp: #7fc8d8;
   --danger: #ec7d7d;
   --ok: #7cc59a;
   --warn: #e2a64b;
@@ -71,6 +72,7 @@
   --local: #7a4fc0;
   --ipmi: #b23e68;
   --vnc: #2d64b3;
+  --rdp: #1d7f93;
   --danger: #c43c3c;
   --c-red: #c43c3c;
   --c-orange: #bf6610;
@@ -149,6 +151,7 @@ body.resizing, body.resizing * { cursor: col-resize !important; user-select: non
 .port.local { color: var(--local); }
 .port.ipmi { color: var(--ipmi); }
 .port.vnc { color: var(--vnc); }
+.port.rdp { color: var(--rdp); }
 .port.unknown { color: var(--faint); }
 .row.newer .name, .row.newer .host { color: var(--faint); }
 .badge.newer { color: var(--faint); border-style: dashed; }

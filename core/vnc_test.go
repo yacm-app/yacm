@@ -112,14 +112,14 @@ func vncTestServer(t *testing.T, password string) (int, <-chan []byte) {
 func TestVNCSession(t *testing.T) {
 	a := newTestApp(t)
 	var mu sync.Mutex
-	var frames []VNCFrame
+	var frames []DesktopFrame
 	var status []TabStatus
 	a.emitter = func(name string, data any) {
 		mu.Lock()
 		defer mu.Unlock()
 		switch name {
-		case "vnc:frame":
-			frames = append(frames, data.(VNCFrame))
+		case "desktop:frame":
+			frames = append(frames, data.(DesktopFrame))
 		case "tab:status":
 			status = append(status, data.(TabStatus))
 		}
@@ -138,7 +138,7 @@ func TestVNCSession(t *testing.T) {
 	// The first pictures: the whole screen, then the red pixel.
 	var red bool
 	for i := 0; i < 200 && !red; i++ {
-		a.VNCDrawn(id)
+		a.DesktopDrawn(id)
 		mu.Lock()
 		for _, f := range frames {
 			if f.Width != 4 || f.Height != 2 {
@@ -170,16 +170,16 @@ func TestVNCSession(t *testing.T) {
 	}
 	mu.Unlock()
 
-	if err := a.VNCPointer(id, 3, 1, 1); err != nil {
+	if err := a.DesktopPointer(id, 3, 1, 1); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.VNCKey(id, 0xffe3, true); err != nil {
+	if err := a.DesktopKey(id, "", 0xffe3, true); err != nil {
 		t.Fatal(err)
 	}
 	if err := a.Write(id, "a\r"); err != nil { // typed text: key presses
 		t.Fatal(err)
 	}
-	if err := a.VNCClipboard(id, "hello"); err != nil {
+	if err := a.DesktopClipboard(id, "hello"); err != nil {
 		t.Fatal(err)
 	}
 	want := [][]byte{
@@ -230,8 +230,8 @@ func TestVNCViewOnlyAndWrongPassword(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitState(t, a, id, "connected")
-	_ = a.VNCPointer(id, 1, 1, 1)
-	_ = a.VNCKey(id, 'x', true)
+	_ = a.DesktopPointer(id, 1, 1, 1)
+	_ = a.DesktopKey(id, "", 'x', true)
 	if err := a.Write(id, "x"); err == nil {
 		t.Fatal("typing into a view-only session worked")
 	}
@@ -296,7 +296,7 @@ func TestVNCThroughJumpHost(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitState(t, a, id, "connected")
-	if err := a.VNCKey(id, 'q', true); err != nil {
+	if err := a.DesktopKey(id, "", 'q', true); err != nil {
 		t.Fatal(err)
 	}
 	select {

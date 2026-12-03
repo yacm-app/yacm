@@ -8,7 +8,7 @@ formats are in [import-export.md](import-export.md), security in
 - [Getting started](#getting-started)
 - [Sessions, groups and finding them](#sessions-groups-and-finding-them)
 - [Logins](#logins)
-- [Connections: SSH, telnet, serial, IPMI, VNC, local, jump hosts](#connections-ssh-telnet-serial-ipmi-vnc-local-jump-hosts)
+- [Connections: SSH, telnet, serial, IPMI, RDP, VNC, local, jump hosts](#connections-ssh-telnet-serial-ipmi-rdp-vnc-local-jump-hosts)
 - [Files and file servers](#files-and-file-servers)
 - [Tunnels and proxies](#tunnels-and-proxies)
 - [Working in the terminal](#working-in-the-terminal)
@@ -131,7 +131,7 @@ Hovering shows each label.
 - **Local commands** before connecting and after disconnecting (optionally
   confirmed), with `YACM_HOST`, `YACM_PORT`, `YACM_USER` and `YACM_NAME` set.
 
-## Connections: SSH, telnet, serial, IPMI, VNC, local, jump hosts
+## Connections: SSH, telnet, serial, IPMI, RDP, VNC, local, jump hosts
 
 - **SSH** uses an embedded client (`golang.org/x/crypto/ssh`), so it behaves
   the same on every operating system:
@@ -193,6 +193,28 @@ Hovering shows each label.
   closing the tab does too. If the BMC reports that another SOL session is
   open, close that one first. SOL goes straight to the BMC: no jump hosts,
   tunnels or proxy.
+- **RDP (Windows remote desktops)**: a session of type *RDP* opens a
+  Windows server or PC, or a Linux machine with xrdp, in a tab, with YACM's
+  own Remote Desktop client (no mstsc or FreeRDP needed, also on macOS and
+  Linux). The connection is encrypted with TLS; the first time, YACM shows
+  the server's certificate and asks whether to trust it, and asks again if
+  it changes (trusted certificates are kept in `known_certificates` in the
+  data folder). With Network Level Authentication YACM logs in before the
+  desktop shows: the user (`DOMAIN\user`, `user@domain` or a local user)
+  and the password come from the session, a credential profile or the
+  vault, or YACM asks and asks again if the server refuses them. Servers
+  without NLA show the Windows login screen when no password is saved. The
+  desktop is the size of the tab when connecting (or a fixed size, *Edit >
+  Connection*); *Reconnect* takes the tab's new size. The keyboard layout
+  of the session is set in the session (Windows uses it for the keys you
+  press). The clipboard works both ways for text: what you copy here can
+  be pasted there and the other way round (turn it off per session).
+  Remote Desktop Session Hosts and xrdp get a temporary licence as any
+  client without one. *Send* in the status bar has Ctrl+Alt+Del, the
+  Windows key and *Type the clipboard*. RDP goes through SSH jump hosts and
+  the outbound proxy like VNC. Not there yet: sound, drives and printers,
+  smart cards, Remote Desktop Gateway, and the old RDP security without
+  TLS (Windows XP and Server 2003).
 - **VNC remote desktops**: a session of type *VNC* opens the desktop of a
   server, a jump box or a lab VM in a tab, with YACM's own VNC client (no
   viewer to install). It works with TigerVNC, TightVNC, x11vnc, RealVNC set
@@ -629,4 +651,4 @@ like stay with the device) and Cmd+key on macOS:
 Copying whole folders, resuming an interrupted SFTP transfer, importing from
 Termius (its sessions live in the cloud account, with no documented export)
 and "goto" jumps between expect rules (an import lists them in its report).
-RDP, VNC and SFTP sessions from other programs are not imported.
+SFTP sessions from other programs are not imported, nor VNC sessions from Royal TS.

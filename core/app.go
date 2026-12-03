@@ -45,6 +45,8 @@ type tab struct {
 	state  string
 	cols   int
 	rows   int
+	width  int // a desktop tab's size in pixels (RDP asks for it)
+	height int
 	after  bool // after-commands already handled
 	eff    *store.Effective
 	stamp  bool            // log timestamps
@@ -66,8 +68,9 @@ type tab struct {
 
 // App is bound to the frontend.
 type App struct {
-	ctx     context.Context
-	dataDir string
+	ctx       context.Context
+	dataDir   string
+	certStore *certStore // trusted RDP certificates
 
 	// hostnameWindow overrides how long after connecting the hostname
 	// offer still looks at the first prompt (tests); zero means 30 s.

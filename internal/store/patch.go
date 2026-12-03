@@ -48,11 +48,11 @@ var patchLocked = map[string]bool{"host": true, "local": true}
 
 // Members that only apply to some connection types.
 var patchFor = map[string][]Protocol{
-	"port":           {ProtoSSH, ProtoTelnet, ProtoIPMI, ProtoVNC},
-	"jump":           {ProtoSSH, ProtoTelnet, ProtoVNC},
-	"jumpVia":        {ProtoSSH, ProtoTelnet, ProtoVNC},
-	"proxy":          {ProtoSSH, ProtoTelnet, ProtoVNC},
-	"connectTimeout": {ProtoSSH, ProtoTelnet, ProtoIPMI, ProtoVNC},
+	"port":           {ProtoSSH, ProtoTelnet, ProtoIPMI, ProtoVNC, ProtoRDP},
+	"jump":           {ProtoSSH, ProtoTelnet, ProtoVNC, ProtoRDP},
+	"jumpVia":        {ProtoSSH, ProtoTelnet, ProtoVNC, ProtoRDP},
+	"proxy":          {ProtoSSH, ProtoTelnet, ProtoVNC, ProtoRDP},
+	"connectTimeout": {ProtoSSH, ProtoTelnet, ProtoIPMI, ProtoVNC, ProtoRDP},
 	"auth":           {ProtoSSH},
 	"keyPath":        {ProtoSSH},
 	"certPath":       {ProtoSSH},
@@ -66,6 +66,7 @@ var patchFor = map[string][]Protocol{
 	"serial":         {ProtoSerial},
 	"ipmi":           {ProtoIPMI},
 	"vnc":            {ProtoVNC},
+	"rdp":            {ProtoRDP},
 }
 
 // PatchApplied reports what a patch did.
@@ -216,6 +217,15 @@ func patchOne(ss *Session, p SessionPatch, set map[string]bool, newID func() str
 					o.Extra = ss.IPMI.Extra
 				}
 				ss.IPMI = &o
+			}
+		case k == "rdp":
+			if to := p.Session.RDP; to != nil {
+				o := *to
+				o.Extra = nil
+				if ss.RDP != nil {
+					o.Extra = ss.RDP.Extra
+				}
+				ss.RDP = &o
 			}
 		case k == "vnc":
 			if to := p.Session.VNC; to != nil {
