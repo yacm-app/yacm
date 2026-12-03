@@ -39,9 +39,7 @@ func vncResponse(password string, challenge []byte) ([]byte, error) {
 		return nil, err
 	}
 	out := make([]byte, 16)
-	// codeql[go/weak-cryptographic-algorithm]
 	blk.Encrypt(out[:8], challenge[:8])
-	// codeql[go/weak-cryptographic-algorithm]
 	blk.Encrypt(out[8:], challenge[8:])
 	return out, nil
 }
