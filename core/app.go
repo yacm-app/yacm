@@ -222,6 +222,7 @@ func (a *App) secondInstance(options.SecondInstanceData) {
 	if a.ctx == nil {
 		return
 	}
+	applog.Infof("started again: bringing the window forward")
 	wruntime.WindowUnminimise(a.ctx)
 	wruntime.WindowShow(a.ctx)
 }

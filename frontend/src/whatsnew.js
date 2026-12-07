@@ -16,6 +16,7 @@ export const WHATS_NEW = [
       ['FTP server', 'For old devices that know only copy ftp:, next to TFTP, HTTP and SCP: a generated login, passive and active mode and a data port range for a firewall; the command helper writes the copy command. Not encrypted, so for lab and management networks.'],
       ['NetBox synchronisation', 'Right click a folder > Synchronise with NetBox: new devices become sessions, changed addresses follow, and sessions whose device is gone are tagged, after a preview. Older folders can be linked; their sessions are matched by name or address.'],
       ['X11 forwarding', 'Graphical programs started on an SSH server open their windows here, as with ssh -X (Edit > Authentication). Needs an X server on this computer; the real X cookie never leaves it.'],
+      ['Middle click: both', 'A fourth choice for the middle click in the terminal: it pastes the selection, and Shift + middle click the clipboard (Settings > Terminal).'],
     ],
   },
   {

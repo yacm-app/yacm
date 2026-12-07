@@ -75,7 +75,7 @@ func Main(cfg Config) int {
 		Height:                   740,
 		MinWidth:                 720,
 		MinHeight:                460,
-		StartHidden:              true, // shown by domReady once it fits the screen
+		StartHidden:              startHidden, // shown by domReady once it fits the screen (not on Linux)
 		BackgroundColour:         &options.RGBA{R: 17, G: 19, B: 23, A: 1},
 		AssetServer:              &assetserver.Options{Assets: cfg.Assets},
 		OnStartup:                app.startup,

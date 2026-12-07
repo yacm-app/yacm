@@ -322,8 +322,9 @@ class Tab {
       this.middleUntil = Date.now() + 500; // and the paste event it may cause
       if (e.type !== 'mousedown') return;
       const how = state.settings.middleClick;
-      if (how === 'selection') this.paste(lastSelection);
-      else if (how === 'clipboard') this.pasteFromClipboard();
+      // "both": the selection; Shift, or nothing selected yet, the clipboard.
+      if (how === 'selection' || (how === 'both' && !e.shiftKey && lastSelection)) this.paste(lastSelection);
+      else if (how === 'clipboard' || how === 'both') this.pasteFromClipboard();
     };
     for (const ev of ['mousedown', 'mouseup', 'auxclick']) this.el.addEventListener(ev, middle, true);
     // Native paste (Ctrl+V inside the webview) goes through the same check.
