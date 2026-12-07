@@ -19,7 +19,7 @@ func TestImportFromNewerYACM(t *testing.T) {
 	    {"id":"g1","isGroup":true,"name":"DC","order":0,"pinned":true},
 	    {"id":"s1","parentId":"g1","name":"core-sw1","order":0,"session":{"protocol":"ssh","host":"10.0.0.1","port":22,
 	       "before":[{"command":"echo hi","confirm":false,"shell":"pwsh"}],"x11":true}},
-	    {"id":"s2","parentId":"g1","name":"jump-win","order":1,"session":{"protocol":"rdp","host":"10.0.0.50","rdp":{"width":1920}}}
+	    {"id":"s2","parentId":"g1","name":"jump-win","order":1,"session":{"protocol":"spice","host":"10.0.0.50","spice":{"width":1920}}}
 	  ],
 	  "credentials":[{"id":"c1","name":"AD","user":"ivan","auth":"password","domain":"CORP"}]}`
 	f, err := Parse([]byte(data))

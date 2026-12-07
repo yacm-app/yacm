@@ -34,6 +34,8 @@
   --serial: #7fc6e4;
   --local: #c3a3f0;
   --ipmi: #ec9bb6;
+  --vnc: #8fb3e8;
+  --rdp: #7fc8d8;
   --danger: #ec7d7d;
   --ok: #7cc59a;
   --warn: #e2a64b;
@@ -69,6 +71,8 @@
   --serial: #1f86ad;
   --local: #7a4fc0;
   --ipmi: #b23e68;
+  --vnc: #2d64b3;
+  --rdp: #1d7f93;
   --danger: #c43c3c;
   --c-red: #c43c3c;
   --c-orange: #bf6610;
@@ -146,6 +150,8 @@ body.resizing, body.resizing * { cursor: col-resize !important; user-select: non
 .port.serial { color: var(--serial); }
 .port.local { color: var(--local); }
 .port.ipmi { color: var(--ipmi); }
+.port.vnc { color: var(--vnc); }
+.port.rdp { color: var(--rdp); }
 .port.unknown { color: var(--faint); }
 .row.newer .name, .row.newer .host { color: var(--faint); }
 .badge.newer { color: var(--faint); border-style: dashed; }
@@ -599,6 +605,21 @@ ul.summary { margin: 4px 0 10px; padding-left: 20px; }
 .xfer.done .st { color: var(--ok); }
 .xfer-panel { position: fixed; right: 14px; bottom: 44px; width: min(420px, calc(100vw - 28px)); max-height: 50vh; display: flex; flex-direction: column; background: var(--bg-raised); border: 1px solid var(--line); border-radius: var(--radius-m); box-shadow: 0 10px 30px rgba(0,0,0,.4); z-index: 50; }
 .terms.split .term.files-tab .files-body { margin-top: 22px; }
+
+/* ---- VNC tab ---- */
+.term.vnc-tab { background: #0d0f12; display: flex; flex-direction: column; }
+.vnc-body { flex: 1; min-height: 0; position: relative; }
+.vnc-body.fit { display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.vnc-body.own-size { overflow: auto; }
+.vnc-screen { display: block; outline: none; image-rendering: auto; cursor: default; }
+.vnc-body.own-size .vnc-screen { margin: 0 auto; }
+.terms.split .term.vnc-tab .vnc-body { margin-top: 22px; }
+.vnc-overlay { flex-direction: column; }
+.vnc-wait { display: flex; flex-direction: column; align-items: center; gap: 10px; max-width: 640px; }
+.vnc-wait-head { display: flex; gap: 10px; align-items: center; }
+.vnc-log { margin: 0; font-family: var(--mono); font-size: 12px; color: var(--faint); white-space: pre-wrap; text-align: left; }
+.term.vnc-tab.vnc-bell { animation: vnc-bell .3s; }
+@keyframes vnc-bell { from { box-shadow: inset 0 0 0 3px var(--warn); } to { box-shadow: inset 0 0 0 0 transparent; } }
 .files-dialog .files-pane { border-color: var(--line); }
 
 /* ---- File servers ---- */

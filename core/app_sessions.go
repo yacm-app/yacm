@@ -73,11 +73,14 @@ func (a *App) getTab(id string) (*tab, error) {
 
 // ConnectRequest opens a session in a new tab (TabID empty) or reconnects.
 type ConnectRequest struct {
-	NodeID        string `json:"nodeId"`
-	TabID         string `json:"tabId"`
-	Cols          int    `json:"cols"`
-	Rows          int    `json:"rows"`
-	ApproveBefore bool   `json:"approveBefore"`
+	NodeID string `json:"nodeId"`
+	TabID  string `json:"tabId"`
+	Cols   int    `json:"cols"`
+	Rows   int    `json:"rows"`
+	// Width and Height: a desktop tab's size in pixels.
+	Width         int  `json:"width,omitempty"`
+	Height        int  `json:"height,omitempty"`
+	ApproveBefore bool `json:"approveBefore"`
 	// Quick connect (unsaved): "ssh://user@host:port", "telnet://host", "serial://COM3?baud=9600"
 	Quick string `json:"quick"`
 	// Ticket is the change/ticket number for {ticket} in the log file name
@@ -174,7 +177,7 @@ func (a *App) Connect(req ConnectRequest) (string, error) {
 	if node.Session != nil && !store.KnownProtocol(node.Session.Protocol) {
 		return "", newerTypeError(node)
 	}
-	t := &tab{id: req.TabID, node: node, cols: req.Cols, rows: req.Rows, state: "connecting", ticket: ticket}
+	t := &tab{id: req.TabID, node: node, cols: req.Cols, rows: req.Rows, width: req.Width, height: req.Height, state: "connecting", ticket: ticket}
 	if t.id == "" {
 		t.id = store.NewID()
 	}
@@ -281,6 +284,14 @@ func (a *App) run(ctx context.Context, t *tab, approveBefore bool) {
 		a.tabLog(t, "vault is locked: stored passwords are not available, you will be asked")
 	}
 	a.unlockForSession(ctx, t, eff)
+	switch ss.Protocol {
+	case store.ProtoVNC:
+		a.runVNC(ctx, t, node, eff)
+		return
+	case store.ProtoRDP:
+		a.runRDP(ctx, t, node, eff)
+		return
+	}
 
 	var c conn
 	summary := ""

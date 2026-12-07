@@ -578,6 +578,13 @@ export function refreshTab(t) {
 }
 
 const isTerm = t => t?.kind === 'terminal';
+// A session tab: a terminal, or a desktop (VNC) that also has a connection.
+const isSession = t => isTerm(t) || t?.kind === 'vnc' || t?.kind === 'rdp';
+
+// paneOpeners open the sessions that are not terminals, by connection type
+// (vnc.js adds itself).
+/** @type {Record<string, (node: any, opts: { after?: string, approve?: boolean }) => Promise<string>>} */
+export const paneOpeners = {};
 
 // ---------- public API ----------
 
@@ -746,6 +753,8 @@ export async function openSession(nodeId, { after, ticket } = {}) {
     if (ticket === null) return;
   }
   const approve = await confirmBefore(node);
+  const opener = paneOpeners[node.session?.protocol];
+  if (opener) return opener(node, { after, approve });
   // Create the terminal first so we know its size; the tab ID is ours so no
   // backend event can arrive before the tab exists.
   const t = addTab(crypto.randomUUID(), node, after);
@@ -770,7 +779,7 @@ function rememberTabs() {
   if (restoring) return;
   clearTimeout(persistTimer);
   persistTimer = setTimeout(() => {
-    const ids = order.filter(id => isTerm(tabs.get(id)) && tabs.get(id).node.id && !String(tabs.get(id).node.id).startsWith('quick'));
+    const ids = order.filter(id => isSession(tabs.get(id)) && tabs.get(id).node.id && !String(tabs.get(id).node.id).startsWith('quick'));
     const index = id => ids.indexOf(id);
     api.SaveOpenTabs({
       sessions: ids.map(id => tabs.get(id).node.id),
@@ -1428,7 +1437,7 @@ function isBreakKey(e) {
 // still connected or transfers still run.
 async function closeMany(ids) {
   const list = ids.map(id => tabs.get(id)).filter(Boolean);
-  const connected = list.filter(t => isTerm(t) && t.state === 'connected').length;
+  const connected = list.filter(t => isSession(t) && t.state === 'connected').length;
   const busy = list.filter(t => !isTerm(t) && t.busy?.()).length;
   if (connected || busy) {
     const why = [connected ? `${plural(connected, 'session is', 'sessions are')} still connected` : '', busy ? `${plural(busy, 'Files tab is', 'Files tabs are')} still copying` : ''].filter(Boolean).join(', ');
@@ -1441,7 +1450,7 @@ async function closeMany(ids) {
 async function requestClose(id) {
   const t = tabs.get(id);
   if (!t) return;
-  if (!isTerm(t)) {
+  if (!isSession(t)) {
     const busy = t.busy?.();
     if (busy) {
       const ok = await confirmDialog({ title: `Stop ${busy}?`, message: 'Closing the tab cancels the running transfers.', ok: 'Stop and close', danger: true });

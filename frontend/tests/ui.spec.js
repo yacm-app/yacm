@@ -221,7 +221,7 @@ test('a session of a connection type from a newer YACM is shown but not opened o
   const nodes = [
     { id: 'g1', parentId: '', name: 'DC', isGroup: true, expanded: true, order: 0 },
     { id: 's1', parentId: 'g1', name: 'core-sw1', order: 0, session: { protocol: 'ssh', host: '10.0.0.1', port: 22 } },
-    { id: 'w1', parentId: 'g1', name: 'jump-win', order: 1, session: { protocol: 'rdp', host: '10.0.0.50', rdp: { width: 1920 } } },
+    { id: 'w1', parentId: 'g1', name: 'jump-win', order: 1, session: { protocol: 'spice', host: '10.0.0.50', spice: { width: 1920 } } },
   ];
   const errors = await open(page, { nodes });
   const row = page.locator('#tree .row.session.newer');
@@ -712,7 +712,7 @@ test('each connection type has its own icon, also on tabs', async ({ page }) => 
     { id: 's1', parentId: '', name: 'a-ssh', order: 0, session: { protocol: 'ssh', host: 'h1' } },
     { id: 's2', parentId: '', name: 'b-telnet', order: 1, session: { protocol: 'telnet', host: 'h2' } },
     { id: 's3', parentId: '', name: 'c-serial', order: 2, session: { protocol: 'serial', serial: { device: 'COM3' } } },
-    { id: 's4', parentId: '', name: 'd-rdp', order: 3, session: { protocol: 'rdp', host: 'h4' } },
+    { id: 's4', parentId: '', name: 'd-spice', order: 3, session: { protocol: 'spice', host: 'h4' } },
   ];
   const errors = await open(page, { nodes });
   const refs = await page.locator('#tree .row .port use').evaluateAll(us => us.map(u => u.getAttribute('href')));
@@ -2014,5 +2014,155 @@ test('the FTP server runs with a login and the command carries it', async ({ pag
   await dlg.locator('.srv-helper input[placeholder="file name"]').fill('c2960-lanbase.bin');
   await expect(dlg.locator('.srv-cmd')).toHaveText(/^copy ftp:\/\/yacm:Secret123abcd@.+\/c2960-lanbase\.bin flash:$/);
   await expect(dlg.locator('.srv-helper')).toContainText('not encrypted');
+  expect(errors).toEqual([]);
+});
+
+test('a VNC session is set up with its own settings', async ({ page }) => {
+  const errors = await open(page);
+  await page.locator('#tree').click({ button: 'right', position: { x: 60, y: 400 } });
+  await page.getByRole('menuitem', { name: 'New session' }).click();
+  const dlg = page.getByRole('dialog', { name: 'New session' });
+  await dlg.locator('.field', { hasText: 'Name' }).first().locator('input').fill('lab desktop');
+  await dlg.getByLabel('Connection type').selectOption('vnc');
+  await expect(dlg.getByRole('button', { name: 'Jump hosts' })).toBeEnabled();
+  await expect(dlg.getByRole('button', { name: 'Automation' })).toBeDisabled();
+  await expect(dlg.getByRole('button', { name: 'Terminal and logs' })).toBeDisabled();
+  await dlg.locator('label.field', { hasText: 'Host' }).locator('input').fill('10.1.1.30');
+  await expect(dlg.locator('label.field', { hasText: 'Port' }).locator('input')).toHaveValue('5900');
+  await dlg.locator('.field', { hasText: 'Screen' }).locator('select').selectOption('none');
+  await dlg.getByLabel('View only').check();
+  await dlg.getByRole('button', { name: 'Tunnels and proxy' }).click();
+  await expect(dlg.locator('.pane')).toContainText('Outbound proxy');
+  await dlg.getByRole('button', { name: 'Authentication' }).click();
+  await expect(dlg).toContainText('The VNC password of the server');
+  await dlg.getByRole('button', { name: 'Create session' }).click();
+  const saved = (await calls(page, 'SaveNode')).at(-1).args[0].session;
+  expect(saved).toMatchObject({ protocol: 'vnc', host: '10.1.1.30', port: 5900, vnc: { viewOnly: true, scale: 'none' } });
+  expect(saved.ipmi).toBeUndefined();
+  expect(errors).toEqual([]);
+});
+
+test('a VNC tab shows the remote desktop and sends the mouse and the keys', async ({ page }) => {
+  const errors = await open(page, { nodes: [
+    { id: 'v1', parentId: '', name: 'lab desktop', order: 0, session: { protocol: 'vnc', host: '10.1.1.30', port: 5900 } },
+  ] });
+  await page.locator('#tree .row.session', { hasText: 'lab desktop' }).dblclick();
+  const tab = page.locator('.term.vnc-tab');
+  await expect(tab).toContainText('Connecting to lab desktop');
+  const [req] = (await calls(page, 'Connect')).at(-1).args;
+  expect(req.nodeId).toBe('v1');
+  const id = req.tabId;
+  await page.evaluate(i => window.__emit('tab:log', { tabId: i, text: 'connecting to 10.1.1.30:5900 (VNC)…' }), id);
+  await expect(tab.locator('.vnc-log')).toContainText('10.1.1.30:5900');
+  await page.evaluate(i => window.__emit('tab:status', { tabId: i, state: 'connected', summary: 'VNC 3.8 · VNC password · no encryption' }), id);
+  await expect(tab.locator('.vnc-overlay')).toBeHidden();
+  // A 4x2 screen: red on the left, blue on the right.
+  await page.evaluate(i => {
+    const c = document.createElement('canvas');
+    c.width = 4; c.height = 2;
+    const g = c.getContext('2d');
+    g.fillStyle = '#ff0000'; g.fillRect(0, 0, 2, 2);
+    g.fillStyle = '#0000ff'; g.fillRect(2, 0, 2, 2);
+    window.__emit('desktop:frame', { tabId: i, width: 4, height: 2, rects: [{ x: 0, y: 0, w: 4, h: 2, png: c.toDataURL('image/png').split(',')[1] }] });
+  }, id);
+  await expect.poll(async () => (await calls(page, 'DesktopDrawn')).length).toBe(1);
+  const px = await page.evaluate(() => {
+    const c = /** @type {HTMLCanvasElement} */ (document.querySelector('.vnc-screen'));
+    return [c.width, c.height, ...c.getContext('2d').getImageData(0, 0, 4, 1).data];
+  });
+  expect(px.slice(0, 3)).toEqual([4, 2, 255]);
+  expect(px.slice(10, 13)).toEqual([0, 0, 255]);
+  await expect(page.locator('#statusbar')).toContainText('none: VNC sends the screen and keys in clear text');
+  await expect(page.locator('#statusbar')).toContainText('4 × 2');
+
+  // The canvas is shrunk to the tab only when it is bigger: here it shows
+  // at 4x2, so a click on its right half is on x 2 or 3.
+  const box = await tab.locator('.vnc-screen').boundingBox();
+  await page.mouse.click(box.x + box.width * 0.8, box.y + box.height / 2);
+  const ptr = (await calls(page, 'DesktopPointer')).map(c => c.args);
+  expect(ptr.some(([t, x, , b]) => t === id && x >= 2 && b === 1)).toBe(true);
+  expect(ptr.at(-1)[3]).toBe(0);
+  await page.keyboard.press('a');
+  await page.keyboard.press('Enter');
+  const keys = (await calls(page, 'DesktopKey')).map(c => c.args.slice(1));
+  expect(keys).toEqual([['KeyA', 97, true], ['KeyA', 97, false], ['Enter', 0xff0d, true], ['Enter', 0xff0d, false]]);
+
+  await page.locator('.tab', { hasText: 'lab desktop' }).click({ button: 'right' });
+  await page.getByRole('menu').getByText('Send Ctrl+Alt+Del').click();
+  await expect.poll(async () => (await calls(page, 'DesktopKey')).length).toBe(10);
+  const cad = (await calls(page, 'DesktopKey')).slice(4).map(c => c.args.slice(1));
+  expect(cad).toEqual([['ControlLeft', 0xffe3, true], ['AltLeft', 0xffe9, true], ['Delete', 0xffff, true], ['Delete', 0xffff, false], ['AltLeft', 0xffe9, false], ['ControlLeft', 0xffe3, false]]);
+
+  await page.evaluate(() => { window.__clipboard = 'show run'; });
+  await page.locator('.tab', { hasText: 'lab desktop' }).click({ button: 'right' });
+  await page.getByRole('menu').getByText('Type the clipboard').click();
+  await expect.poll(async () => (await calls(page, 'Write')).at(-1)?.args).toEqual([id, 'show run']);
+  await page.evaluate(i => window.__emit('desktop:clipboard', { tabId: i, text: 'copied there' }), id);
+  await expect.poll(() => page.evaluate(() => window.__clipboard)).toBe('copied there');
+
+  await page.locator('.tab', { hasText: 'lab desktop' }).locator('.close').click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Disconnect and close' }).click();
+  await expect(tab).toHaveCount(0);
+  expect((await calls(page, 'CloseTab')).at(-1).args).toEqual([id]);
+  expect(errors).toEqual([]);
+});
+
+test('an RDP session is set up with its own settings', async ({ page }) => {
+  const errors = await open(page);
+  await page.locator('#tree').click({ button: 'right', position: { x: 60, y: 400 } });
+  await page.getByRole('menuitem', { name: 'New session' }).click();
+  const dlg = page.getByRole('dialog', { name: 'New session' });
+  await dlg.locator('.field', { hasText: 'Name' }).first().locator('input').fill('jump server');
+  await dlg.getByLabel('Connection type').selectOption('rdp');
+  await expect(dlg.getByRole('button', { name: 'Jump hosts' })).toBeEnabled();
+  await expect(dlg.getByRole('button', { name: 'Saved commands' })).toBeDisabled();
+  await dlg.locator('label.field', { hasText: 'Host' }).locator('input').fill('10.1.1.40');
+  await expect(dlg.locator('label.field', { hasText: 'Port' }).locator('input')).toHaveValue('3389');
+  await dlg.locator('.field', { hasText: 'Desktop size' }).locator('select').selectOption('1920x1080');
+  await dlg.locator('.field', { hasText: 'Keyboard layout' }).locator('select').selectOption({ label: 'Croatian' });
+  await dlg.getByLabel('Share the clipboard').uncheck();
+  await dlg.getByRole('button', { name: 'Create session' }).click();
+  const saved = (await calls(page, 'SaveNode')).at(-1).args[0].session;
+  expect(saved).toMatchObject({ protocol: 'rdp', host: '10.1.1.40', port: 3389, rdp: { size: '1920x1080', keyboardLayout: 0x41a, noClipboard: true } });
+  expect(saved.vnc).toBeUndefined();
+  expect(errors).toEqual([]);
+});
+
+test('an RDP tab sends scan codes, follows the remote pointer and shares the clipboard', async ({ page }) => {
+  const errors = await open(page, { nodes: [
+    { id: 'r1', parentId: '', name: 'jump server', order: 0, session: { protocol: 'rdp', host: '10.1.1.40', port: 3389, user: 'LAB\\jsmith' } },
+  ] });
+  await page.locator('#tree .row.session', { hasText: 'jump server' }).dblclick();
+  const tab = page.locator('.term.desktop-tab');
+  await expect(tab).toContainText('Connecting to jump server');
+  const [req] = (await calls(page, 'Connect')).at(-1).args;
+  expect(req.width).toBeGreaterThanOrEqual(640);
+  expect(req.height).toBeGreaterThanOrEqual(480);
+  const id = req.tabId;
+  await page.evaluate(i => window.__emit('tab:status', { tabId: i, state: 'connected', summary: 'RDP 10.12 · Network Level Authentication · TLS' }), id);
+  await page.evaluate(i => {
+    const c = document.createElement('canvas');
+    c.width = 8; c.height = 8;
+    window.__emit('desktop:frame', { tabId: i, width: 8, height: 8, rects: [{ x: 0, y: 0, w: 8, h: 8, png: c.toDataURL('image/png').split(',')[1] }] });
+    window.__emit('desktop:cursor', { tabId: i, png: c.toDataURL('image/png').split(',')[1], x: 3, y: 4, hidden: false });
+  }, id);
+  await expect(page.locator('#statusbar')).toContainText('Network Level Authentication');
+  await expect(page.locator('#statusbar')).toContainText('TLS');
+  await expect.poll(() => tab.locator('.vnc-screen').evaluate(c => c.style.cursor)).toContain('data:image/png;base64');
+  expect(await tab.locator('.vnc-screen').evaluate(c => c.style.cursor)).toContain(' 3 4');
+  await page.evaluate(i => window.__emit('desktop:cursor', { tabId: i, png: '', hidden: true }), id);
+  await expect.poll(() => tab.locator('.vnc-screen').evaluate(c => c.style.cursor)).toBe('none');
+
+  // Focusing the desktop hands over this computer's clipboard.
+  await page.evaluate(() => { window.__clipboard = 'from here'; });
+  await tab.locator('.vnc-screen').blur();
+  await tab.locator('.vnc-screen').focus();
+  await expect.poll(async () => (await calls(page, 'DesktopClipboard')).at(-1)?.args).toEqual([id, 'from here']);
+  expect((await calls(page, 'DesktopSync')).length).toBeGreaterThan(0);
+  // Keys go with their code; one without a keysym too.
+  await page.keyboard.press('Control+KeyC');
+  await page.keyboard.press('F5');
+  const keys = (await calls(page, 'DesktopKey')).map(c => c.args.slice(1, 2).concat(c.args[3]));
+  expect(keys).toEqual([['ControlLeft', true], ['KeyC', true], ['KeyC', false], ['ControlLeft', false], ['F5', true], ['F5', false]]);
   expect(errors).toEqual([]);
 });

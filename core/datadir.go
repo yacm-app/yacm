@@ -48,7 +48,7 @@ type pointer struct {
 }
 
 // dataFiles are what moves with the data folder (logs are handled apart).
-var dataFiles = []string{"sessions.json", "vault.json", "known_hosts"}
+var dataFiles = []string{"sessions.json", "vault.json", "known_hosts", "known_certificates"}
 
 // resolveDataDir picks the data folder, in this order:
 //   - a file named "yacm.portable" next to the executable: "yacm-data" beside

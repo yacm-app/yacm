@@ -30,7 +30,7 @@ func TestLibraryFromNewerYACM(t *testing.T) {
 
 	for name, data := range map[string]string{
 		"newer app":    strings.Replace(plain, `"app":"0.7.0"`, `"app":"1.2.0"`, 1),
-		"new protocol": strings.Replace(plain, `"nodes":[`, `"nodes":[{"id":"w1","name":"win","session":{"protocol":"rdp","host":"10.0.0.50","rdp":{"width":1920}}},`, 1),
+		"new protocol": strings.Replace(plain, `"nodes":[`, `"nodes":[{"id":"w1","name":"win","session":{"protocol":"spice","host":"10.0.0.50","spice":{"width":1920}}},`, 1),
 		"new member":   strings.Replace(plain, `"host":"10.0.0.1"`, `"host":"10.0.0.1","x11":true`, 1),
 		"new section":  strings.Replace(plain, `"logins":[]`, `"logins":[],"gateways":[{"id":"g"}]`, 1),
 	} {
