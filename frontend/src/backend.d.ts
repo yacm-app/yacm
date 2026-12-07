@@ -30,6 +30,12 @@ export interface Backend {
   DefaultHighlightRules(): Promise<any[]>;
   DeleteCredential(a1: string): Promise<void>;
   DeleteNode(a1: string): Promise<void>;
+  DesktopClipboard(a1: string, a2: string): Promise<void>;
+  DesktopDrawn(a1: string): Promise<void>;
+  DesktopKey(a1: string, a2: string, a3: number, a4: boolean): Promise<void>;
+  DesktopPointer(a1: string, a2: number, a3: number, a4: number): Promise<void>;
+  DesktopRefresh(a1: string): Promise<void>;
+  DesktopSync(a1: string, a2: number): Promise<void>;
   Diagnostics(a1: string): Promise<string>;
   Disconnect(a1: string): Promise<void>;
   DuplicateNode(a1: string): Promise<any | null>;

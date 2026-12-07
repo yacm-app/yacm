@@ -94,12 +94,15 @@ func TestRoyalTSImport(t *testing.T) {
 			t.Fatal(err)
 		}
 		r := res.Report
-		if r.Sessions != 5 || r.SecretsFailed != 0 || len(r.Skipped) != 1 || len(res.Credentials) != 1 {
+		if r.Sessions != 6 || r.SecretsFailed != 0 || len(r.Skipped) != 0 || len(res.Credentials) != 1 {
 			t.Fatalf("%q: report %+v", docPw, r)
 		}
 		by := map[string]*store.Node{}
 		for _, n := range res.Nodes {
 			by[n.Name] = n
+		}
+		if w := by["Windows server"].Session; w.Protocol != store.ProtoRDP || w.Host != "192.0.2.50" || w.Port != 3389 {
+			t.Fatalf("RDP %+v", w)
 		}
 		if by["Old"] != nil || by["Credentials"] != nil || by["Trash"] != nil {
 			t.Fatal("trash or empty folders imported")
@@ -141,7 +144,7 @@ func TestRoyalTSImport(t *testing.T) {
 	// Without the document password, or a wrong one: sessions, no passwords.
 	for _, pw := range []string{"", "wrong"} {
 		res, err := importRoyalTS([]byte(royalDoc("Doc-Pass-2026")), "", Options{Password: pw})
-		if err != nil || res.Report.Sessions != 5 || len(res.Secrets) != 0 || res.Report.SecretsFailed != 4 {
+		if err != nil || res.Report.Sessions != 6 || len(res.Secrets) != 0 || res.Report.SecretsFailed != 4 {
 			t.Fatalf("password %q: %v %+v", pw, err, res.Report)
 		}
 	}

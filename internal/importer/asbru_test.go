@@ -21,15 +21,15 @@ func TestImportFixture(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := res.Report
-	if r.Groups != 2 || r.Sessions != 4 || len(r.Skipped) != 1 {
+	if r.Groups != 2 || r.Sessions != 5 || len(r.Skipped) != 0 {
 		t.Fatalf("report: %+v", r)
-	}
-	if r.Skipped[0].Method != "RDP (xfreerdp)" {
-		t.Fatalf("skip: %+v", r.Skipped)
 	}
 	byName := map[string]*store.Node{}
 	for _, n := range res.Nodes {
 		byName[n.Name] = n
+	}
+	if rdp := byName["Lab RDP"].Session; rdp.Protocol != store.ProtoRDP || rdp.Host != "10.9.9.9" || rdp.Port != 3389 || rdp.User != "u" {
+		t.Fatalf("RDP %+v", rdp)
 	}
 	core, edge := byName["Core"], byName["Edge"]
 	if core == nil || edge == nil || core.ParentID != "" || edge.ParentID != core.ID {

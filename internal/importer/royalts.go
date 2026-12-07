@@ -353,11 +353,11 @@ func importRoyalTS(data []byte, parentID string, opts Options) (*Result, error) 
 				if addNode(n, nodeParent, order) {
 					b.secret(store.SecretPassword(n.ID), pw)
 				}
-			case "RoyalSSHConnection":
+			case "RoyalSSHConnection", "RoyalRDSConnection":
 				royalSession(b, o, nodeParent, order, addNode, profile, jump, decrypt)
 			default:
 				if strings.HasSuffix(o.kind, "Connection") || strings.HasPrefix(o.kind, "RoyalRDS") {
-					b.skip(name, strings.TrimPrefix(o.kind, "Royal"), "only SSH, telnet and serial connections are imported")
+					b.skip(name, strings.TrimPrefix(o.kind, "Royal"), "only SSH, telnet, serial and Remote Desktop connections are imported")
 				} else if len(kids[o.get("ID")]) > 0 {
 					walk(o.get("ID"), nodeParent, order)
 				}
@@ -387,6 +387,8 @@ func royalSession(b *builder, o *royalObj, nodeParent string, order *int, addNod
 	n := &store.Node{ID: store.NewID(), Name: name, Description: o.get("Description")}
 	ss := &store.Session{Host: o.get("URI")}
 	switch {
+	case o.kind == "RoyalRDSConnection":
+		ss.Protocol, ss.Port = store.ProtoRDP, o.num("RDPPort", o.num("Port", 3389))
 	case o.is("IsSerialPortConnection"):
 		ss.Protocol = store.ProtoSerial
 		parity := map[int]string{0: "none", 1: "odd", 2: "even", 3: "mark", 4: "space"}[o.num("Parity", 0)]

@@ -280,6 +280,10 @@ func Asbru(data []byte, parentID string) (*Result, error) {
 			s.Protocol = store.ProtoSSH
 		case "Telnet":
 			s.Protocol = store.ProtoTelnet
+		case "RDP (xfreerdp)", "RDP (rdesktop)", "RDP (Windows)":
+			s.Protocol = store.ProtoRDP
+		case "VNC (vncviewer)", "VNC":
+			s.Protocol = store.ProtoVNC
 		case "Serial (cu)", "Serial (remote-tty)":
 			s.Protocol = store.ProtoSerial
 			s.Serial = parseSerialOptions(str(e, "options"))
@@ -288,7 +292,7 @@ func Asbru(data []byte, parentID string) (*Result, error) {
 				continue
 			}
 		default:
-			reason := "only terminal protocols (SSH, Telnet, serial) are supported"
+			reason := "only SSH, Telnet, serial, RDP and VNC sessions are supported"
 			if method == "SFTP" || method == "FTP" {
 				reason = "file transfer sessions are not supported yet"
 			}
@@ -362,7 +366,8 @@ func Asbru(data []byte, parentID string) (*Result, error) {
 				s.AgentForward = true
 			}
 		} else if pass != "" {
-			// Telnet/serial: keep the password so <PASS> works in expect rules.
+			// Telnet/serial: keep the password so <PASS> works in expect
+			// rules; RDP and VNC log in with it.
 			res.Secrets[store.SecretPassword(node.ID)] = pass
 		}
 

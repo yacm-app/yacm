@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -412,7 +413,7 @@ func Validate(n *Node) error {
 	}
 	ss := n.Session
 	switch ss.Protocol {
-	case ProtoSSH, ProtoTelnet, ProtoIPMI:
+	case ProtoSSH, ProtoTelnet, ProtoIPMI, ProtoVNC, ProtoRDP:
 		if strings.TrimSpace(ss.Host) == "" {
 			return errors.New("host is required")
 		}
@@ -476,7 +477,7 @@ func Validate(n *Node) error {
 	if err := validAntiIdle(ss.AntiIdle, &ss.AntiIdleText); err != nil {
 		return err
 	}
-	if ss.Protocol != ProtoSSH && ss.Protocol != ProtoTelnet {
+	if !ss.Protocol.ViaTCP() {
 		ss.JumpVia, ss.Jump = "", nil
 	}
 	if ss.Protocol != ProtoSSH || (ss.Onward != nil && ss.Onward.Mode == "") {
@@ -499,6 +500,37 @@ func Validate(n *Node) error {
 		ss.Tunnels, ss.Proxy = nil, nil
 		if ss.IPMI != nil && (ss.IPMI.CipherSuite < 0 || ss.IPMI.CipherSuite > 19) {
 			return fmt.Errorf("unknown IPMI cipher suite %d", ss.IPMI.CipherSuite)
+		}
+	}
+	if ss.Protocol != ProtoVNC {
+		ss.VNC = nil
+	} else {
+		// SSH port forwards belong to SSH sessions; a jump host or the
+		// outbound proxy can carry the VNC connection.
+		ss.Tunnels = nil
+		if ss.VNC != nil && ss.VNC.Scale != "" && ss.VNC.Scale != "fit" && ss.VNC.Scale != "none" {
+			return fmt.Errorf("unknown VNC scaling %q", ss.VNC.Scale)
+		}
+	}
+	if ss.Protocol != ProtoRDP {
+		ss.RDP = nil
+	} else {
+		ss.Tunnels = nil
+		if o := ss.RDP; o != nil {
+			if o.Scale != "" && o.Scale != "fit" && o.Scale != "none" {
+				return fmt.Errorf("unknown RDP scaling %q", o.Scale)
+			}
+			if o.Size != "" {
+				w, h, ok := strings.Cut(o.Size, "x")
+				x, e1 := strconv.Atoi(w)
+				y, e2 := strconv.Atoi(h)
+				if !ok || e1 != nil || e2 != nil || x < 640 || y < 480 || x > 8192 || y > 8192 {
+					return fmt.Errorf("RDP desktop size %q: write it as 1920x1080", o.Size)
+				}
+			}
+			if o.KeyboardLayout < 0 || o.KeyboardLayout > 0xffffffff {
+				return fmt.Errorf("unknown keyboard layout %d", o.KeyboardLayout)
+			}
 		}
 	}
 	if ss.Protocol != ProtoLocal {

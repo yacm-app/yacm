@@ -84,6 +84,13 @@ jobs:
       - name: go vet
         run: go vet ./...
 
+      # Real RDP server for the RDP tests (they skip without it).
+      - name: RDP test server
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends freerdp3-shadow-x11 xvfb
+
       # Failures are also written as an annotation, so they can be read from
       # the run summary and through the API, not only from the full log.
       - name: Tests

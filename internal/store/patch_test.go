@@ -141,7 +141,7 @@ func TestPatchProtocolAndMove(t *testing.T) {
 func TestPatchLeavesNewerTypesAlone(t *testing.T) {
 	s, ids := patchStore(t)
 	n, _ := s.Get(ids["ssh1"])
-	n.Session.Protocol = "rdp"
+	n.Session.Protocol = "spice"
 	s.mu.Lock()
 	s.nodes[n.ID] = n
 	s.mu.Unlock()

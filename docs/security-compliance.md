@@ -16,8 +16,8 @@ GNU GPL.
 ## What YACM is
 
 YACM (Yet Another Connection Manager) is a desktop application for Windows,
-macOS and Linux that opens SSH, telnet and serial console sessions to network
-devices and servers. It runs entirely on the user's computer. There is no
+macOS and Linux that opens SSH, telnet, serial console, RDP and VNC sessions
+to network devices and servers. It runs entirely on the user's computer. There is no
 YACM server, no cloud service and no account.
 
 ## Data and where it is kept
@@ -184,7 +184,7 @@ replace the organisation's own controls.
 
 | Requirement | How YACM helps |
 |---|---|
-| 2.2.7 Non-console administrative access is encrypted | SSH with strong cryptography; telnet only where the user chooses it. |
+| 2.2.7 Non-console administrative access is encrypted | SSH with strong cryptography; RDP over TLS with the server certificate checked; telnet and VNC (marked as not encrypted) only where the user chooses them, and both can go through SSH jump hosts. |
 | 8.2.8 Re-authenticate after 15 minutes idle | Saved passwords lock after 15 idle minutes by default. Open sessions need the master password again when *While YACM is locked, open sessions* is set to *Need the master password to go on* (or *Are closed…*); with the default they rely on the operating system's screen lock. |
 | 8.3.2 Strong cryptography for authentication factors in transmission and storage | Vault encryption, SSH. |
 | 8.3.6 Passwords at least 12 characters | Minimum for the master and export passwords. |

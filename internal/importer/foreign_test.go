@@ -174,11 +174,14 @@ func TestMRemoteNG(t *testing.T) {
 	} {
 		res, by := run(t, fx+tc.dir+"/confCons.xml", KindMRemoteNG, tc.opts)
 		r := res.Report
-		if r.Sessions != 3 || len(r.Skipped) != 1 || r.SecretsFailed != 0 {
+		if r.Sessions != 4 || len(r.Skipped) != 0 || r.SecretsFailed != 0 {
 			t.Fatalf("%s report %+v", tc.dir, r)
 		}
 		if res.Secrets[store.SecretPassword(by["zg-ssh"].ID)] != "mr-ssh" || res.Secrets[store.SecretPassword(by["zg-telnet"].ID)] != "mr-tel" {
 			t.Fatalf("%s secrets %v", tc.dir, res.Secrets)
+		}
+		if rdp := by["zg-rdp"].Session; rdp.Protocol != store.ProtoRDP || rdp.User != `CORP\Administrator` || rdp.Port != 3389 {
+			t.Fatalf("%s RDP %+v", tc.dir, rdp)
 		}
 		if parentName(by, by["zg-ssh"]) != "Zagreb" || by["loose"].Session.Port != 2200 {
 			t.Fatalf("%s structure", tc.dir)
