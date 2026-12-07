@@ -10,6 +10,7 @@ export const WHATS_NEW = [
   {
     version: '1.3.0',
     items: [
+      ['Windows Hello and Touch ID', 'The vault can open with Windows Hello or Touch ID instead of typing the master password: Settings > Security. The key stays on this computer, encrypted by Windows or in the Mac\'s keychain; the master password keeps working.'],
       ['RDP remote desktops', 'A session of type RDP opens Windows (with Network Level Authentication or TLS) or xrdp in a tab, with YACM\'s own client, also on macOS and Linux. The certificate is checked on first use, the clipboard works both ways, the desktop takes the size of the tab, and RDP and VNC sessions are imported from mRemoteNG, Royal TS and Ásbrú.'],
       ['VNC remote desktops', 'A session of type VNC opens a desktop in a tab, with YACM\'s own client: TigerVNC, TightVNC, x11vnc, RealVNC with a VNC password and macOS Screen Sharing, also through jump hosts. Ctrl+Alt+Del, the clipboard both ways, Type the clipboard for login screens, and view only.'],
       ['FTP server', 'For old devices that know only copy ftp:, next to TFTP, HTTP and SCP: a generated login, passive and active mode and a data port range for a firewall; the command helper writes the copy command. Not encrypted, so for lab and management networks.'],

@@ -108,3 +108,48 @@ func TestChangePasswordWriteFails(t *testing.T) {
 		t.Fatalf("saved under another password: %v", err)
 	}
 }
+
+func TestUnlockWithKey(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "vault")
+	v := New(p)
+	if err := v.Create("correct horse battery"); err != nil {
+		t.Fatal(err)
+	}
+	if err := v.Set("a", "secret"); err != nil {
+		t.Fatal(err)
+	}
+	key, err := v.Key()
+	if err != nil {
+		t.Fatal(err)
+	}
+	v.Lock()
+	if _, err := v.Key(); err != ErrLocked {
+		t.Fatalf("Key on a locked vault: %v", err)
+	}
+	w := New(p)
+	if err := w.UnlockWithKey(key); err != nil {
+		t.Fatal(err)
+	}
+	if s, _ := w.Get("a"); s != "secret" {
+		t.Fatalf("got %q", s)
+	}
+	// Changes made after a key unlock open with the password.
+	if err := w.Set("b", "two"); err != nil {
+		t.Fatal(err)
+	}
+	w.Lock()
+	if err := w.Unlock("correct horse battery"); err != nil {
+		t.Fatal(err)
+	}
+	// A new master password makes the old key useless.
+	if err := w.ChangePassword("correct horse battery", "another long password"); err != nil {
+		t.Fatal(err)
+	}
+	w.Lock()
+	if err := w.UnlockWithKey(key); err != ErrWrongPassword {
+		t.Fatalf("old key after a password change: %v", err)
+	}
+	if err := w.UnlockWithKey([]byte("short")); err != ErrWrongPassword {
+		t.Fatalf("short key: %v", err)
+	}
+}

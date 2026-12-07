@@ -25,6 +25,7 @@ YACM server, no cloud service and no account.
 | Data | Where | Protection |
 |---|---|---|
 | Passwords, key passphrases, hidden automation values, API tokens | `vault.json` in the data folder | AES-256-GCM; key from the master password with Argon2id (t=3, m=64 MiB, p=4, RFC 9106) or PBKDF2-HMAC-SHA256 (≥ 600,000 iterations). Header authenticated against downgrade. Never written in clear text. |
+| Vault key for Windows Hello / Touch ID (if turned on) | Windows: `quick-unlock` in the local data folder; macOS: login keychain | Windows: DPAPI for the current user; macOS: keychain item for this device only. Released only after Windows Hello or Touch ID confirms the user. A new master password makes it useless. |
 | Sessions, groups, credential profiles (without secrets), settings | `sessions.json` | No secrets; can be kept in version control. |
 | Trusted host keys | `known_hosts` (OpenSSH format) | Public data. |
 | Session logs (if enabled) | `logs/` | Plain text chosen by the user; passwords, keys and SNMP communities shown by `show running-config` and similar are masked by default. |
@@ -188,6 +189,7 @@ replace the organisation's own controls.
 | 8.2.8 Re-authenticate after 15 minutes idle | Saved passwords lock after 15 idle minutes by default. Open sessions need the master password again when *While YACM is locked, open sessions* is set to *Need the master password to go on* (or *Are closed…*); with the default they rely on the operating system's screen lock. |
 | 8.3.2 Strong cryptography for authentication factors in transmission and storage | Vault encryption, SSH. |
 | 8.3.6 Passwords at least 12 characters | Minimum for the master and export passwords. |
+| 8.4, 8.5 Multi-factor authentication | MFA of the systems YACM connects to works (keyboard-interactive prompts). Windows Hello or Touch ID can unlock the vault in place of the master password; it is not a second factor. |
 | 10.2 Audit logs | Session logs with timestamps (to be kept by the organisation's log management). |
 | 6.3.3 Security patches | Opt-in update check, published security releases. |
 

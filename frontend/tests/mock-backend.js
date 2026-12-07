@@ -30,6 +30,7 @@
   const servers = {};
   const localSorts = cfg.localSorts || {};
   const pm = { keepass: false, bitwarden: false };
+  const vault = { locked: !!cfg.vaultLocked, quick: !!cfg.quickEnabled };
   let lowPortAllowed = 1024;
   const clusters = () => {
     const c = {};
@@ -38,7 +39,12 @@
   };
   const impl = {
     GetState: () => ({ nodes: structuredClone(nodes), settings: structuredClone(settings), clusters: clusters(), credentials: [], teamSnippets: cfg.teamSnippets || [], teamLibraries: [] }),
-    GetVaultStatus: () => ({ exists: true, unlocked: true, secrets: 0, dataDir: '/data' }),
+    GetVaultStatus: () => ({ exists: true, unlocked: !vault.locked, secrets: 0, dataDir: '/data' }),
+    UnlockVault: pw => { if (pw === 'wrong') throw new Error('wrong master password or damaged vault'); vault.locked = false; },
+    QuickUnlockStatus: () => (cfg.quick ? { supported: true, name: 'Windows Hello', available: true, reason: '', enabled: vault.quick } : { supported: false }),
+    EnableQuickUnlock: () => { vault.quick = true; },
+    DisableQuickUnlock: () => { vault.quick = false; },
+    QuickUnlockVault: () => { if (cfg.quick === 'cancel') throw new Error('canceled: enter the master password, or try again'); vault.locked = false; },
     DataFolderStatus: () => ({ path: '/data', source: 'default', readOnly: false, unavailable: false }),
     About: () => ({ app: cfg.version || '0.6.0', dataDir: '/data', go: 'go1.27', wails: 'v2.12.0', xcrypto: 'v0.58.0' }),
     GetStartInfo: () => ({ version: cfg.version || '0.6.0', lastSeen: settings.lastSeenVersion, fresh: !!cfg.fresh, demoFile: cfg.demoFile || '' }),

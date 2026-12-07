@@ -37,9 +37,11 @@ export interface Backend {
   DesktopRefresh(a1: string): Promise<void>;
   DesktopSync(a1: string, a2: number): Promise<void>;
   Diagnostics(a1: string): Promise<string>;
+  DisableQuickUnlock(): Promise<void>;
   Disconnect(a1: string): Promise<void>;
   DuplicateNode(a1: string): Promise<any | null>;
   EditTeamLibrary(a1: string): Promise<string>;
+  EnableQuickUnlock(): Promise<void>;
   ExportSessions(a1: string, a2: any): Promise<any | null>;
   Favorites(): Promise<string[]>;
   FileServerAllowPort(a1: number): Promise<void>;
@@ -113,6 +115,8 @@ export interface Backend {
   PreviewForeign(a1: string, a2: string, a3: string): Promise<any | null>;
   PreviewTable(a1: string): Promise<any | null>;
   PublishTeamLibrary(a1: any): Promise<any | null>;
+  QuickUnlockStatus(): Promise<any>;
+  QuickUnlockVault(): Promise<void>;
   RecentSessions(): Promise<string[]>;
   ReloadTeamLibraries(): Promise<any[]>;
   RemoveKnownHost(a1: string): Promise<void>;

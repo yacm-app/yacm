@@ -2166,3 +2166,43 @@ test('an RDP tab sends scan codes, follows the remote pointer and shares the cli
   expect(keys).toEqual([['ControlLeft', true], ['KeyC', true], ['KeyC', false], ['ControlLeft', false], ['F5', true], ['F5', false]]);
   expect(errors).toEqual([]);
 });
+
+test('Windows Hello: turned on in Settings', async ({ page }) => {
+  const errors = await open(page, { quick: true });
+  await page.click('#btn-settings');
+  await page.getByRole('button', { name: 'Security', exact: true }).click();
+  await page.getByText('Unlock the vault with Windows Hello').click();
+  await expect(page.getByText('Turned on. YACM asks for Windows Hello when it starts.')).toBeVisible();
+  expect((await calls(page, 'EnableQuickUnlock')).length).toBe(1);
+  expect(errors).toEqual([]);
+});
+
+/** Opens the page with the vault locked (the tree waits behind the lock screen). */
+async function openLocked(page, cfg) {
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  await page.addInitScript(c => { window.__mockConfig = c; }, { ...cfg, vaultLocked: true, quickEnabled: true });
+  await page.addInitScript(mock);
+  await page.goto('/');
+  return errors;
+}
+
+test('Windows Hello is asked at start and unlocks the vault', async ({ page }) => {
+  const errors = await openLocked(page, { quick: true });
+  await expect(page.locator('#tree .row').first()).toBeVisible();
+  await expect(page.locator('.lock')).toHaveCount(0);
+  expect((await calls(page, 'QuickUnlockVault')).length).toBe(1);
+  expect(errors).toEqual([]);
+});
+
+test('Windows Hello canceled: the button stays and the master password unlocks', async ({ page }) => {
+  const errors = await openLocked(page, { quick: 'cancel' });
+  const lock = page.locator('.lock');
+  await expect(lock).toContainText('Canceled: enter the master password, or try again');
+  await expect(lock.getByRole('button', { name: 'Unlock with Windows Hello' })).toBeVisible();
+  await lock.locator('input[type=password]').fill('master-pw-123');
+  await lock.getByRole('button', { name: 'Unlock', exact: true }).click();
+  await expect(lock).toHaveCount(0);
+  await expect(page.locator('#tree .row').first()).toBeVisible();
+  expect(errors).toEqual([]);
+});
