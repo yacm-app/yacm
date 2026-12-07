@@ -30,6 +30,7 @@
   const servers = {};
   const localSorts = cfg.localSorts || {};
   const pm = { keepass: false, bitwarden: false };
+  const vault = { locked: !!cfg.vaultLocked, quick: !!cfg.quickEnabled };
   let lowPortAllowed = 1024;
   const clusters = () => {
     const c = {};
@@ -38,7 +39,12 @@
   };
   const impl = {
     GetState: () => ({ nodes: structuredClone(nodes), settings: structuredClone(settings), clusters: clusters(), credentials: [], teamSnippets: cfg.teamSnippets || [], teamLibraries: [] }),
-    GetVaultStatus: () => ({ exists: true, unlocked: true, secrets: 0, dataDir: '/data' }),
+    GetVaultStatus: () => ({ exists: true, unlocked: !vault.locked, secrets: 0, dataDir: '/data' }),
+    UnlockVault: pw => { if (pw === 'wrong') throw new Error('wrong master password or damaged vault'); vault.locked = false; },
+    QuickUnlockStatus: () => (cfg.quick ? { supported: true, name: 'Windows Hello', available: true, reason: '', enabled: vault.quick } : { supported: false }),
+    EnableQuickUnlock: () => { vault.quick = true; },
+    DisableQuickUnlock: () => { vault.quick = false; },
+    QuickUnlockVault: () => { if (cfg.quick === 'cancel') throw new Error('canceled: enter the master password, or try again'); vault.locked = false; },
     DataFolderStatus: () => ({ path: '/data', source: 'default', readOnly: false, unavailable: false }),
     About: () => ({ app: cfg.version || '0.6.0', dataDir: '/data', go: 'go1.27', wails: 'v2.12.0', xcrypto: 'v0.58.0' }),
     GetStartInfo: () => ({ version: cfg.version || '0.6.0', lastSeen: settings.lastSeenVersion, fresh: !!cfg.fresh, demoFile: cfg.demoFile || '' }),
@@ -59,6 +65,10 @@
     ListBackups: () => backups,
     KnownHostEntries: () => [],
     NetBoxDefaults: () => ({ url: '', hasToken: false }),
+    AIConnectorInfo: () => ({ command: '/opt/yacm/yacm', args: ['mcp'], running: !!settings.aiConnector, audit: '/data/mcp-audit.log' }),
+    NetBoxSyncInfo: id => { const g = nodes.find(n => n.id === id); return { groupName: g.name, link: g.netbox || null, sessions: nodes.filter(n => n.parentId === id && n.session).length, hasToken: true }; },
+    NetBoxSyncPreview: () => cfg.syncPlan,
+    NetBoxSync: req => { const g = nodes.find(n => n.id === req.groupId); g.netbox = { ...(g.netbox || {}), url: req.url, synced: '2026-12-03T10:00:00Z' }; return cfg.syncPlan; },
     DefaultHighlightRules: () => [],
     SessionsUnder: ids => {
       const out = new Set();
@@ -134,7 +144,7 @@
     LocalExists: () => false,
     ChooseFiles: () => cfg.chooseFiles || [],
     ChooseFile: () => cfg.chooseFile || '',
-    FileServerStatuses: () => ['tftp', 'http', 'scp'].map(k => servers[k] || { kind: k, running: false }),
+    FileServerStatuses: () => ['tftp', 'http', 'scp', 'ftp'].map(k => servers[k] || { kind: k, running: false }),
     LocalAddresses: () => [{ ip: '10.1.1.5', interface: 'eth0' }],
     ChooseSaveAs: (title, dir, name) => `/home/ivan/Desktop/${name}`,
     SessionCommandToFile: () => 'x-cmd',
@@ -149,7 +159,7 @@
     FileServerViaTunnel: (tabId, kind) => ({ address: '127.0.0.1', port: servers[kind]?.port || 0, via: 'core-sw1', reachable: true }),
     FileServerStart: cfg => (cfg.port < 1024 && window.__mockConfig?.lowPorts && lowPortAllowed > cfg.port
       ? (() => { throw new Error(`port ${cfg.port} needs administrator rights on this system: allow it once (YACM asks for the password), or choose a port above 1024 (for example 6969) and give it in the device command`); })()
-      : servers[cfg.kind] = { kind: cfg.kind, running: true, port: cfg.port, bind: '', folder: cfg.folder, allowUpload: cfg.allowUpload, user: cfg.kind === 'scp' ? 'yacm' : '', password: cfg.kind === 'scp' ? 'Secret123abcd' : '', hostKey: 'SHA256:x' }),
+      : servers[cfg.kind] = { kind: cfg.kind, running: true, port: cfg.port, bind: '', folder: cfg.folder, allowUpload: cfg.allowUpload, user: cfg.kind === 'scp' || cfg.kind === 'ftp' ? 'yacm' : '', password: cfg.kind === 'scp' || cfg.kind === 'ftp' ? 'Secret123abcd' : '', hostKey: 'SHA256:x', passivePorts: cfg.passivePorts || '' }),
   };
   const App = new Proxy({}, {
     get: (_, method) => (...args) => {

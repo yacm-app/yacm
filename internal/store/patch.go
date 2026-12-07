@@ -48,21 +48,26 @@ var patchLocked = map[string]bool{"host": true, "local": true}
 
 // Members that only apply to some connection types.
 var patchFor = map[string][]Protocol{
-	"port":           {ProtoSSH, ProtoTelnet, ProtoIPMI},
-	"jump":           {ProtoSSH, ProtoTelnet},
-	"jumpVia":        {ProtoSSH, ProtoTelnet},
-	"proxy":          {ProtoSSH, ProtoTelnet},
-	"connectTimeout": {ProtoSSH, ProtoTelnet, ProtoIPMI},
+	"port":           {ProtoSSH, ProtoTelnet, ProtoIPMI, ProtoVNC, ProtoRDP, ProtoWeb},
+	"jump":           {ProtoSSH, ProtoTelnet, ProtoVNC, ProtoRDP, ProtoWeb},
+	"jumpVia":        {ProtoSSH, ProtoTelnet, ProtoVNC, ProtoRDP, ProtoWeb},
+	"proxy":          {ProtoSSH, ProtoTelnet, ProtoVNC, ProtoRDP, ProtoWeb},
+	"connectTimeout": {ProtoSSH, ProtoTelnet, ProtoIPMI, ProtoVNC, ProtoRDP, ProtoWeb},
 	"auth":           {ProtoSSH},
 	"keyPath":        {ProtoSSH},
 	"certPath":       {ProtoSSH},
 	"algorithms":     {ProtoSSH},
 	"keepAlive":      {ProtoSSH},
 	"agentForward":   {ProtoSSH},
+	"x11Forward":     {ProtoSSH},
+	"x11Display":     {ProtoSSH},
 	"tunnels":        {ProtoSSH},
 	"onward":         {ProtoSSH},
 	"serial":         {ProtoSerial},
 	"ipmi":           {ProtoIPMI},
+	"vnc":            {ProtoVNC},
+	"rdp":            {ProtoRDP},
+	"web":            {ProtoWeb},
 }
 
 // PatchApplied reports what a patch did.
@@ -213,6 +218,33 @@ func patchOne(ss *Session, p SessionPatch, set map[string]bool, newID func() str
 					o.Extra = ss.IPMI.Extra
 				}
 				ss.IPMI = &o
+			}
+		case k == "rdp":
+			if to := p.Session.RDP; to != nil {
+				o := *to
+				o.Extra = nil
+				if ss.RDP != nil {
+					o.Extra = ss.RDP.Extra
+				}
+				ss.RDP = &o
+			}
+		case k == "web":
+			if to := p.Session.Web; to != nil {
+				o := *to
+				o.Extra = nil
+				if ss.Web != nil {
+					o.Extra = ss.Web.Extra
+				}
+				ss.Web = &o
+			}
+		case k == "vnc":
+			if to := p.Session.VNC; to != nil {
+				o := *to
+				o.Extra = nil
+				if ss.VNC != nil {
+					o.Extra = ss.VNC.Extra
+				}
+				ss.VNC = &o
 			}
 		case listMembers[k]:
 			patchList(ss, k, p, p.Lists[k], newID, rules)

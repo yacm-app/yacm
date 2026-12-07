@@ -221,7 +221,7 @@ test('a session of a connection type from a newer YACM is shown but not opened o
   const nodes = [
     { id: 'g1', parentId: '', name: 'DC', isGroup: true, expanded: true, order: 0 },
     { id: 's1', parentId: 'g1', name: 'core-sw1', order: 0, session: { protocol: 'ssh', host: '10.0.0.1', port: 22 } },
-    { id: 'w1', parentId: 'g1', name: 'jump-win', order: 1, session: { protocol: 'rdp', host: '10.0.0.50', rdp: { width: 1920 } } },
+    { id: 'w1', parentId: 'g1', name: 'jump-win', order: 1, session: { protocol: 'spice', host: '10.0.0.50', spice: { width: 1920 } } },
   ];
   const errors = await open(page, { nodes });
   const row = page.locator('#tree .row.session.newer');
@@ -712,7 +712,7 @@ test('each connection type has its own icon, also on tabs', async ({ page }) => 
     { id: 's1', parentId: '', name: 'a-ssh', order: 0, session: { protocol: 'ssh', host: 'h1' } },
     { id: 's2', parentId: '', name: 'b-telnet', order: 1, session: { protocol: 'telnet', host: 'h2' } },
     { id: 's3', parentId: '', name: 'c-serial', order: 2, session: { protocol: 'serial', serial: { device: 'COM3' } } },
-    { id: 's4', parentId: '', name: 'd-rdp', order: 3, session: { protocol: 'rdp', host: 'h4' } },
+    { id: 's4', parentId: '', name: 'd-spice', order: 3, session: { protocol: 'spice', host: 'h4' } },
   ];
   const errors = await open(page, { nodes });
   const refs = await page.locator('#tree .row .port use').evaluateAll(us => us.map(u => u.getAttribute('href')));
@@ -1437,6 +1437,38 @@ test('the session list has its own size: Ctrl + wheel over it, Ctrl +/-/0 while 
   expect(errors).toEqual([]);
 });
 
+test('middle click "Both": the clipboard before anything is selected and with Shift, else the selection', async ({ page }) => {
+  const errors = await open(page, { settings: { middleClick: 'both' } });
+  const [id] = await connectTabs(page, ['core-sw1']);
+  await page.evaluate(i => window.__emit('tab:data', { tabId: i, data: btoa('R1#show clock\r\n12:00:01 CET\r\nR1#') }), id);
+  const body = page.locator('.term:not([hidden]) .term-body');
+  const box = await body.boundingBox();
+  const since = async n => (await calls(page, 'Write')).slice(n).map(c => c.args[1]).join('');
+  await page.evaluate(() => { window.__clipboard = 'from clipboard'; });
+  // Nothing selected yet: the clipboard.
+  let n = (await calls(page, 'Write')).length;
+  await page.mouse.click(box.x + 200, box.y + 200, { button: 'middle' });
+  await expect.poll(() => since(n)).toBe('from clipboard');
+  // Select "show clock": now the selection, and Shift the clipboard.
+  await page.mouse.move(box.x + 30, box.y + 10);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 100, box.y + 10, { steps: 5 });
+  await page.mouse.up();
+  n = (await calls(page, 'Write')).length;
+  await page.mouse.click(box.x + 200, box.y + 200, { button: 'middle' });
+  await expect.poll(() => since(n)).toMatch(/how/);
+  n = (await calls(page, 'Write')).length;
+  await page.keyboard.down('Shift');
+  await page.mouse.click(box.x + 200, box.y + 200, { button: 'middle' });
+  await page.keyboard.up('Shift');
+  await expect.poll(() => since(n)).toBe('from clipboard');
+  // The setting shows as Both.
+  await page.locator('#btn-settings').click();
+  await page.getByRole('button', { name: 'Terminal', exact: true }).click();
+  await expect(page.getByRole('radio', { name: 'Both' })).toBeChecked();
+  expect(errors).toEqual([]);
+});
+
 test('a middle click pastes the last selection or the clipboard, as set, and nothing by default', async ({ page }) => {
   const errors = await open(page);
   const [id] = await connectTabs(page, ['core-sw1']);
@@ -1917,5 +1949,355 @@ test('a credential profile can take its password from KeePass, checked after unl
   expect(out.source).toEqual({ kind: 'keepass', ref: 'Network/tacacs' });
   expect(out.user).toBe('jsmith');
   expect(secrets.password).toBe(null);
+  expect(errors).toEqual([]);
+});
+
+test('a folder from NetBox synchronises after a preview', async ({ page }) => {
+  const syncPlan = { devices: 3, same: 1,
+    new: [{ name: 'core-sw3', to: '10.0.0.3' }], moved: [{ sessionId: 's2', name: 'core-sw2', from: '10.0.0.2', to: '10.0.0.22' }],
+    gone: [{ sessionId: 's1', name: 'core-sw1', from: '10.0.0.1' }], back: [], linked: [] };
+  const errors = await open(page, { syncPlan, nodes: [
+    { id: 'g1', parentId: '', name: 'DC Zagreb', isGroup: true, expanded: true, order: 0, netbox: { url: 'https://netbox.example.net/', site: 'zg', status: 'active', groupBy: 'site', protocol: 'ssh', synced: '2026-12-01T08:00:00Z' } },
+    { id: 's1', parentId: 'g1', name: 'core-sw1', order: 0, session: { protocol: 'ssh', host: '10.0.0.1', port: 22, netboxId: 'device/1' } },
+    { id: 's2', parentId: 'g1', name: 'core-sw2', order: 1, session: { protocol: 'ssh', host: '10.0.0.2', port: 22, netboxId: 'device/2' } },
+    { id: 'g2', parentId: '', name: 'Lab', isGroup: true, expanded: true, order: 1 },
+  ] });
+  await page.locator('#tree .row', { hasText: 'Lab' }).click({ button: 'right' });
+  await expect(page.getByRole('menu')).toContainText('Link to NetBox…');
+  await page.keyboard.press('Escape');
+  await page.locator('#tree .row', { hasText: 'DC Zagreb' }).click({ button: 'right' });
+  await page.getByRole('menu').getByText('Synchronise with NetBox…').click();
+  const dlg = page.getByRole('dialog');
+  await expect(dlg).toContainText('Linked to https://netbox.example.net/');
+  await expect(dlg.getByLabel('Site (slug, empty = all)')).toHaveValue('zg');
+  await dlg.getByRole('button', { name: 'Show changes' }).click();
+  await expect(dlg.locator('.sync-part[data-kind="moved"]')).toContainText('10.0.0.2 → 10.0.0.22');
+  await expect(dlg.locator('.sync-part[data-kind="gone"]')).toContainText('core-sw1');
+  await expect(dlg.locator('.sync-part[data-kind="new"]')).toContainText('core-sw3');
+  await dlg.getByRole('button', { name: 'Synchronise' }).click();
+  await expect(page.getByRole('dialog')).toContainText('DC Zagreb is synchronised with NetBox');
+  const [req] = (await calls(page, 'NetBoxSync')).at(-1).args;
+  expect(req).toMatchObject({ groupId: 'g1', url: 'https://netbox.example.net/', site: 'zg', status: 'active', protocol: 'ssh' });
+  expect(errors).toEqual([]);
+});
+
+test('X11 forwarding is switched on per SSH session, with its display', async ({ page }) => {
+  const errors = await open(page);
+  await page.locator('#tree .row.session', { hasText: 'core-sw1' }).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Edit' }).click();
+  await page.getByRole('button', { name: 'Authentication' }).click();
+  const pane = page.locator('.editor .pane');
+  const disp = pane.getByLabel('X display');
+  await expect(disp).toBeDisabled();
+  await pane.getByLabel('Forward X11 (graphical programs)').check();
+  await expect(disp).toBeEnabled();
+  await disp.fill('localhost:10.0');
+  await page.getByRole('button', { name: 'Save session' }).click();
+  const s = (await calls(page, 'SaveNode')).at(-1).args[0].session;
+  expect(s).toMatchObject({ x11Forward: true, x11Display: 'localhost:10.0' });
+  expect(errors).toEqual([]);
+});
+
+test('the FTP server runs with a login and the command carries it', async ({ page }) => {
+  const errors = await open(page);
+  await connectTabs(page, ['core-sw1']);
+  await page.click('#btn-servers');
+  const dlg = page.getByRole('dialog', { name: 'File servers and tunnels' });
+  const row = dlg.locator('.srv-row').last();
+  await expect(row).toContainText('Not encrypted');
+  await dlg.getByLabel('FTP data ports').fill('50000-50010');
+  await dlg.getByLabel('FTP server', { exact: true }).check();
+  const [cfg] = (await calls(page, 'FileServerStart')).at(-1).args;
+  expect(cfg).toMatchObject({ kind: 'ftp', port: 21, passivePorts: '50000-50010' });
+  await expect(row).toContainText('Secret123abcd');
+  await dlg.locator('.srv-helper .seg').nth(1).getByText('FTP', { exact: true }).click();
+  await dlg.locator('.srv-helper input[placeholder="file name"]').fill('c2960-lanbase.bin');
+  await expect(dlg.locator('.srv-cmd')).toHaveText(/^copy ftp:\/\/yacm:Secret123abcd@.+\/c2960-lanbase\.bin flash:$/);
+  await expect(dlg.locator('.srv-helper')).toContainText('not encrypted');
+  expect(errors).toEqual([]);
+});
+
+test('a VNC session is set up with its own settings', async ({ page }) => {
+  const errors = await open(page);
+  await page.locator('#tree').click({ button: 'right', position: { x: 60, y: 400 } });
+  await page.getByRole('menuitem', { name: 'New session' }).click();
+  const dlg = page.getByRole('dialog', { name: 'New session' });
+  await dlg.locator('.field', { hasText: 'Name' }).first().locator('input').fill('lab desktop');
+  await dlg.getByLabel('Connection type').selectOption('vnc');
+  await expect(dlg.getByRole('button', { name: 'Jump hosts' })).toBeEnabled();
+  await expect(dlg.getByRole('button', { name: 'Automation' })).toBeDisabled();
+  await expect(dlg.getByRole('button', { name: 'Terminal and logs' })).toBeDisabled();
+  await dlg.locator('label.field', { hasText: 'Host' }).locator('input').fill('10.1.1.30');
+  await expect(dlg.locator('label.field', { hasText: 'Port' }).locator('input')).toHaveValue('5900');
+  await dlg.locator('.field', { hasText: 'Screen' }).locator('select').selectOption('none');
+  await dlg.getByLabel('View only').check();
+  await dlg.getByRole('button', { name: 'Tunnels and proxy' }).click();
+  await expect(dlg.locator('.pane')).toContainText('Outbound proxy');
+  await dlg.getByRole('button', { name: 'Authentication' }).click();
+  await expect(dlg).toContainText('The VNC password of the server');
+  await dlg.getByRole('button', { name: 'Create session' }).click();
+  const saved = (await calls(page, 'SaveNode')).at(-1).args[0].session;
+  expect(saved).toMatchObject({ protocol: 'vnc', host: '10.1.1.30', port: 5900, vnc: { viewOnly: true, scale: 'none' } });
+  expect(saved.ipmi).toBeUndefined();
+  expect(errors).toEqual([]);
+});
+
+test('a VNC tab shows the remote desktop and sends the mouse and the keys', async ({ page }) => {
+  const errors = await open(page, { nodes: [
+    { id: 'v1', parentId: '', name: 'lab desktop', order: 0, session: { protocol: 'vnc', host: '10.1.1.30', port: 5900 } },
+  ] });
+  await page.locator('#tree .row.session', { hasText: 'lab desktop' }).dblclick();
+  const tab = page.locator('.term.vnc-tab');
+  await expect(tab).toContainText('Connecting to lab desktop');
+  const [req] = (await calls(page, 'Connect')).at(-1).args;
+  expect(req.nodeId).toBe('v1');
+  const id = req.tabId;
+  await page.evaluate(i => window.__emit('tab:log', { tabId: i, text: 'connecting to 10.1.1.30:5900 (VNC)…' }), id);
+  await expect(tab.locator('.vnc-log')).toContainText('10.1.1.30:5900');
+  await page.evaluate(i => window.__emit('tab:status', { tabId: i, state: 'connected', summary: 'VNC 3.8 · VNC password · no encryption' }), id);
+  await expect(tab.locator('.vnc-overlay')).toBeHidden();
+  // A 4x2 screen: red on the left, blue on the right.
+  await page.evaluate(i => {
+    const c = document.createElement('canvas');
+    c.width = 4; c.height = 2;
+    const g = c.getContext('2d');
+    g.fillStyle = '#ff0000'; g.fillRect(0, 0, 2, 2);
+    g.fillStyle = '#0000ff'; g.fillRect(2, 0, 2, 2);
+    window.__emit('desktop:frame', { tabId: i, width: 4, height: 2, rects: [{ x: 0, y: 0, w: 4, h: 2, png: c.toDataURL('image/png').split(',')[1] }] });
+  }, id);
+  await expect.poll(async () => (await calls(page, 'DesktopDrawn')).length).toBe(1);
+  const px = await page.evaluate(() => {
+    const c = /** @type {HTMLCanvasElement} */ (document.querySelector('.vnc-screen'));
+    return [c.width, c.height, ...c.getContext('2d').getImageData(0, 0, 4, 1).data];
+  });
+  expect(px.slice(0, 3)).toEqual([4, 2, 255]);
+  expect(px.slice(10, 13)).toEqual([0, 0, 255]);
+  await expect(page.locator('#statusbar')).toContainText('none: VNC sends the screen and keys in clear text');
+  await expect(page.locator('#statusbar')).toContainText('4 × 2');
+
+  // The canvas is shrunk to the tab only when it is bigger: here it shows
+  // at 4x2, so a click on its right half is on x 2 or 3.
+  const box = await tab.locator('.vnc-screen').boundingBox();
+  await page.mouse.click(box.x + box.width * 0.8, box.y + box.height / 2);
+  const ptr = (await calls(page, 'DesktopPointer')).map(c => c.args);
+  expect(ptr.some(([t, x, , b]) => t === id && x >= 2 && b === 1)).toBe(true);
+  expect(ptr.at(-1)[3]).toBe(0);
+  await page.keyboard.press('a');
+  await page.keyboard.press('Enter');
+  const keys = (await calls(page, 'DesktopKey')).map(c => c.args.slice(1));
+  expect(keys).toEqual([['KeyA', 97, true], ['KeyA', 97, false], ['Enter', 0xff0d, true], ['Enter', 0xff0d, false]]);
+
+  await page.locator('.tab', { hasText: 'lab desktop' }).click({ button: 'right' });
+  await page.getByRole('menu').getByText('Send Ctrl+Alt+Del').click();
+  await expect.poll(async () => (await calls(page, 'DesktopKey')).length).toBe(10);
+  const cad = (await calls(page, 'DesktopKey')).slice(4).map(c => c.args.slice(1));
+  expect(cad).toEqual([['ControlLeft', 0xffe3, true], ['AltLeft', 0xffe9, true], ['Delete', 0xffff, true], ['Delete', 0xffff, false], ['AltLeft', 0xffe9, false], ['ControlLeft', 0xffe3, false]]);
+
+  await page.evaluate(() => { window.__clipboard = 'show run'; });
+  await page.locator('.tab', { hasText: 'lab desktop' }).click({ button: 'right' });
+  await page.getByRole('menu').getByText('Type the clipboard').click();
+  await expect.poll(async () => (await calls(page, 'Write')).at(-1)?.args).toEqual([id, 'show run']);
+  await page.evaluate(i => window.__emit('desktop:clipboard', { tabId: i, text: 'copied there' }), id);
+  await expect.poll(() => page.evaluate(() => window.__clipboard)).toBe('copied there');
+
+  await page.locator('.tab', { hasText: 'lab desktop' }).locator('.close').click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Disconnect and close' }).click();
+  await expect(tab).toHaveCount(0);
+  expect((await calls(page, 'CloseTab')).at(-1).args).toEqual([id]);
+  expect(errors).toEqual([]);
+});
+
+test('an RDP session is set up with its own settings', async ({ page }) => {
+  const errors = await open(page);
+  await page.locator('#tree').click({ button: 'right', position: { x: 60, y: 400 } });
+  await page.getByRole('menuitem', { name: 'New session' }).click();
+  const dlg = page.getByRole('dialog', { name: 'New session' });
+  await dlg.locator('.field', { hasText: 'Name' }).first().locator('input').fill('jump server');
+  await dlg.getByLabel('Connection type').selectOption('rdp');
+  await expect(dlg.getByRole('button', { name: 'Jump hosts' })).toBeEnabled();
+  await expect(dlg.getByRole('button', { name: 'Saved commands' })).toBeDisabled();
+  await dlg.locator('label.field', { hasText: 'Host' }).locator('input').fill('10.1.1.40');
+  await expect(dlg.locator('label.field', { hasText: 'Port' }).locator('input')).toHaveValue('3389');
+  await dlg.locator('.field', { hasText: 'Desktop size' }).locator('select').selectOption('1920x1080');
+  await dlg.locator('.field', { hasText: 'Keyboard layout' }).locator('select').selectOption({ label: 'Croatian' });
+  await dlg.getByLabel('Share the clipboard').uncheck();
+  await dlg.getByRole('button', { name: 'Create session' }).click();
+  const saved = (await calls(page, 'SaveNode')).at(-1).args[0].session;
+  expect(saved).toMatchObject({ protocol: 'rdp', host: '10.1.1.40', port: 3389, rdp: { size: '1920x1080', keyboardLayout: 0x41a, noClipboard: true } });
+  expect(saved.vnc).toBeUndefined();
+  expect(errors).toEqual([]);
+});
+
+test('an RDP tab sends scan codes, follows the remote pointer and shares the clipboard', async ({ page }) => {
+  const errors = await open(page, { nodes: [
+    { id: 'r1', parentId: '', name: 'jump server', order: 0, session: { protocol: 'rdp', host: '10.1.1.40', port: 3389, user: 'LAB\\jsmith' } },
+  ] });
+  await page.locator('#tree .row.session', { hasText: 'jump server' }).dblclick();
+  const tab = page.locator('.term.desktop-tab');
+  await expect(tab).toContainText('Connecting to jump server');
+  const [req] = (await calls(page, 'Connect')).at(-1).args;
+  expect(req.width).toBeGreaterThanOrEqual(640);
+  expect(req.height).toBeGreaterThanOrEqual(480);
+  const id = req.tabId;
+  await page.evaluate(i => window.__emit('tab:status', { tabId: i, state: 'connected', summary: 'RDP 10.12 · Network Level Authentication · TLS' }), id);
+  await page.evaluate(i => {
+    const c = document.createElement('canvas');
+    c.width = 8; c.height = 8;
+    window.__emit('desktop:frame', { tabId: i, width: 8, height: 8, rects: [{ x: 0, y: 0, w: 8, h: 8, png: c.toDataURL('image/png').split(',')[1] }] });
+    window.__emit('desktop:cursor', { tabId: i, png: c.toDataURL('image/png').split(',')[1], x: 3, y: 4, hidden: false });
+  }, id);
+  await expect(page.locator('#statusbar')).toContainText('Network Level Authentication');
+  await expect(page.locator('#statusbar')).toContainText('TLS');
+  await expect.poll(() => tab.locator('.vnc-screen').evaluate(c => c.style.cursor)).toContain('data:image/png;base64');
+  expect(await tab.locator('.vnc-screen').evaluate(c => c.style.cursor)).toContain(' 3 4');
+  await page.evaluate(i => window.__emit('desktop:cursor', { tabId: i, png: '', hidden: true }), id);
+  await expect.poll(() => tab.locator('.vnc-screen').evaluate(c => c.style.cursor)).toBe('none');
+
+  // Focusing the desktop hands over this computer's clipboard.
+  await page.evaluate(() => { window.__clipboard = 'from here'; });
+  await tab.locator('.vnc-screen').blur();
+  await tab.locator('.vnc-screen').focus();
+  await expect.poll(async () => (await calls(page, 'DesktopClipboard')).at(-1)?.args).toEqual([id, 'from here']);
+  expect((await calls(page, 'DesktopSync')).length).toBeGreaterThan(0);
+  // Keys go with their code; one without a keysym too.
+  await page.keyboard.press('Control+KeyC');
+  await page.keyboard.press('F5');
+  const keys = (await calls(page, 'DesktopKey')).map(c => c.args.slice(1, 2).concat(c.args[3]));
+  expect(keys).toEqual([['ControlLeft', true], ['KeyC', true], ['KeyC', false], ['ControlLeft', false], ['F5', true], ['F5', false]]);
+  expect(errors).toEqual([]);
+});
+
+test('Windows Hello: turned on in Settings', async ({ page }) => {
+  const errors = await open(page, { quick: true });
+  await page.click('#btn-settings');
+  await page.getByRole('button', { name: 'Security', exact: true }).click();
+  await page.getByText('Unlock the vault with Windows Hello').click();
+  await expect(page.getByText('Turned on. YACM asks for Windows Hello when it starts.')).toBeVisible();
+  expect((await calls(page, 'EnableQuickUnlock')).length).toBe(1);
+  expect(errors).toEqual([]);
+});
+
+/** Opens the page with the vault locked (the tree waits behind the lock screen). */
+async function openLocked(page, cfg) {
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  await page.addInitScript(c => { window.__mockConfig = c; }, { ...cfg, vaultLocked: true, quickEnabled: true });
+  await page.addInitScript(mock);
+  await page.goto('/');
+  return errors;
+}
+
+test('Windows Hello is asked at start and unlocks the vault', async ({ page }) => {
+  const errors = await openLocked(page, { quick: true });
+  await expect(page.locator('#tree .row').first()).toBeVisible();
+  await expect(page.locator('.lock')).toHaveCount(0);
+  expect((await calls(page, 'QuickUnlockVault')).length).toBe(1);
+  expect(errors).toEqual([]);
+});
+
+test('Windows Hello canceled: the button stays and the master password unlocks', async ({ page }) => {
+  const errors = await openLocked(page, { quick: 'cancel' });
+  const lock = page.locator('.lock');
+  await expect(lock).toContainText('Canceled: enter the master password, or try again');
+  await expect(lock.getByRole('button', { name: 'Unlock with Windows Hello' })).toBeVisible();
+  await lock.locator('input[type=password]').fill('master-pw-123');
+  await lock.getByRole('button', { name: 'Unlock', exact: true }).click();
+  await expect(lock).toHaveCount(0);
+  await expect(page.locator('#tree .row').first()).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('a web session is set up and its page follows the tab', async ({ page }) => {
+  let errors = await open(page);
+  await page.locator('#tree').click({ button: 'right', position: { x: 60, y: 400 } });
+  await page.getByRole('menuitem', { name: 'New session' }).click();
+  const dlg = page.getByRole('dialog', { name: 'New session' });
+  await dlg.locator('.field', { hasText: 'Name' }).first().locator('input').fill('fw web');
+  await dlg.getByLabel('Connection type').selectOption('web');
+  await expect(dlg.getByRole('button', { name: 'Jump hosts' })).toBeEnabled();
+  await expect(dlg.getByRole('button', { name: 'Automation' })).toBeDisabled();
+  await dlg.locator('label.field', { hasText: 'Host' }).locator('input').fill('10.1.1.1');
+  const port = dlg.locator('label.field', { hasText: 'Port' }).locator('input');
+  await expect(port).toHaveValue('443');
+  await dlg.locator('.field', { hasText: 'Protocol' }).locator('select').selectOption('http');
+  await expect(port).toHaveValue('80');
+  await dlg.locator('label.field', { hasText: 'Path' }).locator('input').fill('/webfig/');
+  await dlg.getByRole('button', { name: 'Authentication' }).click();
+  await expect(dlg).toContainText('YACM never submits it by itself');
+  await dlg.getByRole('button', { name: 'Create session' }).click();
+  const saved = (await calls(page, 'SaveNode')).at(-1).args[0].session;
+  expect(saved).toMatchObject({ protocol: 'web', host: '10.1.1.1', port: 80, web: { scheme: 'http', path: '/webfig/' } });
+  expect(errors).toEqual([]);
+
+  errors = await open(page, { nodes: [
+    { id: 'w1', parentId: '', name: 'idrac', order: 0, session: { protocol: 'web', host: '10.1.1.9', port: 443 } },
+  ] });
+  await page.locator('#tree .row.session', { hasText: 'idrac' }).dblclick();
+  const tab = page.locator('.term.web-tab');
+  await expect(tab).toContainText('Opening idrac');
+  const id = (await calls(page, 'Connect')).at(-1).args[0].tabId;
+  await page.evaluate(i => window.__emit('tab:status', { tabId: i, state: 'connected', summary: 'https://10.1.1.9' }), id);
+  await page.evaluate(i => window.__emit('web:state', { tabId: i, uri: 'https://10.1.1.9/login', title: 'iDRAC', loading: false, back: false, forward: false }), id);
+  await expect(tab.locator('.web-address')).toHaveText('https://10.1.1.9/login');
+  // The page is placed over the body of the tab, and hidden under a dialog.
+  await expect.poll(async () => (await calls(page, 'WebPlace')).filter(c => c.args[0] === id && c.args[5]).length).toBeGreaterThan(0);
+  const box = await tab.locator('.web-body').boundingBox();
+  const [, x, y, w, h] = (await calls(page, 'WebPlace')).filter(c => c.args[5]).at(-1).args;
+  expect([x, y, w, h]).toEqual([Math.round(box.x), Math.round(box.y), Math.round(box.width), Math.round(box.height)]);
+  await page.click('#btn-settings');
+  await expect.poll(async () => (await calls(page, 'WebPlace')).at(-1).args[5]).toBe(false);
+  await page.keyboard.press('Escape');
+  await expect.poll(async () => (await calls(page, 'WebPlace')).at(-1).args[5]).toBe(true);
+  await tab.getByRole('button', { name: 'Fill login' }).first().click();
+  expect((await calls(page, 'WebFill')).at(-1).args).toEqual([id]);
+  await tab.getByRole('button', { name: 'Reload' }).click();
+  expect((await calls(page, 'WebNavigate')).at(-1).args).toEqual([id, 'reload']);
+  await expect(page.locator('#statusbar')).toContainText('TLS (HTTPS)');
+  // Closing asks nothing: a page has nothing running.
+  await page.locator('.tab', { hasText: 'idrac' }).locator('.close').click();
+  await expect(tab).toHaveCount(0);
+  expect((await calls(page, 'CloseTab')).length).toBe(1);
+  expect(errors).toEqual([]);
+});
+
+test("AI assistants: the connector setting, a group's access, approval and the tab badge", async ({ page }) => {
+  const errors = await open(page);
+  await page.click('#btn-settings');
+  await page.getByRole('button', { name: 'Integrations', exact: true }).click();
+  await expect(page.locator('.mcp-config')).toContainText('"command": "/opt/yacm/yacm"');
+  await page.getByText('Let AI assistants connect').click();
+  await page.getByRole('button', { name: 'Copy', exact: true }).click();
+  expect(await page.evaluate(() => JSON.parse(window.__clipboard).mcpServers.yacm.args)).toEqual(['mcp']);
+  await page.getByRole('button', { name: 'Save settings' }).click();
+  const saved = await calls(page, 'SaveSettings');
+  expect(saved.at(-1).args[0].aiConnector).toBe(true);
+
+  // The group editor offers the access once the connector is on.
+  await page.locator('#tree .row', { hasText: 'DC Zagreb' }).first().click({ button: 'right' });
+  await page.getByRole('menuitem', { name: /^Edit group and defaults/ }).click();
+  const sel = page.locator('label.field', { hasText: 'AI assistants may run' }).locator('select');
+  await expect(sel.locator('option').first()).toHaveText('Same as the parent: Nothing');
+  await sel.selectOption('read');
+  await page.getByRole('button', { name: 'Save group' }).click();
+  const nodes = await calls(page, 'SaveNode');
+  expect(nodes.at(-1).args[0].aiAccess).toBe('read');
+
+  // The assistant opens a session: the UI opens a tab and says which.
+  await page.evaluate(() => window.__emit('ai:open', { id: 'o1', nodeId: 's1' }));
+  await expect.poll(async () => (await calls(page, 'AIOpened')).length).toBe(1);
+  const tabId = (await calls(page, 'Connect'))[0].args[0].tabId;
+  expect((await calls(page, 'AIOpened'))[0].args).toEqual(['o1', tabId]);
+  await page.evaluate(id => window.__emit('ai:session', { tabId: id, client: 'claude-ai', on: true }), tabId);
+  await expect(page.locator('.tab .ai-badge')).toHaveAttribute('title', 'claude-ai is working in this tab');
+
+  // Commands that need approval.
+  await page.evaluate(id => window.__emit('prompt', { id: 'a1', kind: 'aiapprove', tabId: id, session: 'core-sw1', client: 'claude-ai', commands: ['conf t', 'interface Gi1/0/1', 'shutdown'] }), tabId);
+  const dlg = page.locator('.dialog, dialog').filter({ hasText: 'Send these 3 commands to core-sw1?' }).first();
+  await expect(dlg.locator('.ai-commands')).toHaveText('conf t\ninterface Gi1/0/1\nshutdown');
+  await page.getByRole('button', { name: 'Send to the device' }).click();
+  expect((await calls(page, 'AnswerPrompt')).at(-1).args).toEqual(['a1', expect.objectContaining({ accept: true })]);
+
+  await page.evaluate(id => window.__emit('ai:session', { tabId: id, on: false }), tabId);
+  await expect(page.locator('.tab .ai-badge')).toHaveCount(0);
   expect(errors).toEqual([]);
 });

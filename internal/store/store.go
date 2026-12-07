@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -262,6 +263,31 @@ func (s *Store) List() []*Node {
 	return out
 }
 
+// AI access levels (Node.AIAccess).
+const (
+	AINone    = "none"
+	AIRead    = "read"
+	AIApprove = "approve"
+)
+
+// AIAccess is what an AI assistant may do in a node: its own setting or
+// the nearest group's, "none" at the top. Team library nodes are "none".
+func (s *Store) AIAccess(id string) string {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	for i := 0; i < 64 && id != ""; i++ {
+		n, ok := s.nodeLocked(id)
+		if !ok || n.Library != "" {
+			return AINone
+		}
+		if n.AIAccess != "" {
+			return n.AIAccess
+		}
+		id = n.ParentID
+	}
+	return AINone
+}
+
 // Get returns a copy of one node.
 func (s *Store) Get(id string) (*Node, error) {
 	s.mu.RLock()
@@ -384,6 +410,11 @@ func Validate(n *Node) error {
 	if !ValidColor(n.Color) {
 		return fmt.Errorf("unknown colour %q", n.Color)
 	}
+	switch n.AIAccess {
+	case "", AINone, AIRead, AIApprove:
+	default:
+		return fmt.Errorf("unknown AI access %q", n.AIAccess)
+	}
 	if d := n.Defaults; d != nil && n.IsGroup {
 		if !ValidTermColor(d.TermText) || !ValidTermColor(d.TermBackground) {
 			return errors.New("terminal colours must look like #1a2b3c")
@@ -412,7 +443,7 @@ func Validate(n *Node) error {
 	}
 	ss := n.Session
 	switch ss.Protocol {
-	case ProtoSSH, ProtoTelnet, ProtoIPMI:
+	case ProtoSSH, ProtoTelnet, ProtoIPMI, ProtoVNC, ProtoRDP, ProtoWeb:
 		if strings.TrimSpace(ss.Host) == "" {
 			return errors.New("host is required")
 		}
@@ -476,7 +507,7 @@ func Validate(n *Node) error {
 	if err := validAntiIdle(ss.AntiIdle, &ss.AntiIdleText); err != nil {
 		return err
 	}
-	if ss.Protocol != ProtoSSH && ss.Protocol != ProtoTelnet {
+	if !ss.Protocol.ViaTCP() {
 		ss.JumpVia, ss.Jump = "", nil
 	}
 	if ss.Protocol != ProtoSSH || (ss.Onward != nil && ss.Onward.Mode == "") {
@@ -499,6 +530,50 @@ func Validate(n *Node) error {
 		ss.Tunnels, ss.Proxy = nil, nil
 		if ss.IPMI != nil && (ss.IPMI.CipherSuite < 0 || ss.IPMI.CipherSuite > 19) {
 			return fmt.Errorf("unknown IPMI cipher suite %d", ss.IPMI.CipherSuite)
+		}
+	}
+	if ss.Protocol != ProtoVNC {
+		ss.VNC = nil
+	} else {
+		// SSH port forwards belong to SSH sessions; a jump host or the
+		// outbound proxy can carry the VNC connection.
+		ss.Tunnels = nil
+		if ss.VNC != nil && ss.VNC.Scale != "" && ss.VNC.Scale != "fit" && ss.VNC.Scale != "none" {
+			return fmt.Errorf("unknown VNC scaling %q", ss.VNC.Scale)
+		}
+	}
+	if ss.Protocol != ProtoWeb {
+		ss.Web = nil
+	} else {
+		ss.Tunnels = nil
+		if o := ss.Web; o != nil {
+			if o.Scheme != "" && o.Scheme != "https" && o.Scheme != "http" {
+				return fmt.Errorf("unknown web scheme %q", o.Scheme)
+			}
+			if hasControl(o.Path) || strings.ContainsAny(o.Path, " \t") {
+				return errors.New("the path of the web page contains spaces or control characters")
+			}
+		}
+	}
+	if ss.Protocol != ProtoRDP {
+		ss.RDP = nil
+	} else {
+		ss.Tunnels = nil
+		if o := ss.RDP; o != nil {
+			if o.Scale != "" && o.Scale != "fit" && o.Scale != "none" {
+				return fmt.Errorf("unknown RDP scaling %q", o.Scale)
+			}
+			if o.Size != "" {
+				w, h, ok := strings.Cut(o.Size, "x")
+				x, e1 := strconv.Atoi(w)
+				y, e2 := strconv.Atoi(h)
+				if !ok || e1 != nil || e2 != nil || x < 640 || y < 480 || x > 8192 || y > 8192 {
+					return fmt.Errorf("RDP desktop size %q: write it as 1920x1080", o.Size)
+				}
+			}
+			if o.KeyboardLayout < 0 || o.KeyboardLayout > 0xffffffff {
+				return fmt.Errorf("unknown keyboard layout %d", o.KeyboardLayout)
+			}
 		}
 	}
 	if ss.Protocol != ProtoLocal {
@@ -653,6 +728,10 @@ func (s *Store) Upsert(n *Node) (*Node, error) {
 		}
 		keepUnknownNode(c, old)
 		c.SortBy = old.SortBy // changed only through SetSortBy
+		c.NetBox = old.NetBox // changed only through SetNetBoxLink
+		if c.Session != nil && old.Session != nil && c.Session.NetBoxID == "" {
+			c.Session.NetBoxID = old.Session.NetBoxID // the editor does not change it
+		}
 		if c.ParentID != old.ParentID {
 			if s.isAncestor(c.ID, c.ParentID) {
 				return nil, errors.New("cannot move a group into itself")
@@ -825,6 +904,31 @@ func (s *Store) SetSortBy(id string, sort *FolderSort) error {
 	return s.saveLocked()
 }
 
+// SetNetBoxLink ties a group to a NetBox query (nil: no longer).
+func (s *Store) SetNetBoxLink(id string, link *NetBoxLink) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.readOnly {
+		return ErrReadOnly
+	}
+	if err := s.libraryRefusalLocked(id, ""); err != nil {
+		return err
+	}
+	n, ok := s.nodes[id]
+	if !ok {
+		return ErrNotFound
+	}
+	if !n.IsGroup {
+		return errors.New("only folders can be synchronised with NetBox")
+	}
+	if link != nil {
+		c := *link
+		link = &c
+	}
+	n.NetBox = link
+	return s.saveLocked()
+}
+
 func (s *Store) SetExpanded(id string, open bool) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -958,6 +1062,7 @@ func (s *Store) Duplicate(id string) (*Node, map[string]string, error) {
 	c := clone(n)
 	c.ID = NewID()
 	c.Name = n.Name + " (copy)"
+	c.Session.NetBoxID = "" // one session per NetBox device
 	c.Order = s.nextOrder(c.ParentID)
 	c.Updated = time.Now().UTC()
 	ruleMap := map[string]string{}
@@ -1058,6 +1163,11 @@ func (s *Store) CopyNodes(ids []string, parentID string, index int) ([]*Node, ma
 		c := clone(n)
 		c.ID = idMap[n.ID]
 		c.Updated = now
+		// A copy is not synchronised with NetBox: one session per device.
+		c.NetBox = nil
+		if c.Session != nil {
+			c.Session.NetBoxID = ""
+		}
 		if topSet[n.ID] {
 			c.ParentID = parentID
 			name := c.Name

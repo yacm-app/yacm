@@ -26,6 +26,14 @@ const (
 	// ProtoIPMI is a server console through IPMI Serial-over-LAN (iDRAC,
 	// iLO, any IPMI 2.0 BMC). Settings in Session.IPMI.
 	ProtoIPMI Protocol = "ipmi"
+	// ProtoVNC is a remote desktop through VNC (RFB). Settings in
+	// Session.VNC.
+	ProtoVNC Protocol = "vnc"
+	// ProtoRDP is a Windows remote desktop (RDP). Settings in Session.RDP.
+	ProtoRDP Protocol = "rdp"
+	// ProtoWeb is the web page of a device in a tab. Settings in
+	// Session.Web.
+	ProtoWeb Protocol = "web"
 )
 
 // AuthMethod is how an SSH session authenticates.
@@ -67,8 +75,17 @@ type Node struct {
 	Defaults *GroupDefaults `json:"defaults,omitempty"` // groups only
 	// SortBy keeps a group's contents sorted (groups only); nil = the order
 	// you arranged. Older versions keep it and show the stored order.
-	SortBy  *FolderSort `json:"sortBy,omitempty"`
-	Updated time.Time   `json:"updated"`
+	SortBy *FolderSort `json:"sortBy,omitempty"`
+	// NetBox ties a group to the NetBox query its sessions came from, so it
+	// can be synchronised (groups only; changed through SetNetBoxLink).
+	NetBox *NetBoxLink `json:"netbox,omitempty"`
+	// AIAccess is what an AI assistant (the MCP connector) may do in the
+	// sessions of a group: "" inherits from the parent, "none", "read"
+	// (show commands from a list) or "approve" (other commands after you
+	// approve them). The top inherits "none". Never set from someone
+	// else's file.
+	AIAccess string    `json:"aiAccess,omitempty"`
+	Updated  time.Time `json:"updated"`
 	// Library is set (at run time only) on nodes that come from a team
 	// library; such nodes are read-only and never saved with your sessions.
 	Library string `json:"library,omitempty"`
@@ -89,6 +106,30 @@ type FolderSort struct {
 	// Extra keeps members written by a newer YACM (see internal/jsonx).
 	Extra jsonx.Unknown `json:"-"`
 }
+
+// NetBoxLink is the NetBox query a group's sessions come from. The API
+// token is not here: it stays in the vault.
+type NetBoxLink struct {
+	URL         string    `json:"url"`
+	Site        string    `json:"site,omitempty"`
+	Role        string    `json:"role,omitempty"`
+	Tag         string    `json:"tag,omitempty"`
+	Status      string    `json:"status,omitempty"`
+	IncludeVMs  bool      `json:"includeVms,omitempty"`
+	InsecureTLS bool      `json:"insecureTls,omitempty"`
+	GroupBy     string    `json:"groupBy,omitempty"`  // site, site-role, none
+	Protocol    Protocol  `json:"protocol,omitempty"` // of new sessions
+	Port        int       `json:"port,omitempty"`
+	User        string    `json:"user,omitempty"` // of new sessions
+	Synced      time.Time `json:"synced,omitempty"`
+
+	// Extra keeps members written by a newer YACM (see internal/jsonx).
+	Extra jsonx.Unknown `json:"-"`
+}
+
+// NotInNetBox is the tag a synchronisation puts on sessions whose device
+// is no longer in NetBox.
+const NotInNetBox = "Not in NetBox"
 
 // SortKeys are the known FolderSort keys.
 var SortKeys = map[string]bool{"name": true, "name-desc": true, "address": true, "type": true, "recent": true, "count": true, "manual": true}
@@ -334,6 +375,49 @@ type IPMIOptions struct {
 	Extra jsonx.Unknown `json:"-"`
 }
 
+// VNCOptions are the settings of a VNC session.
+type VNCOptions struct {
+	// ViewOnly sends no keys and no pointer.
+	ViewOnly bool `json:"viewOnly,omitempty"`
+	// Exclusive asks the server to disconnect other viewers.
+	Exclusive bool `json:"exclusive,omitempty"`
+	// Scale: "fit" (the default) shrinks the screen to the tab, "none"
+	// shows it at its own size with scroll bars.
+	Scale string `json:"scale,omitempty"`
+
+	// Extra keeps members written by a newer YACM (see internal/jsonx).
+	Extra jsonx.Unknown `json:"-"`
+}
+
+// WebOptions are the settings of a web session.
+type WebOptions struct {
+	// Scheme: "https" (the default) or "http".
+	Scheme string `json:"scheme,omitempty"`
+	// Path after the host: "/login", say.
+	Path string `json:"path,omitempty"`
+
+	// Extra keeps members written by a newer YACM (see internal/jsonx).
+	Extra jsonx.Unknown `json:"-"`
+}
+
+// RDPOptions are the settings of an RDP session.
+type RDPOptions struct {
+	// Scale: "fit" (the default) shrinks the desktop to the tab, "none"
+	// shows it at its own size with scroll bars.
+	Scale string `json:"scale,omitempty"`
+	// Size of the remote desktop, "1920x1080"; empty: the tab's size when
+	// connecting.
+	Size string `json:"size,omitempty"`
+	// KeyboardLayout is the Windows keyboard layout of the session
+	// (0x409 US, 0x41a Croatian…); 0: US.
+	KeyboardLayout int `json:"keyboardLayout,omitempty"`
+	// NoClipboard leaves the clipboard out.
+	NoClipboard bool `json:"noClipboard,omitempty"`
+
+	// Extra keeps members written by a newer YACM (see internal/jsonx).
+	Extra jsonx.Unknown `json:"-"`
+}
+
 // Session is the connection definition of a non-group node.
 type Session struct {
 	Protocol Protocol `json:"protocol"`
@@ -346,15 +430,20 @@ type Session struct {
 	CredentialID string `json:"credentialId,omitempty"`
 
 	// SSH
-	Auth           AuthMethod  `json:"auth,omitempty"`
-	KeyPath        string      `json:"keyPath,omitempty"`
-	CertPath       string      `json:"certPath,omitempty"` // empty = auto (<key>-cert.pub)
-	Jump           []JumpHost  `json:"jump,omitempty"`
-	JumpVia        string      `json:"jumpVia,omitempty"`    // saved SSH session used as jump host (replaces Jump); "inherit"
-	Algorithms     AlgoProfile `json:"algorithms,omitempty"` // or "inherit"
-	KeepAlive      int         `json:"keepAlive,omitempty"`  // seconds, 0 = off
-	AgentForward   bool        `json:"agentForward,omitempty"`
-	ConnectTimeout int         `json:"connectTimeout,omitempty"` // seconds
+	Auth         AuthMethod  `json:"auth,omitempty"`
+	KeyPath      string      `json:"keyPath,omitempty"`
+	CertPath     string      `json:"certPath,omitempty"` // empty = auto (<key>-cert.pub)
+	Jump         []JumpHost  `json:"jump,omitempty"`
+	JumpVia      string      `json:"jumpVia,omitempty"`    // saved SSH session used as jump host (replaces Jump); "inherit"
+	Algorithms   AlgoProfile `json:"algorithms,omitempty"` // or "inherit"
+	KeepAlive    int         `json:"keepAlive,omitempty"`  // seconds, 0 = off
+	AgentForward bool        `json:"agentForward,omitempty"`
+	// X11Forward shows graphical programs started on the server on the X
+	// server of this computer; X11Display is that X server ("" = $DISPLAY,
+	// on Windows localhost:0).
+	X11Forward     bool   `json:"x11Forward,omitempty"`
+	X11Display     string `json:"x11Display,omitempty"`
+	ConnectTimeout int    `json:"connectTimeout,omitempty"` // seconds
 
 	// Anti-idle types AntiIdleText after AntiIdle seconds without typing, only
 	// at a CLI prompt; no Enter unless the text contains {enter}.
@@ -369,6 +458,12 @@ type Session struct {
 	Local *LocalOptions `json:"local,omitempty"`
 	// IPMI: settings of an IPMI Serial-over-LAN session.
 	IPMI *IPMIOptions `json:"ipmi,omitempty"`
+	// VNC: settings of a VNC session.
+	VNC *VNCOptions `json:"vnc,omitempty"`
+	// RDP: settings of an RDP session.
+	RDP *RDPOptions `json:"rdp,omitempty"`
+	// Web: settings of a web session.
+	Web *WebOptions `json:"web,omitempty"`
 	// Onward: when this SSH session is a jump host, how sessions go on
 	// from it (nil = TCP forwarding).
 	Onward *OnwardOptions `json:"onward,omitempty"`
@@ -380,6 +475,9 @@ type Session struct {
 	After         []LocalCommand `json:"after,omitempty"`
 	Clusters      []string       `json:"clusters,omitempty"`
 	Macros        []Macro        `json:"macros,omitempty"`
+	// NetBoxID is the NetBox object the session comes from ("device/12",
+	// "vm/7"), for synchronisation; copies do not keep it.
+	NetBoxID string `json:"netboxId,omitempty"`
 	// SSH port forwards and the outbound proxy (nil: the group's).
 	Tunnels []Tunnel `json:"tunnels,omitempty"`
 	Proxy   *Proxy   `json:"proxy,omitempty"`
@@ -449,8 +547,13 @@ type Settings struct {
 	// TreeSize is the size of the session list in percent (0 = 100).
 	TreeSize int `json:"treeSize,omitempty"`
 	// MiddleClick in the terminal: "" (nothing), "selection" (pastes what
-	// was last selected in a YACM terminal) or "clipboard".
+	// was last selected in a YACM terminal), "clipboard", or "both" (the
+	// selection; with Shift, or before anything was selected, the
+	// clipboard).
 	MiddleClick string `json:"middleClick,omitempty"`
+	// AIConnector lets AI assistants connect through "yacm mcp" (the MCP
+	// connector). Off by default.
+	AIConnector bool `json:"aiConnector,omitempty"`
 	// HostnameRename: when the device prompt shows a hostname different
 	// from the session name: "ask" (default), "always" rename, or "off".
 	HostnameRename string `json:"hostnameRename,omitempty"`
@@ -643,6 +746,16 @@ func SecretPrefix(nodeID string) string { return "node/" + nodeID + "/" }
 
 func itoa(i int) string { return strconv.Itoa(i) }
 
+// ViaTCP says whether sessions of the type can go through SSH jump hosts
+// and the outbound proxy (they are a TCP connection to the device).
+func (p Protocol) ViaTCP() bool {
+	switch p {
+	case ProtoSSH, ProtoTelnet, ProtoVNC, ProtoRDP, ProtoWeb:
+		return true
+	}
+	return false
+}
+
 // DefaultPort returns the conventional port for a protocol.
 func DefaultPort(p Protocol) int {
 	switch p {
@@ -652,6 +765,12 @@ func DefaultPort(p Protocol) int {
 		return 23
 	case ProtoIPMI:
 		return 623
+	case ProtoVNC:
+		return 5900
+	case ProtoRDP:
+		return 3389
+	case ProtoWeb:
+		return 443
 	}
 	return 0
 }

@@ -37,6 +37,7 @@ type teamTarget struct {
 	Jumps    []string `json:"jumps,omitempty"` // host:port of each hop
 	Proxy    string   `json:"proxy,omitempty"` // type host:port
 	Agent    bool     `json:"agent,omitempty"`
+	X11      bool     `json:"x11,omitempty"`  // X11 forwarding (the server could see the screen)
 	Auto     string   `json:"auto,omitempty"` // digest of automation rules and saved commands
 	// V is 2 for records that include Proxy, Agent and Auto; older records
 	// only compare the address and jump hosts (and are then rewritten).
@@ -67,6 +68,9 @@ func (t teamTarget) String() string {
 	if t.Agent {
 		s += ", agent forwarding on"
 	}
+	if t.X11 {
+		s += ", X11 forwarding on"
+	}
 	if t.Auto != "" {
 		s += ", automation " + t.Auto
 	}
@@ -92,7 +96,7 @@ func targetOf(n *store.Node, eff *store.Effective) teamTarget {
 			idle = eff.AntiIdleText
 		}
 	}
-	t := teamTarget{Protocol: string(ss.Protocol), Host: ss.Host, Port: ss.Port, Agent: ss.AgentForward, Auto: autoDigest(ss, idle), V: teamTargetV}
+	t := teamTarget{Protocol: string(ss.Protocol), Host: ss.Host, Port: ss.Port, Agent: ss.AgentForward, X11: ss.X11Forward, Auto: autoDigest(ss, idle), V: teamTargetV}
 	if ss.Protocol == store.ProtoSerial && ss.Serial != nil {
 		t.Host, t.Port = ss.Serial.Device, 0
 	}

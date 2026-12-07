@@ -73,11 +73,14 @@ func (a *App) getTab(id string) (*tab, error) {
 
 // ConnectRequest opens a session in a new tab (TabID empty) or reconnects.
 type ConnectRequest struct {
-	NodeID        string `json:"nodeId"`
-	TabID         string `json:"tabId"`
-	Cols          int    `json:"cols"`
-	Rows          int    `json:"rows"`
-	ApproveBefore bool   `json:"approveBefore"`
+	NodeID string `json:"nodeId"`
+	TabID  string `json:"tabId"`
+	Cols   int    `json:"cols"`
+	Rows   int    `json:"rows"`
+	// Width and Height: a desktop tab's size in pixels.
+	Width         int  `json:"width,omitempty"`
+	Height        int  `json:"height,omitempty"`
+	ApproveBefore bool `json:"approveBefore"`
 	// Quick connect (unsaved): "ssh://user@host:port", "telnet://host", "serial://COM3?baud=9600"
 	Quick string `json:"quick"`
 	// Ticket is the change/ticket number for {ticket} in the log file name
@@ -174,7 +177,7 @@ func (a *App) Connect(req ConnectRequest) (string, error) {
 	if node.Session != nil && !store.KnownProtocol(node.Session.Protocol) {
 		return "", newerTypeError(node)
 	}
-	t := &tab{id: req.TabID, node: node, cols: req.Cols, rows: req.Rows, state: "connecting", ticket: ticket}
+	t := &tab{id: req.TabID, node: node, cols: req.Cols, rows: req.Rows, width: req.Width, height: req.Height, state: "connecting", ticket: ticket}
 	if t.id == "" {
 		t.id = store.NewID()
 	}
@@ -281,6 +284,17 @@ func (a *App) run(ctx context.Context, t *tab, approveBefore bool) {
 		a.tabLog(t, "vault is locked: stored passwords are not available, you will be asked")
 	}
 	a.unlockForSession(ctx, t, eff)
+	switch ss.Protocol {
+	case store.ProtoVNC:
+		a.runVNC(ctx, t, node, eff)
+		return
+	case store.ProtoRDP:
+		a.runRDP(ctx, t, node, eff)
+		return
+	case store.ProtoWeb:
+		a.runWeb(ctx, t, node, eff)
+		return
+	}
 
 	var c conn
 	summary := ""
@@ -318,7 +332,7 @@ func (a *App) run(ctx context.Context, t *tab, approveBefore bool) {
 		sc, err = sshconn.Dial(ctx, sshconn.Config{
 			Hops: hops, Profile: eff.Algorithms, ConnectTimeout: timeout,
 			KeepAlive:    time.Duration(ss.KeepAlive) * time.Second,
-			AgentForward: ss.AgentForward, Cols: t.cols, Rows: t.rows,
+			AgentForward: ss.AgentForward, X11: x11Of(ss), Cols: t.cols, Rows: t.rows,
 			KnownHosts: a.kh, Prompter: tabPrompter{a, t.id, node.Name},
 			SaveSecret: func(name, v string) error { return a.vault.Set(name, v) },
 			SaveUser:   a.saveUser,
@@ -480,7 +494,7 @@ func (a *App) run(ctx context.Context, t *tab, approveBefore bool) {
 				a.emit("tab:data", map[string]string{"tabId": t.id, "data": base64.StdEncoding.EncodeToString(chunk)})
 			}
 			t.mu.Lock()
-			eng, lf := t.engine, t.logF
+			eng, lf, ai := t.engine, t.logF, t.ai
 			t.watch.output(chunk, time.Now())
 			var plain []byte
 			if lf != nil {
@@ -498,6 +512,9 @@ func (a *App) run(ctx context.Context, t *tab, approveBefore bool) {
 			}
 			if lf != nil {
 				lf.Write(plain)
+			}
+			if ai != nil {
+				ai.feed(chunk)
 			}
 		}
 		if rerr != nil {
@@ -1059,4 +1076,12 @@ func (a *App) LogNamePreview(tmpl string) string {
 	}
 	return store.LogFileName(tmpl, store.LogNameValues{Name: "core-sw1", Host: "10.0.0.1", Protocol: "ssh", User: "admin",
 		Group: "Zagreb", Path: "DC/Zagreb", Ticket: "CHG0012345", Time: time.Now()})
+}
+
+// x11Of is the X11 forwarding of an SSH session (nil: off).
+func x11Of(ss *store.Session) *sshconn.X11 {
+	if !ss.X11Forward {
+		return nil
+	}
+	return &sshconn.X11{Display: ss.X11Display}
 }

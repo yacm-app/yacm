@@ -2,6 +2,8 @@
 // Update: YACM_UPDATE_TYPES=1 go test -run TestBackendTypes .
 
 export interface Backend {
+  AIConnectorInfo(): Promise<any>;
+  AIOpened(a1: string, a2: string): Promise<void>;
   About(): Promise<Record<string, any>>;
   AddTeamLibrary(a1: string): Promise<any | null>;
   AnswerPrompt(a1: string, a2: any): Promise<void>;
@@ -30,10 +32,18 @@ export interface Backend {
   DefaultHighlightRules(): Promise<any[]>;
   DeleteCredential(a1: string): Promise<void>;
   DeleteNode(a1: string): Promise<void>;
+  DesktopClipboard(a1: string, a2: string): Promise<void>;
+  DesktopDrawn(a1: string): Promise<void>;
+  DesktopKey(a1: string, a2: string, a3: number, a4: boolean): Promise<void>;
+  DesktopPointer(a1: string, a2: number, a3: number, a4: number): Promise<void>;
+  DesktopRefresh(a1: string): Promise<void>;
+  DesktopSync(a1: string, a2: number): Promise<void>;
   Diagnostics(a1: string): Promise<string>;
+  DisableQuickUnlock(): Promise<void>;
   Disconnect(a1: string): Promise<void>;
   DuplicateNode(a1: string): Promise<any | null>;
   EditTeamLibrary(a1: string): Promise<string>;
+  EnableQuickUnlock(): Promise<void>;
   ExportSessions(a1: string, a2: any): Promise<any | null>;
   Favorites(): Promise<string[]>;
   FileServerAllowPort(a1: number): Promise<void>;
@@ -96,6 +106,9 @@ export interface Backend {
   NetBoxDefaults(): Promise<any>;
   NetBoxImport(a1: any): Promise<any | null>;
   NetBoxPreview(a1: any): Promise<any | null>;
+  NetBoxSync(a1: any): Promise<any | null>;
+  NetBoxSyncInfo(a1: string): Promise<any | null>;
+  NetBoxSyncPreview(a1: any): Promise<any | null>;
   OpenBackupFolder(): Promise<void>;
   OpenDataFolder(): Promise<void>;
   OpenLogFolder(): Promise<void>;
@@ -104,6 +117,8 @@ export interface Backend {
   PreviewForeign(a1: string, a2: string, a3: string): Promise<any | null>;
   PreviewTable(a1: string): Promise<any | null>;
   PublishTeamLibrary(a1: any): Promise<any | null>;
+  QuickUnlockStatus(): Promise<any>;
+  QuickUnlockVault(): Promise<void>;
   RecentSessions(): Promise<string[]>;
   ReloadTeamLibraries(): Promise<any[]>;
   RemoveKnownHost(a1: string): Promise<void>;
@@ -146,5 +161,9 @@ export interface Backend {
   UnlockKeePass(a1: string): Promise<void>;
   UnlockVault(a1: string): Promise<void>;
   WaitForDevice(a1: string): Promise<void>;
+  WebFill(a1: string): Promise<void>;
+  WebNavigate(a1: string, a2: string): Promise<void>;
+  WebPlace(a1: string, a2: number, a3: number, a4: number, a5: number, a6: boolean): Promise<void>;
+  WebURL(a1: string): Promise<string>;
   Write(a1: string, a2: string): Promise<void>;
 }

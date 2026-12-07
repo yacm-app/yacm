@@ -111,13 +111,15 @@ type Config struct {
 	ConnectTimeout time.Duration
 	KeepAlive      time.Duration
 	AgentForward   bool
-	Cols, Rows     int
-	Term           string
-	KnownHosts     *KnownHosts
-	Prompter       Prompter
-	SaveSecret     func(name, value string) error
-	SaveUser       func(key, user string) error // a username typed for a hop (Hop.UserKey)
-	Status         func(msg string)
+	// X11 forwards graphical programs to the X server here (nil: off).
+	X11        *X11
+	Cols, Rows int
+	Term       string
+	KnownHosts *KnownHosts
+	Prompter   Prompter
+	SaveSecret func(name, value string) error
+	SaveUser   func(key, user string) error // a username typed for a hop (Hop.UserKey)
+	Status     func(msg string)
 	// Dial reaches the first hop (an outbound proxy); nil dials directly.
 	Dial func(ctx context.Context, addr string, timeout time.Duration) (net.Conn, error)
 }
@@ -500,6 +502,14 @@ func Dial(ctx context.Context, cfg Config) (*Conn, error) {
 			_ = agent.RequestAgentForwarding(sess)
 		}
 	}
+	if cfg.X11 != nil {
+		// A refusal is reported, not fatal: the shell still works.
+		if err := startX11(target, sess, cfg.X11, cfg.Status); err != nil && cfg.Status != nil {
+			cfg.Status("X11 forwarding: " + err.Error())
+		} else if err == nil && cfg.Status != nil {
+			cfg.Status("X11 forwarding to " + localDisplay(cfg.X11))
+		}
+	}
 	modes := ssh.TerminalModes{ssh.ECHO: 1, ssh.TTY_OP_ISPEED: 38400, ssh.TTY_OP_OSPEED: 38400}
 	if err := sess.RequestPty(cfg.Term, cfg.Rows, cfg.Cols, modes); err != nil {
 		return fail(fmt.Errorf("request pty: %w", err))
@@ -816,6 +826,12 @@ func (j *Jumps) DialContext(ctx context.Context, addr string) (net.Conn, error) 
 
 // Close closes the jump host connections.
 func (j *Jumps) Close() error { return j.c.Close() }
+
+// Client is the SSH connection to the last jump host.
+func (j *Jumps) Client() *ssh.Client { return j.c.clients[len(j.c.clients)-1] }
+
+// Last names the last jump host.
+func (j *Jumps) Last() string { return j.last }
 
 // DialTCP connects through cfg.Hops (all of them jump hosts) and opens a
 // TCP connection from the last one to addr (host:port), for telnet

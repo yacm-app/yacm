@@ -33,8 +33,8 @@ the copy command written for you. Website: [yacm.app](https://yacm.app).
   with free-space and MD5 checks on Cisco, Arista, Juniper and Linux. And
   `show tech-support` goes straight into a file, typed into the session with
   its enable rights, `--More--` answered.
-- **File servers that write the copy command.** TFTP, HTTP and SCP/SFTP
-  servers on your computer: YACM writes the `copy` command for IOS, IOS XE, NX-OS,
+- **File servers that write the copy command.** TFTP, HTTP, SCP/SFTP and
+  FTP servers on your computer: YACM writes the `copy` command for IOS, IOS XE, NX-OS,
   IOS XR, EOS, Junos or Linux, types it into the session, and opens a reverse
   tunnel when the device sits behind a jump host (or a Linux server behind a
   VPN cannot connect back to you).
@@ -129,8 +129,13 @@ hardware, get the separate demo download for your system
   what you opened last. Tags, favourites and colours for production and lab.
 - **Session logs for audits**: file names from a template with the group,
   host, date and the change or ticket number YACM asks for when connecting.
+- **AI assistants with guard rails** (MCP): Claude Desktop and other MCP
+  clients open sessions in a tab you see and run show commands; other
+  commands only after you approve them, per group; no passwords handed out;
+  every action in an audit log.
 - **Import** from other programs, CSV and Excel lists and NetBox, with
-  passwords moved into the vault ([details](docs/import-export.md)).
+  passwords moved into the vault, and folders that stay in step with NetBox
+  ([details](docs/import-export.md)).
 
 ### Every device, every path
 
@@ -145,6 +150,13 @@ hardware, get the separate demo download for your system
   settings, break for ROMMON and password recovery).
 - **IPMI Serial-over-LAN**: a server's serial console through its BMC
   (iDRAC, iLO, any IPMI 2.0 BMC), with no web page or Java.
+- **RDP and VNC remote desktops** in a tab, with YACM's own clients:
+  Windows with Network Level Authentication, xrdp, TigerVNC, macOS Screen
+  Sharing; through jump hosts, with the clipboard both ways and the
+  remote mouse pointer.
+- **Web pages of devices** (firewalls, iDRAC, controllers) in a tab, through
+  jump hosts, with their own cookies and a login filled from the vault
+  (Linux; Windows and macOS open the browser for now).
 - **Login automation**: wait-for/send rules with hidden values in the vault,
   including a Cisco enable preset.
 - **Reconnect after a reload** and **anti-idle** that types `!` only at a
@@ -164,7 +176,7 @@ hardware, get the separate demo download for your system
   *Send with sudo…* where a Linux server refuses to write.
 - **Command output to a file**, through the session: `show tech-support` and
   the like, with the pagers of every vendor answered.
-- **TFTP, HTTP and SCP/SFTP servers** with the command helper, and reverse tunnels
+- **TFTP, HTTP, SCP/SFTP and FTP servers** with the command helper, and reverse tunnels
   through jump hosts (or through the SSH session to a server behind a VPN).
 
 ### In the terminal
@@ -181,8 +193,9 @@ hardware, get the separate demo download for your system
 ### Security and your data
 
 - **Encrypted vault** (Argon2id and AES-256-GCM) that locks after 15 idle
-  minutes, and can lock the open sessions with it; `sessions.json` and team
-  libraries never hold secrets.
+  minutes, and can lock the open sessions with it; it opens with Windows
+  Hello or Touch ID too. `sessions.json` and team libraries never hold
+  secrets.
 - **Secrets masked** in session logs, **no telemetry**, an update check that
   stays off unless you switch it on, and tunnels from other people's files switched off.
 - **Your data folder anywhere**: another disk, a synced folder or a share,

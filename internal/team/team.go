@@ -297,11 +297,12 @@ func (f *File) check() error {
 				ss.Local.Dir = ""
 			}
 			// No proxy logins (they could only name someone's own profile) and
-			// no agent forwarding to hosts the library's editors may run.
+			// no agent or X11 forwarding to hosts the library's editors may run.
 			if ss.Proxy != nil {
 				ss.Proxy.CredentialID = ""
 			}
 			ss.AgentForward = false
+			ss.X11Forward, ss.X11Display = false, ""
 			// The anti-idle text is typed at the prompt by itself: no control
 			// characters (they could edit what is on the command line).
 			ss.AntiIdleText = plainText(ss.AntiIdleText)

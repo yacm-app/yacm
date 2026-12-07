@@ -253,6 +253,10 @@ func (a *App) NetBoxImport(req NetBoxRequest) (retRep *importer.Report, err erro
 	if err != nil {
 		return nil, err
 	}
+	// The group remembers the query, so it can be synchronised later.
+	g.NetBox = &store.NetBoxLink{URL: strings.TrimSpace(req.URL), Site: strings.TrimSpace(req.Site), Role: strings.TrimSpace(req.Role),
+		Tag: strings.TrimSpace(req.Tag), Status: req.Status, IncludeVMs: req.IncludeVMs, InsecureTLS: req.InsecureTLS,
+		GroupBy: req.GroupBy, Protocol: store.Protocol(req.Protocol), Port: req.Port, User: strings.TrimSpace(req.User), Synced: time.Now().UTC()}
 	nodes := netbox.BuildNodes(devs, g.ID, req.GroupBy, store.Protocol(req.Protocol), req.Port)
 	for _, n := range nodes {
 		if n.Session != nil {

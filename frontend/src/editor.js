@@ -8,11 +8,14 @@ import { openProfiles } from './profiles.js';
 import { sessionPicker } from './picker.js';
 import { picker as termPicker, preview as termPreview, resolve as termResolve, colorsFor, sourceText } from './termcolors.js';
 
+// Connection types that show a desktop instead of a terminal.
+const DESKTOP = ['vnc', 'rdp', 'web']; // no terminal: no automation, saved commands or terminal settings
+
 const BAUDS = [1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200, 230400];
 
 function blankSession(protocol = 'ssh') {
   return {
-    protocol, host: '', port: { telnet: 23, ipmi: 623 }[protocol] || 22, user: '',
+    protocol, host: '', port: { telnet: 23, ipmi: 623, vnc: 5900, rdp: 3389, web: 443 }[protocol] || 22, user: '',
     auth: 'password', keyPath: '', certPath: '', jump: [], algorithms: 'secure', keepAlive: 30, agentForward: false, connectTimeout: 15,
     serial: { device: '', baud: 9600, dataBits: 8, parity: 'none', stopBits: '1' },
     local: { kind: 'shell', shell: '', dir: '', target: '', namespace: '', container: '', context: '', command: '' },
@@ -110,7 +113,7 @@ function proxyFields(get, set, parentId, { group = false } = {}) {
       else set({ type: v, host: p?.host || '', port: p?.port || (v === 'http' ? 3128 : 1080), credentialId: p?.credentialId || '' });
       paint();
     });
-    const parts = [field('Outbound proxy', mode, 'Reaches the device, or its first SSH jump host, through a company SOCKS5 or HTTP proxy, for SSH and telnet. Tunnels and file transfers use the same connection.')];
+    const parts = [field('Outbound proxy', mode, 'Reaches the device, or its first SSH jump host, through a company SOCKS5 or HTTP proxy, for SSH, telnet, VNC and RDP. Tunnels and file transfers use the same connection.')];
     if (p && (p.type === 'socks5' || p.type === 'http')) {
       const host = h('input', { type: 'text', value: p.host || '', spellcheck: false, placeholder: 'proxy.example.net', on: { input: e => (p.host = e.target.value.trim()) } });
       const port = h('input', { type: 'number', min: 1, max: 65535, value: p.port || '', on: { input: e => (p.port = +e.target.value) } });
@@ -161,6 +164,20 @@ export function editGroup(node, parentId = '') {
     state.settings.logNameTemplateOn && state.settings.logNameOwn ? field('Log file name template', gLogName, 'For the sessions inside; empty = the template in Settings. Tokens as in Settings > Session logs.') : null,
     state.settings.askTicket === 'groups' ? check('Ask for a change or ticket number when its sessions connect', gTicket, 'For sessions that write a log; the number goes into {ticket} in the log file name.') : null,
   ];
+  const AI_LABELS = { none: 'Nothing', read: 'Show commands only', approve: 'Show commands; other commands after I approve them' };
+  const aiFrom = () => {
+    for (let g = state.byId.get(parent.value), i = 0; g && i < 64; g = state.byId.get(g.parentId), i++) if (g.aiAccess) return `${AI_LABELS[g.aiAccess] || g.aiAccess} (from ${g.name})`;
+    return AI_LABELS.none;
+  };
+  const ai = h('select', {});
+  const paintAI = () => {
+    const v = ai.value || n.aiAccess || '';
+    ai.replaceChildren(h('option', { value: '', text: `Same as the parent: ${aiFrom()}` }), ...Object.entries(AI_LABELS).map(([k, t]) => h('option', { value: k, text: t })));
+    ai.value = v;
+  };
+  paintAI();
+  parent.addEventListener('change', paintAI);
+  const aiBox = state.settings.aiConnector || n.aiAccess ? field('AI assistants may run', ai, 'In the sessions inside, through the AI connector (Settings > Integrations). They never see passwords.') : null;
   const manage = h('button', { type: 'button', class: 'btn small', text: 'Profiles…', on: { click: () => openProfiles(() => {
     const v = cred.value; const fresh = credentialSelect(v, { own: 'Nothing (each session decides)' });
     cred.replaceChildren(...fresh.childNodes); cred.value = v;
@@ -183,11 +200,13 @@ export function editGroup(node, parentId = '') {
       h('div', { class: 'field' }, h('span', { text: 'Terminal background' }), gBg),
       gPrev.el,
       ...logBits,
+      aiBox,
       applyBox),
     buttons: [
       { label: 'Cancel' },
       { label: node ? 'Save group' : 'Create group', kind: 'primary', default: true, onClick: async () => {
         n.name = name.value.trim(); n.description = desc.value.trim(); n.parentId = parent.value;
+        if (aiBox) n.aiAccess = ai.value;
         n.defaults = { ...(n.defaults || {}), credentialId: cred.value, jumpVia: jump.value, algorithms: algo.value, antiIdle: d.antiIdle, antiIdleText: (d.antiIdleText || '').trim(), termText: d.termText, termBackground: d.termBackground, logName: (d.logName || '').trim(), askTicket: !!d.askTicket, proxy: d.proxy || null };
         if (!n.defaults.proxy) delete n.defaults.proxy;
         const saved = await api.SaveNode(n, null);
@@ -258,7 +277,7 @@ const LIST_MODES = [['add', 'Add to each'], ['replace', 'Replace in each'], ['re
 // Settings by section, with the names shown when they differ.
 const MULTI_SECTIONS = {
   Connection: { protocol: 'Connection type', 'node.parentId': 'Group', clusters: 'Tags', port: 'Port', serial: 'Serial line settings', ipmi: 'IPMI cipher suite', connectTimeout: 'Connect timeout', keepAlive: 'SSH keepalive', antiIdle: 'Anti-idle', antiIdleText: 'Anti-idle text' },
-  Authentication: { credentialId: 'Login', user: 'User name', auth: 'Method', keyPath: 'Key file', certPath: 'Certificate', algorithms: 'Algorithms', agentForward: 'Agent forwarding' },
+  Authentication: { credentialId: 'Login', user: 'User name', auth: 'Method', keyPath: 'Key file', certPath: 'Certificate', algorithms: 'Algorithms', agentForward: 'Agent forwarding', x11Forward: 'X11 forwarding', x11Display: 'X display' },
   'Jump hosts': { jumpVia: 'Jump host', jump: 'Jump hosts', onward: 'As a jump host' },
   'Tunnels and proxy': { tunnels: 'Tunnels', proxy: 'Outbound proxy' },
   Automation: { expect: 'Automation rules', expectTimeout: 'Rule timeout', initialReturn: 'Press Enter once', before: 'Before connecting', after: 'After disconnecting' },
@@ -426,11 +445,11 @@ export async function editSession(node, parentId = '', startSection = '', multi 
   const sections = [
     ['Connection', connection],
     ['Authentication', auth, () => s.protocol !== 'local'],
-    ['Jump hosts', jumps, () => s.protocol === 'ssh' || s.protocol === 'telnet'],
-    ['Tunnels and proxy', tunnels, () => s.protocol === 'ssh' || s.protocol === 'telnet'],
-    ['Automation', automation],
-    ['Saved commands', macros],
-    ['Terminal and logs', terminal],
+    ['Jump hosts', jumps, () => ['ssh', 'telnet', 'vnc', 'rdp', 'web'].includes(s.protocol)],
+    ['Tunnels and proxy', tunnels, () => ['ssh', 'telnet', 'vnc', 'rdp', 'web'].includes(s.protocol)],
+    ['Automation', automation, () => !DESKTOP.includes(s.protocol)],
+    ['Saved commands', macros, () => !DESKTOP.includes(s.protocol)],
+    ['Terminal and logs', terminal, () => !DESKTOP.includes(s.protocol)],
   ];
   let current = 0;
   const show = i => {
@@ -465,13 +484,13 @@ export async function editSession(node, parentId = '', startSection = '', multi 
     const net = multi ? multi.nodes.filter(x => x.session.protocol === 'ssh' || x.session.protocol === 'telnet') : [];
     const serials = multi ? multi.nodes.length - net.length : 0;
     // A list, not buttons: more connection types are coming.
-    const types = [['ssh', 'SSH'], ['telnet', 'Telnet'], ...(multi ? [] : [['serial', 'Serial'], ['local', 'Local'], ['ipmi', 'IPMI SOL']])];
+    const types = [['ssh', 'SSH'], ['telnet', 'Telnet'], ...(multi ? [] : [['serial', 'Serial'], ['local', 'Local'], ['ipmi', 'IPMI SOL'], ['vnc', 'VNC (remote desktop)'], ['rdp', 'RDP (Windows remote desktop)'], ['web', 'Web page (HTTPS)']])];
     const proto = multi && !net.length ? h('div', { class: 'hint', text: [...protocols].map(p => protoLabel[p] || p).join(', ') }) : h('select', {
       class: 'proto-select', 'aria-label': 'Connection type',
       on: {
         change: e => {
           const v = e.target.value;
-          const defPort = { ssh: 22, telnet: 23, ipmi: 623 };
+          const defPort = { ssh: 22, telnet: 23, ipmi: 623, vnc: 5900, rdp: 3389, web: 443 };
           // With many sessions each one's default port follows (see PatchSessions).
           if (!multi && (!s.port || s.port === defPort[s.protocol])) s.port = defPort[v] || 0;
           s.protocol = v; refreshNav(); show(0);
@@ -527,6 +546,9 @@ export async function editSession(node, parentId = '', startSection = '', multi 
       const port = h('input', { type: 'number', min: 1, max: 65535, value: s.port, on: { input: e => (s.port = +e.target.value) } });
       out.push(h('div', { class: 'grid-host' }, h('label', { class: 'field mono' }, h('span', { text: 'Host' }), host), h('label', { class: 'field mono' }, h('span', { text: 'Port' }), port)));
       if (s.protocol === 'ipmi') out.push(...ipmiFields());
+      if (s.protocol === 'vnc') out.push(...vncFields());
+      if (s.protocol === 'rdp') out.push(...rdpFields());
+      if (s.protocol === 'web') out.push(...webFields(port));
       if (s.protocol === 'telnet') out.push(h('p', { class: 'warning', text: 'Telnet is not encrypted: the password and everything you type cross the network in clear text. Use it only on isolated lab or out-of-band networks.' }));
     }
     out.push(...keepOpenFields());
@@ -546,6 +568,63 @@ export async function editSession(node, parentId = '', startSection = '', multi 
     cs.value = String(s.ipmi.cipherSuite || 0);
     return [field('Cipher suite', cs, 'Most BMCs (iDRAC, iLO, Supermicro) offer 17 and 3. Pick one only when the BMC allows no other.'),
       h('p', { class: 'hint', style: { color: 'var(--faint)' }, text: 'The host is the BMC (iDRAC, iLO, IPMI address), not the server. YACM opens the server’s serial console through IPMI 2.0 Serial-over-LAN on UDP 623. Type ~. at the start of a line to end it.' })];
+  }
+
+  // vncFields: the settings of a VNC session.
+  function vncFields() {
+    if (!s.vnc) s.vnc = {};
+    const v = s.vnc;
+    const scale = h('select', { on: { change: e => (v.scale = e.target.value === 'fit' ? '' : e.target.value) } },
+      h('option', { value: 'fit', text: 'Fit the tab' }), h('option', { value: 'none', text: 'Own size (scroll)' }));
+    scale.value = v.scale || 'fit';
+    return [h('div', { class: 'grid2' }, field('Screen', scale),
+      h('div', { class: 'field' }, h('span', { text: 'Control' }),
+        check('View only', h('input', { type: 'checkbox', checked: !!v.viewOnly, on: { change: e => (v.viewOnly = e.target.checked) } }), 'Sends no keys, no mouse and no clipboard.'),
+        check('Disconnect other viewers', h('input', { type: 'checkbox', checked: !!v.exclusive, on: { change: e => (v.exclusive = e.target.checked) } }), 'Asks the server for the desktop alone; otherwise others watching stay.'))),
+      h('p', { class: 'hint', style: { color: 'var(--faint)' }, text: 'VNC servers (TigerVNC, TightVNC, x11vnc, RealVNC with VNC password, macOS Screen Sharing) usually listen on 5900 plus the display number. The VNC password login and the picture are not encrypted: use a jump host for networks you do not trust.' })];
+  }
+
+  // webFields: the settings of a web session.
+  function webFields(port) {
+    if (!s.web) s.web = {};
+    const v = s.web;
+    const scheme = h('select', { on: { change: e => {
+      const was = v.scheme === 'http' ? 80 : 443;
+      v.scheme = e.target.value === 'https' ? '' : e.target.value;
+      if (!s.port || s.port === was) { s.port = v.scheme === 'http' ? 80 : 443; port.value = s.port; }
+    } } }, h('option', { value: 'https', text: 'HTTPS' }), h('option', { value: 'http', text: 'HTTP (not encrypted)' }));
+    scheme.value = v.scheme || 'https';
+    const path = h('input', { type: 'text', value: v.path || '', spellcheck: false, placeholder: '/', on: { input: e => (v.path = e.target.value.trim()) } });
+    return [h('div', { class: 'grid2' }, field('Protocol', scheme), h('label', { class: 'field mono' }, h('span', { text: 'Path' }), path)),
+      h('p', { class: 'hint', style: { color: 'var(--faint)' }, text: 'The device’s web page (a firewall, iDRAC or iLO, a controller, MikroTik WebFig) opens in a tab, with its own cookies for this session. Through jump hosts it goes through a proxy YACM runs over the last one. A certificate the computer does not trust is shown once for you to accept, like a host key. On Windows and macOS the page opens in the browser for now.' })];
+  }
+
+  // rdpFields: the settings of an RDP session.
+  function rdpFields() {
+    if (!s.rdp) s.rdp = {};
+    const v = s.rdp;
+    const scale = h('select', { on: { change: e => (v.scale = e.target.value === 'fit' ? '' : e.target.value) } },
+      h('option', { value: 'fit', text: 'Fit the tab' }), h('option', { value: 'none', text: 'Own size (scroll)' }));
+    scale.value = v.scale || 'fit';
+    const size = h('select', { on: { change: e => (v.size = e.target.value) } },
+      h('option', { value: '', text: 'The size of the tab' }),
+      ...['1280x720', '1280x800', '1366x768', '1440x900', '1600x900', '1920x1080', '1920x1200', '2560x1440'].map(x => h('option', { value: x, text: x.replace('x', ' × ') })));
+    size.value = v.size || '';
+    if (v.size && size.value !== v.size) size.append(h('option', { value: v.size, text: v.size, selected: true }));
+    const layouts = [[0, 'English (US)'], [0x809, 'English (UK)'], [0x41a, 'Croatian'], [0x424, 'Slovenian'], [0x81a, 'Serbian (Latin)'],
+      [0x141a, 'Bosnian (Latin)'], [0x407, 'German'], [0x807, 'German (Switzerland)'], [0x40c, 'French'], [0x410, 'Italian'],
+      [0x40a, 'Spanish'], [0x413, 'Dutch'], [0x415, 'Polish'], [0x405, 'Czech'], [0x41b, 'Slovak'], [0x40e, 'Hungarian'],
+      [0x418, 'Romanian'], [0x402, 'Bulgarian'], [0x408, 'Greek'], [0x41f, 'Turkish'], [0x419, 'Russian'], [0x422, 'Ukrainian'],
+      [0x41d, 'Swedish'], [0x414, 'Norwegian'], [0x406, 'Danish'], [0x40b, 'Finnish'], [0x816, 'Portuguese'], [0x416, 'Portuguese (Brazil)'],
+      [0x411, 'Japanese']];
+    const kb = h('select', { on: { change: e => (v.keyboardLayout = Number(e.target.value)) } },
+      ...layouts.map(([id, name]) => h('option', { value: String(id), text: name })));
+    kb.value = String(v.keyboardLayout || 0);
+    return [h('div', { class: 'grid2' }, field('Desktop size', size), field('Screen', scale)),
+      h('div', { class: 'grid2' }, field('Keyboard layout', kb, 'The layout Windows uses for the keys you press: set it to this computer\'s.'),
+        h('div', { class: 'field' }, h('span', { text: 'Clipboard' }),
+          check('Share the clipboard', h('input', { type: 'checkbox', checked: !v.noClipboard, on: { change: e => (v.noClipboard = !e.target.checked) } }), 'Text copied here can be pasted there, and the other way round.'))),
+      h('p', { class: 'hint', style: { color: 'var(--faint)' }, text: 'Windows with Remote Desktop on (Network Level Authentication or TLS) and xrdp on Linux. The connection is encrypted with TLS; YACM asks once whether to trust the server\'s certificate.' })];
   }
 
   // localFields: what a local session runs.
@@ -601,14 +680,14 @@ export async function editSession(node, parentId = '', startSection = '', multi 
   // Keepalive, connect timeout and anti-idle: what keeps the session open.
   function keepOpenFields() {
     const out = [h('h3', { text: 'Keeping the session open', style: { marginTop: '18px' } })];
-    if (s.protocol === 'ssh' || s.protocol === 'telnet') {
+    if (['ssh', 'telnet', 'vnc', 'rdp', 'web'].includes(s.protocol)) {
       const ka = h('input', { type: 'number', min: 0, max: 600, value: s.keepAlive || 0, disabled: s.protocol !== 'ssh', on: { input: e => (s.keepAlive = Math.max(0, +e.target.value || 0)) } });
       const ct = h('input', { type: 'number', min: 1, max: 300, value: s.connectTimeout || 15, on: { input: e => (s.connectTimeout = +e.target.value) } });
       out.push(h('div', { class: 'grid2' },
         field('SSH keepalive every (seconds, 0 = off)', ka, s.protocol === 'ssh' ? 'Invisible packets that keep firewalls and NAT from dropping a quiet connection, and notice a dead one. They do not stop the device’s exec-timeout.' : 'SSH only.'),
         field('Connect timeout (seconds)', ct)));
     }
-    out.push(antiIdleFields(s, n.parentId));
+    if (!['vnc', 'rdp', 'web'].includes(s.protocol)) out.push(antiIdleFields(s, n.parentId));
     return out;
   }
 
@@ -620,10 +699,10 @@ export async function editSession(node, parentId = '', startSection = '', multi 
     if (!prof) {
       const user = h('input', { type: 'text', value: s.user, spellcheck: false, on: { input: e => (s.user = e.target.value) } });
       out.push(h('label', { class: 'field mono' }, h('span', { text: 'Username' }), user,
-        s.protocol === 'ssh' ? h('span', { class: 'hint', text: 'Empty: YACM asks for it when connecting.' }) : null));
+        s.protocol === 'ssh' ? h('span', { class: 'hint', text: 'Empty: YACM asks for it when connecting.' }) : s.protocol === 'web' ? h('span', { class: 'hint', text: 'For Fill login and for pages that ask with a browser login window.' }) : s.protocol === 'vnc' ? h('span', { class: 'hint', text: 'Only macOS Screen Sharing asks for a user; other VNC servers want just the password.' }) : s.protocol === 'rdp' ? h('span', { class: 'hint', text: 'DOMAIN\\user, user@domain or a local user.' }) : null));
     }
     if (s.protocol !== 'ssh') {
-      out.push(h('p', { class: 'lead', text: s.protocol === 'ipmi' ? 'The user name and password of the BMC (iDRAC, iLO, IPMI user). The user needs IPMI over LAN and Serial-over-LAN rights; the server’s own console login comes after, in the terminal.' : s.protocol === 'telnet' ? 'Telnet has no login protocol of its own. The user name and password are sent by automation rules using <USER> and <PASS>.' : 'Serial consoles log in through the device prompt. Automation rules can send the user name and password using <USER> and <PASS>.' }));
+      out.push(h('p', { class: 'lead', text: s.protocol === 'web' ? 'Fill login in the tab types these into the page’s login form; YACM never submits it by itself. Pages that ask with a browser login window (basic authentication) get them directly.' : s.protocol === 'vnc' ? 'The VNC password of the server (8 characters count). Empty: YACM asks when connecting.' : s.protocol === 'rdp' ? 'Empty: YACM asks when the server wants Network Level Authentication; without it Windows shows its login screen.' : s.protocol === 'ipmi' ? 'The user name and password of the BMC (iDRAC, iLO, IPMI user). The user needs IPMI over LAN and Serial-over-LAN rights; the server’s own console login comes after, in the terminal.' : s.protocol === 'telnet' ? 'Telnet has no login protocol of its own. The user name and password are sent by automation rules using <USER> and <PASS>.' : 'Serial consoles log in through the device prompt. Automation rules can send the user name and password using <USER> and <PASS>.' }));
       if (vaultOK && !prof) out.push(secretField('Password', flags.password, v => (sec.password = v), reveal('password')));
       return out;
     }
@@ -664,8 +743,12 @@ export async function editSession(node, parentId = '', startSection = '', multi 
     };
     const algoHint = h('span', { class: 'hint', text: algoText[s.algorithms === 'inherit' ? (g.value || 'secure') : s.algorithms] || '' });
     const fwd = h('input', { type: 'checkbox', checked: s.agentForward, on: { change: e => (s.agentForward = e.target.checked) } });
+    const disp = h('input', { type: 'text', spellcheck: false, value: s.x11Display || '', placeholder: /Win/i.test(navigator.platform || navigator.userAgent || '') ? 'localhost:0' : 'From DISPLAY', disabled: !s.x11Forward, on: { input: e => (s.x11Display = e.target.value.trim()) } });
+    const x11 = h('input', { type: 'checkbox', checked: !!s.x11Forward, on: { change: e => { s.x11Forward = e.target.checked; disp.disabled = !e.target.checked; } } });
     return [h('h3', { text: 'Security', style: { marginTop: '18px' } }), field('Algorithms', algo, algoHint),
-      check('Forward SSH agent', fwd, 'Lets this server use your agent keys for onward hops. Enable only on servers you trust.')];
+      check('Forward SSH agent', fwd, 'Lets this server use your agent keys for onward hops. Enable only on servers you trust.'),
+      check('Forward X11 (graphical programs)', x11, 'Programs started on the server open their windows here, as with ssh -X. Needs an X server on this computer: your Linux desktop, XQuartz on macOS, VcXsrv or Xming on Windows, and X11Forwarding on the server. The server can then see what those windows show and type into them: only for servers you trust.'),
+      field('X display', disp, 'Where the X server listens; empty uses DISPLAY (Windows: localhost:0).')];
   }
 
   function jumps() {
@@ -760,7 +843,7 @@ export async function editSession(node, parentId = '', startSection = '', multi 
   }
 
   function tunnels() {
-    if (s.protocol === 'telnet') {
+    if (s.protocol === 'telnet' || DESKTOP.includes(s.protocol)) {
       return [h('h3', { text: 'Outbound proxy' }), proxyFields(() => s.proxy, v => (s.proxy = v), n.parentId)];
     }
     const out = [h('h3', { text: 'Tunnels' }),
@@ -972,6 +1055,9 @@ export async function editSession(node, parentId = '', startSection = '', multi 
         const o = out.session;
         if (o.protocol !== 'serial') delete o.serial; else { o.host = ''; o.port = 0; }
         if (o.protocol !== 'ipmi') delete o.ipmi; else { o.jump = []; o.jumpVia = ''; o.tunnels = []; }
+        if (o.protocol !== 'vnc') delete o.vnc;
+        if (o.protocol !== 'rdp') delete o.rdp;
+        if (o.protocol !== 'web') delete o.web;
         if (o.protocol !== 'local') delete o.local; else { o.host = ''; o.port = 0; o.jump = []; o.jumpVia = ''; o.credentialId = ''; }
         if (o.protocol !== 'ssh') o.auth = '';
         if (o.protocol === 'serial') { o.jump = []; o.jumpVia = ''; }
@@ -982,7 +1068,7 @@ export async function editSession(node, parentId = '', startSection = '', multi 
         o.after = o.after.filter(c => c.command.trim());
         o.macros = o.macros.filter(m => m.text.trim());
         if (o.protocol !== 'ssh') o.tunnels = [];
-        if (!['ssh', 'telnet'].includes(o.protocol)) o.proxy = null;
+        if (!['ssh', 'telnet', 'vnc', 'rdp', 'web'].includes(o.protocol)) o.proxy = null;
         o.tunnels = (o.tunnels || []).filter(t => t.port || t.host || t.hostPort);
         if (!o.tunnels.length) delete o.tunnels;
         if (!o.proxy) delete o.proxy;

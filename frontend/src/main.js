@@ -7,6 +7,8 @@ import { initTree, render as renderTree } from './tree.js';
 import { atStart } from './guide.js';
 import { initUpdates } from './updates.js';
 import { initTerms, openSession, openQuick, openMany, applySettings, restoreTabs, hasTabs, closeAllTabs } from './terms.js';
+import './desktop.js';
+import './web.js';
 import { initTreeZoom } from './treezoom.js';
 import { initPrompts } from './prompts.js';
 import { initFiles, openFiles } from './files.js';
@@ -14,7 +16,7 @@ import { initServers } from './servers.js';
 import { initActivity } from './activity.js';
 import { editSession, editGroup, editSessions } from './editor.js';
 import { openSettings, lockScreen } from './settings.js';
-import { importMenu, exportDialog, importSource } from './transfer.js';
+import { importMenu, exportDialog, importSource, netboxSyncDialog } from './transfer.js';
 import { openProfiles } from './profiles.js';
 import { editLibrary } from './snippets.js';
 import { openSwitcher } from './switcher.js';
@@ -155,6 +157,7 @@ async function boot() {
     connectMany: async ids => openMany(await api.SessionsUnder(ids)),
     editMany: ids => editSessions(ids),
     exportNode: id => exportDialog(id),
+    netboxSync: id => netboxSyncDialog(id, afterImport),
     exportMany: ids => exportDialog(ids),
     exportAll: () => exportDialog(null),
     importHere: () => importMenu(document.getElementById('btn-more'), afterImport, { withExport: true }),

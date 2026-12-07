@@ -8,7 +8,7 @@ formats are in [import-export.md](import-export.md), security in
 - [Getting started](#getting-started)
 - [Sessions, groups and finding them](#sessions-groups-and-finding-them)
 - [Logins](#logins)
-- [Connections: SSH, telnet, serial, local, jump hosts](#connections-ssh-telnet-serial-local-jump-hosts)
+- [Connections: SSH, telnet, serial, IPMI, RDP, VNC, web, local, jump hosts](#connections-ssh-telnet-serial-ipmi-rdp-vnc-web-local-jump-hosts)
 - [Files and file servers](#files-and-file-servers)
 - [Tunnels and proxies](#tunnels-and-proxies)
 - [Working in the terminal](#working-in-the-terminal)
@@ -26,6 +26,14 @@ On the first start YACM asks for a **master password** (at least 12
 characters). It encrypts every password and passphrase you save; it is never
 stored, and without it the saved passwords cannot be recovered. *Set up
 later* starts without a vault; YACM then asks for passwords when connecting.
+
+On Windows and macOS the vault can also open with **Windows Hello** or
+**Touch ID** (Settings > Security > *Unlock the vault with Windows Hello*).
+Windows (encrypted for your user with DPAPI) or the Mac's keychain keeps the
+vault key on this computer, and Hello or Touch ID confirms each unlock; at
+start YACM asks by itself, after the auto-lock on a click. The master
+password keeps working. After a new master password, Hello or Touch ID needs
+the new password once on each computer.
 
 The welcome screen offers three ways in:
 
@@ -131,7 +139,7 @@ Hovering shows each label.
 - **Local commands** before connecting and after disconnecting (optionally
   confirmed), with `YACM_HOST`, `YACM_PORT`, `YACM_USER` and `YACM_NAME` set.
 
-## Connections: SSH, telnet, serial, IPMI, local, jump hosts
+## Connections: SSH, telnet, serial, IPMI, RDP, VNC, web, local, jump hosts
 
 - **SSH** uses an embedded client (`golang.org/x/crypto/ssh`), so it behaves
   the same on every operating system:
@@ -151,7 +159,15 @@ Hovering shows each label.
     certificates), `@revoked` and hashed entries; unknown and changed keys are
     shown with their SHA256 fingerprints before anything is sent;
   - keepalives, agent forwarding (off unless enabled per session) and RFC 4335
-    break.
+    break;
+  - **X11 forwarding** (off unless enabled per session, *Edit > Authentication*),
+    as `ssh -X`: graphical programs started on the server open their windows
+    on this computer. It needs an X server here (the Linux desktop, XQuartz on
+    macOS, VcXsrv or Xming on Windows) and `X11Forwarding yes` on the server.
+    The display comes from `DISPLAY` (Windows: `localhost:0`) or the session.
+    Like OpenSSH, the server only gets a made-up cookie; the real one of the
+    local X server never leaves this computer. The server can see and type
+    into the windows it opens, so use it only with servers you trust.
 - **Jump hosts**: pick a saved SSH session as the jump host by searching
   (favourites and sessions already used as jump hosts come first); its
   address, login and its own jump host are used, so chains work and a bastion
@@ -185,6 +201,61 @@ Hovering shows each label.
   closing the tab does too. If the BMC reports that another SOL session is
   open, close that one first. SOL goes straight to the BMC: no jump hosts,
   tunnels or proxy.
+- **RDP (Windows remote desktops)**: a session of type *RDP* opens a
+  Windows server or PC, or a Linux machine with xrdp, in a tab, with YACM's
+  own Remote Desktop client (no mstsc or FreeRDP needed, also on macOS and
+  Linux). The connection is encrypted with TLS; the first time, YACM shows
+  the server's certificate and asks whether to trust it, and asks again if
+  it changes (trusted certificates are kept in `known_certificates` in the
+  data folder). With Network Level Authentication YACM logs in before the
+  desktop shows: the user (`DOMAIN\user`, `user@domain` or a local user)
+  and the password come from the session, a credential profile or the
+  vault, or YACM asks and asks again if the server refuses them. Servers
+  without NLA show the Windows login screen when no password is saved. The
+  desktop is the size of the tab when connecting (or a fixed size, *Edit >
+  Connection*); *Reconnect* takes the tab's new size. The keyboard layout
+  of the session is set in the session (Windows uses it for the keys you
+  press). The clipboard works both ways for text: what you copy here can
+  be pasted there and the other way round (turn it off per session).
+  Remote Desktop Session Hosts and xrdp get a temporary licence as any
+  client without one. *Send* in the status bar has Ctrl+Alt+Del, the
+  Windows key and *Type the clipboard*. RDP goes through SSH jump hosts and
+  the outbound proxy like VNC. Not there yet: sound, drives and printers,
+  smart cards, Remote Desktop Gateway, and the old RDP security without
+  TLS (Windows XP and Server 2003).
+- **VNC remote desktops**: a session of type *VNC* opens the desktop of a
+  server, a jump box or a lab VM in a tab, with YACM's own VNC client (no
+  viewer to install). It works with TigerVNC, TightVNC, x11vnc, RealVNC set
+  to *VNC password*, the VNC servers of hypervisors and macOS Screen Sharing
+  (which asks for the Mac's user name too). The port is 5900 plus the
+  display number. The password is kept in the vault or asked for, and asked
+  again if the server refuses it. The connection can go through SSH jump
+  hosts (encrypted up to the jump host) or the outbound proxy; on its own,
+  VNC is not encrypted, as the status bar says. The desktop shrinks to fit
+  the tab or shows at its own size with scroll bars (*Edit > Connection*, or
+  *Own size* / *Fit* in the status bar). Keys and the mouse go to the remote
+  desktop, except YACM's own shortcuts; *Send* in the status bar has
+  Ctrl+Alt+Del, *Send the clipboard to the remote clipboard* and *Type the
+  clipboard*, which types the text key by key for login screens the
+  clipboard does not reach. Text copied on the remote desktop lands on this
+  computer's clipboard. *View only* sends nothing; *Disconnect other
+  viewers* asks the server for the desktop alone. VNC sessions take part in
+  tags, Go to session and reopening at start. Servers that offer only their own
+  encrypted logins (VeNCrypt, RealVNC's RA2) need *VNC password* switched
+  on; YACM says which logins the server offered.
+- **Web pages**: a session of type *Web page* opens the web page of a device
+  (a firewall, iDRAC or iLO, a wireless controller, MikroTik WebFig) in a
+  tab, shown by the system's web engine (on Linux for now; on Windows and
+  macOS *Open in browser* opens it in the browser). Each session keeps its
+  own cookies and logins in `web/` of the local data folder. A certificate
+  the computer does not trust is shown with its fingerprint, like a host
+  key, and kept in `known_certificates` once you accept it. *Fill login*
+  types the session's user name and password into the page's login form
+  without submitting it; pages that ask with a browser login window get them
+  directly. Through SSH jump hosts the page goes through a SOCKS proxy that
+  YACM runs on 127.0.0.1 over the last jump host while the tab is open; the
+  outbound proxy works too. While a dialog or a menu of YACM is open the page
+  hides, since nothing can be drawn over it.
 - **Local terminals**: a session of type *Local* opens a shell on this
   computer in a tab (PowerShell, PowerShell 7, Command Prompt, WSL or Git
   Bash on Windows; your login shell, bash, zsh or fish on macOS and Linux; or
@@ -265,7 +336,13 @@ Hovering shows each label.
   default its own, *YACM file servers* in Downloads, never Downloads or the
   home folder itself), with uploads and HTTP folder listing off until you
   switch them on, allowed device addresses, a generated SCP password and
-  switching off after 15 minutes without transfers. An upload may be at most
+  switching off after 15 minutes without transfers. An **FTP** server is
+  there for old devices that know only `copy ftp:` (some switches, UPS
+  cards): it has a generated login like SCP, offers passive and active mode
+  (active only back to the device's own address), and can keep its data
+  connections to a port range for a firewall. FTP is not encrypted, so the
+  password and the files cross the network in clear text; it is meant for a
+  lab or management network. An upload may be at most
   16 GB and always leaves 1 GB free on the disk; stopping a server also
   disconnects devices that are logged in to it. Devices reach only files in
   the shared folder: a symbolic link in it that leads elsewhere (or any
@@ -372,6 +449,36 @@ Hovering shows each label.
   `show configuration` (IOS, NX-OS, ASA, Junos, EOS) are written as `*****`
   in the log; the terminal shows them as they are.
 
+## AI assistants (MCP)
+
+An AI assistant on this computer, such as Claude Desktop or another program
+that speaks the Model Context Protocol (MCP), can use your sessions through
+YACM: find a device, open its session, run show commands and read what the
+device printed. It works the way you would: in a tab you can see, logged in
+by YACM.
+
+- Turn it on in **Settings > Integrations > AI assistants (MCP)** and add the
+  configuration shown there to the assistant (for Claude Desktop: Settings >
+  Developer > Edit Config). The assistant starts `yacm mcp`, which passes its
+  requests to the running YACM over a local socket with a token in your data
+  folder. Nothing listens on the network.
+- Each group decides what an assistant may do in its sessions (**Edit group
+  > AI assistants may run**): **Nothing** (the default; the sessions are not
+  even listed), **Show commands only** (show, display, get, ping, traceroute
+  and similar, with output filters after `|`; no `;`, redirection or
+  substitution), or **other commands after I approve them** (each batch of
+  commands is shown in a dialog and sent only when you click Send to the
+  device). Subgroups inherit; team library sessions are never offered.
+- The assistant never sees passwords or keys. Passwords and secrets in the
+  output are masked as in session logs.
+- One session at a time. Pagers (`--More--`) are answered by themselves; a
+  command ends when the prompt comes back. The tab shows an **AI** mark while
+  an assistant works in it, and you can type in it as usual.
+- Every action (listing, opening, commands with what was decided) goes into
+  `mcp-audit.log` in the data folder, one JSON line each, in UTC.
+- SSH, telnet, serial and IPMI sessions only; local terminals, RDP and VNC
+  are not offered.
+
 ## Team libraries
 
 A team library is a JSON file (`"format": "yacm-team-library"`) that a team
@@ -401,7 +508,7 @@ and choose **Publish as team library…**; colleagues add the file under
   colleagues' links keep working.
 - **Redirected sessions**: YACM remembers where each library session pointed
   when you last connected (`team-seen.json`). If the address, port, protocol
-  or jump host, its proxy, agent forwarding or what it sends by itself
+  or jump host, its proxy, agent or X11 forwarding or what it sends by itself
   (automation rules, anti-idle text) have changed since, it shows the old and the new state and asks
   before sending your login. Whenever a library changes (also while YACM was
   closed), a list shows what was added, removed or changed, and who published
@@ -424,7 +531,7 @@ and choose **Publish as team library…**; colleagues add the file under
   sessions* switches such rules off and leaves such commands out.
 - **Never in a library**: passwords, passphrases, key files and certificates,
   local commands (they would run on colleagues' computers), log folders,
-  hidden automation values, proxy logins and agent forwarding. A library read from a file is cleaned of these
+  hidden automation values, proxy logins and agent and X11 forwarding. A library read from a file is cleaned of these
   again. A command library folder can go along (read-only in the command
   palette).
 - Team members can run different YACM versions: a library published with a
@@ -522,6 +629,11 @@ reported as described in [SECURITY.md](../SECURITY.md).
   made with PBKDF2-HMAC-SHA256 (at least 600,000 iterations) opens too. The
   file header is authenticated, so the key derivation parameters cannot be
   downgraded. The vault is never written in clear text.
+- With Windows Hello or Touch ID turned on, the vault key is kept on that
+  computer only: on Windows encrypted with DPAPI for your user in
+  `quick-unlock` in the local data folder, on macOS in the login keychain
+  (this device only). Hello or Touch ID confirms every use. Turning it off
+  deletes the key; a new master password makes the kept key useless.
 - `sessions.json` holds no secrets and can be backed up or put under version
   control. Team library files hold no secrets either and cannot make YACM run
   local commands.
@@ -547,6 +659,11 @@ reported as described in [SECURITY.md](../SECURITY.md).
 - Tunnels in a session from someone else's file (a `.yacm` import, a copy of a
   team library session) come switched off, and team library sessions never
   start tunnels by themselves: a port forward can expose this computer.
+- The AI connector is off by default, listens only on a local socket that
+  needs a random token from your data folder, offers only the groups you open
+  to it, never hands out secrets, and writes every action to
+  `mcp-audit.log`. Commands other than show commands are sent only after you
+  approve them. AI access is never taken from someone else's file.
 
 ## Trying it without hardware
 
@@ -595,4 +712,4 @@ like stay with the device) and Cmd+key on macOS:
 Copying whole folders, resuming an interrupted SFTP transfer, importing from
 Termius (its sessions live in the cloud account, with no documented export)
 and "goto" jumps between expect rules (an import lists them in its report).
-RDP, VNC and SFTP sessions from other programs are not imported.
+SFTP sessions from other programs are not imported, nor VNC sessions from Royal TS.

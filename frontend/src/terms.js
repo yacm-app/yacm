@@ -322,8 +322,9 @@ class Tab {
       this.middleUntil = Date.now() + 500; // and the paste event it may cause
       if (e.type !== 'mousedown') return;
       const how = state.settings.middleClick;
-      if (how === 'selection') this.paste(lastSelection);
-      else if (how === 'clipboard') this.pasteFromClipboard();
+      // "both": the selection; Shift, or nothing selected yet, the clipboard.
+      if (how === 'selection' || (how === 'both' && !e.shiftKey && lastSelection)) this.paste(lastSelection);
+      else if (how === 'clipboard' || how === 'both') this.pasteFromClipboard();
     };
     for (const ev of ['mousedown', 'mouseup', 'auxclick']) this.el.addEventListener(ev, middle, true);
     // Native paste (Ctrl+V inside the webview) goes through the same check.
@@ -577,10 +578,30 @@ export function refreshTab(t) {
 }
 
 const isTerm = t => t?.kind === 'terminal';
+// A session tab: a terminal, or a desktop (VNC) that also has a connection.
+const isSession = t => isTerm(t) || t?.kind === 'vnc' || t?.kind === 'rdp' || t?.kind === 'web';
+
+// paneOpeners open the sessions that are not terminals, by connection type
+// (vnc.js adds itself).
+/** @type {Record<string, (node: any, opts: { after?: string, approve?: boolean }) => Promise<string>>} */
+export const paneOpeners = {};
 
 // ---------- public API ----------
 
 export function initTerms() {
+  // An AI assistant (the MCP connector) asks for a session in a new tab.
+  on('ai:open', async ({ id, nodeId }) => {
+    let tabId = '';
+    try { tabId = (await openSession(nodeId)) || ''; } catch { tabId = ''; }
+    api.AIOpened(id, tabId);
+  });
+  on('ai:session', ({ tabId, client, on: working }) => {
+    const t = tabs.get(tabId);
+    if (!t) return;
+    t.ai = working ? (client || 'An AI assistant') : '';
+    if (working) toast(`${t.ai} is working in ${tabName(t)}.`);
+    renderTabbar();
+  });
   on('tab:data', ({ tabId, data }) => tabs.get(tabId)?.write(b64ToBytes(data)));
   on('tab:log', ({ tabId, text }) => tabs.get(tabId)?.log(text));
   on('tab:status', st => {
@@ -745,6 +766,8 @@ export async function openSession(nodeId, { after, ticket } = {}) {
     if (ticket === null) return;
   }
   const approve = await confirmBefore(node);
+  const opener = paneOpeners[node.session?.protocol];
+  if (opener) return opener(node, { after, approve });
   // Create the terminal first so we know its size; the tab ID is ours so no
   // backend event can arrive before the tab exists.
   const t = addTab(crypto.randomUUID(), node, after);
@@ -769,7 +792,7 @@ function rememberTabs() {
   if (restoring) return;
   clearTimeout(persistTimer);
   persistTimer = setTimeout(() => {
-    const ids = order.filter(id => isTerm(tabs.get(id)) && tabs.get(id).node.id && !String(tabs.get(id).node.id).startsWith('quick'));
+    const ids = order.filter(id => isSession(tabs.get(id)) && tabs.get(id).node.id && !String(tabs.get(id).node.id).startsWith('quick'));
     const index = id => ids.indexOf(id);
     api.SaveOpenTabs({
       sessions: ids.map(id => tabs.get(id).node.id),
@@ -1299,6 +1322,7 @@ function renderTabbar() {
       h('span', { class: `led ${t.waiting ? 'waiting' : t.state}` }),
       isTerm(t) ? portGlyph(proto, t.node.session?.local?.kind) : icon(t.kind, `port ${t.kind}`),
       h('span', { class: 'title', text: t.kind === 'terminal' ? tabName(t) : t.node.name }),
+      t.ai ? h('span', { class: 'ai-badge', title: `${t.ai} is working in this tab`, text: 'AI' }) : null,
       t.alert ? h('span', { class: 'alert-dot', title: `Alert: ${t.alert.line}`, style: { background: alertColor(t.alert.color) } }) : null,
       h('button', { class: 'close', title: `Close tab (${KEY.close})`, 'aria-label': 'Close tab', text: '×', on: { click: e => { e.stopPropagation(); requestClose(id); } } }));
     if (color) el.dataset.color = color;
@@ -1427,7 +1451,7 @@ function isBreakKey(e) {
 // still connected or transfers still run.
 async function closeMany(ids) {
   const list = ids.map(id => tabs.get(id)).filter(Boolean);
-  const connected = list.filter(t => isTerm(t) && t.state === 'connected').length;
+  const connected = list.filter(t => isSession(t) && t.state === 'connected').length;
   const busy = list.filter(t => !isTerm(t) && t.busy?.()).length;
   if (connected || busy) {
     const why = [connected ? `${plural(connected, 'session is', 'sessions are')} still connected` : '', busy ? `${plural(busy, 'Files tab is', 'Files tabs are')} still copying` : ''].filter(Boolean).join(', ');
@@ -1440,7 +1464,7 @@ async function closeMany(ids) {
 async function requestClose(id) {
   const t = tabs.get(id);
   if (!t) return;
-  if (!isTerm(t)) {
+  if (!isSession(t)) {
     const busy = t.busy?.();
     if (busy) {
       const ok = await confirmDialog({ title: `Stop ${busy}?`, message: 'Closing the tab cancels the running transfers.', ok: 'Stop and close', danger: true });
@@ -1449,7 +1473,8 @@ async function requestClose(id) {
     closeTab(id);
     return;
   }
-  if (t.state === 'connected') {
+  // A web page has nothing running that closing would lose.
+  if (t.state === 'connected' && t.kind !== 'web') {
     const ok = await confirmDialog({ title: `Disconnect ${tabName(t)}?`, message: 'The session is still connected.', ok: 'Disconnect and close', danger: true });
     if (!ok) return;
   }

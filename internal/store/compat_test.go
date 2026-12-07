@@ -26,8 +26,8 @@ const futureFile = `{
       "session": {"protocol": "ssh", "host": "10.0.0.1", "port": 22, "auth": "password", "algorithms": "secure",
         "jumpVia": "", "x11": true, "serial": null}},
     {"id": "s2", "parentId": "g1", "isGroup": false, "name": "jump-win", "order": 1,
-      "session": {"protocol": "rdp", "host": "10.0.0.50", "port": 3389, "credentialId": "c1", "jumpVia": "s1",
-        "rdp": {"width": 1920, "height": 1080, "gateway": "gw1"}}}
+      "session": {"protocol": "spice", "host": "10.0.0.50", "port": 3389, "credentialId": "c1", "jumpVia": "s1",
+        "spice": {"width": 1920, "height": 1080, "gateway": "gw1"}}}
   ]
 }`
 
@@ -46,7 +46,7 @@ func TestFutureMembersSurviveLoadAndSave(t *testing.T) {
 		t.Fatalf("the session of an unknown type must be kept: %v", err)
 	}
 	if KnownProtocol(rdp.Session.Protocol) {
-		t.Fatal("rdp is not a known protocol in this version")
+		t.Fatal("spice is not a known protocol in this version")
 	}
 
 	// The UI sends an SSH session back without the members it does not know
@@ -80,7 +80,7 @@ func TestFutureMembersSurviveLoadAndSave(t *testing.T) {
 
 	raw, _ := os.ReadFile(path)
 	out := string(raw)
-	for _, want := range []string{`"rdpGateways"`, `"futureSetting"`, `"domain": "CORP"`, `"rdpGateway": "gw1"`, `"pinned": true`, `"x11": true`, `"protocol": "rdp"`, `"jumpVia": "s1"`, `"gateway": "gw1"`, `core-sw1-renamed`, `jump-win-2`, `"fontSize": 16`} {
+	for _, want := range []string{`"rdpGateways"`, `"futureSetting"`, `"domain": "CORP"`, `"rdpGateway": "gw1"`, `"pinned": true`, `"x11": true`, `"protocol": "spice"`, `"jumpVia": "s1"`, `"gateway": "gw1"`, `core-sw1-renamed`, `jump-win-2`, `"fontSize": 16`} {
 		if !strings.Contains(out, want) {
 			t.Errorf("lost %s after saving:\n%s", want, out)
 		}
@@ -93,7 +93,7 @@ func TestFutureMembersSurviveLoadAndSave(t *testing.T) {
 }
 
 func TestValidateUnknownProtocol(t *testing.T) {
-	n := &Node{Name: "x", Session: &Session{Protocol: "rdp", JumpVia: "j1", PasteDelay: 99999}}
+	n := &Node{Name: "x", Session: &Session{Protocol: "spice", JumpVia: "j1", PasteDelay: 99999}}
 	if err := Validate(n); err != nil {
 		t.Fatal(err)
 	}
@@ -111,7 +111,7 @@ func TestBulkUpdateLeavesUnknownTypesAlone(t *testing.T) {
 		t.Fatal(err)
 	}
 	g, _ := s.Upsert(&Node{Name: "g", IsGroup: true})
-	rdp := &Node{Name: "w", ParentID: g.ID, Session: &Session{Protocol: "rdp", User: "admin", Port: 3389}}
+	rdp := &Node{Name: "w", ParentID: g.ID, Session: &Session{Protocol: "spice", User: "admin", Port: 3389}}
 	rdp, _ = s.Upsert(rdp)
 	user, port := "other", 2222
 	if _, err := s.BulkUpdate([]string{g.ID}, BulkChange{User: &user, Port: &port, AddClusters: []string{"WIN"}}); err != nil {
@@ -136,7 +136,7 @@ func TestDropAndHasUnknown(t *testing.T) {
 	if HasUnknown(&n) {
 		t.Fatal("DropUnknown should remove them all")
 	}
-	if HasUnknown(&Node{Name: "r", Session: &Session{Protocol: "rdp"}}) != true {
+	if HasUnknown(&Node{Name: "r", Session: &Session{Protocol: "spice"}}) != true {
 		t.Fatal("an unknown connection type counts as newer")
 	}
 }

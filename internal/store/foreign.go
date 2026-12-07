@@ -41,18 +41,28 @@ var serialDevice = regexp.MustCompile(`(?i)^(?:COM\d+|\\\\\.\\COM\d+|/dev/[A-Za-
 
 // FromSomeoneElse clears what a session or group from another person's file
 // (a .yacm import) could use against you: agent forwarding (the far host
-// could use your keys), the outbound proxy (your logins would cross a proxy
-// the file chose) and the log folder and file name (where device output is
-// written on this computer). Team libraries leave these out the same way.
+// could use your keys), X11 forwarding (it could watch your screen and
+// keyboard), the outbound proxy (your logins would cross a proxy
+// the file chose), the log folder and file name (where device output is
+// written on this computer) and AI assistant access. Team libraries leave
+// these out the same way.
 // It returns the names of what it cleared.
 func FromSomeoneElse(n *Node) (cleared []string) {
 	if n == nil {
 		return nil
 	}
+	if n.AIAccess != "" {
+		n.AIAccess = ""
+		cleared = append(cleared, "AI assistant access")
+	}
 	if s := n.Session; s != nil {
 		if s.AgentForward {
 			s.AgentForward = false
 			cleared = append(cleared, "agent forwarding")
+		}
+		if s.X11Forward || s.X11Display != "" {
+			s.X11Forward, s.X11Display = false, ""
+			cleared = append(cleared, "X11 forwarding")
 		}
 		if s.Proxy != nil {
 			s.Proxy = nil

@@ -16,8 +16,8 @@ GNU GPL.
 ## What YACM is
 
 YACM (Yet Another Connection Manager) is a desktop application for Windows,
-macOS and Linux that opens SSH, telnet and serial console sessions to network
-devices and servers. It runs entirely on the user's computer. There is no
+macOS and Linux that opens SSH, telnet, serial console, RDP and VNC sessions
+to network devices and servers. It runs entirely on the user's computer. There is no
 YACM server, no cloud service and no account.
 
 ## Data and where it is kept
@@ -25,8 +25,10 @@ YACM server, no cloud service and no account.
 | Data | Where | Protection |
 |---|---|---|
 | Passwords, key passphrases, hidden automation values, API tokens | `vault.json` in the data folder | AES-256-GCM; key from the master password with Argon2id (t=3, m=64 MiB, p=4, RFC 9106) or PBKDF2-HMAC-SHA256 (≥ 600,000 iterations). Header authenticated against downgrade. Never written in clear text. |
+| Vault key for Windows Hello / Touch ID (if turned on) | Windows: `quick-unlock` in the local data folder; macOS: login keychain | Windows: DPAPI for the current user; macOS: keychain item for this device only. Released only after Windows Hello or Touch ID confirms the user. A new master password makes it useless. |
 | Sessions, groups, credential profiles (without secrets), settings | `sessions.json` | No secrets; can be kept in version control. |
 | Trusted host keys | `known_hosts` (OpenSSH format) | Public data. |
+| Cookies and storage of web pages (web sessions) | `web/<session>` in the local data folder | As a browser profile: one per session, on this computer only. |
 | Session logs (if enabled) | `logs/` | Plain text chosen by the user; passwords, keys and SNMP communities shown by `show running-config` and similar are masked by default. |
 | Application log | `yacm.log` | Starts, errors, failed connections and imports. Never passwords or session contents. |
 | Team library files | A share, synced folder or git repository chosen by the team | Never contain secrets; each user maps the library's logins to their own credential profiles. |
@@ -47,7 +49,10 @@ YACM connects only to:
   The request contains no data about the user, the sessions or the devices.
 
 YACM sends **no telemetry** and no crash reports. File servers (TFTP, HTTP,
-SCP) and tunnels listen only while the user switches them on.
+SCP) and tunnels listen only while the user switches them on. The AI
+connector (MCP) is off by default; switched on, it listens only on a local
+socket (not on the network) that needs a random token kept in the data
+folder.
 
 ## Security controls
 
@@ -117,6 +122,12 @@ SCP) and tunnels listen only while the user switches them on.
 - Per-session logs with timestamps and a file name template that can carry
   the change or ticket number of the work (`{ticket}`).
 - An application log of starts, failed connections, imports and errors.
+- An audit log of everything an AI assistant does through the AI connector
+  (`mcp-audit.log`): the sessions it opened, each command, and whether it was
+  allowed as a show command, approved, refused or denied by the user.
+  Assistants get access only to the groups the user opens to them, never
+  receive passwords or keys, and send configuration commands only after the
+  user approves them.
 
 ### Application security
 
@@ -184,10 +195,11 @@ replace the organisation's own controls.
 
 | Requirement | How YACM helps |
 |---|---|
-| 2.2.7 Non-console administrative access is encrypted | SSH with strong cryptography; telnet only where the user chooses it. |
+| 2.2.7 Non-console administrative access is encrypted | SSH with strong cryptography; RDP over TLS with the server certificate checked; telnet and VNC (marked as not encrypted) only where the user chooses them, and both can go through SSH jump hosts. |
 | 8.2.8 Re-authenticate after 15 minutes idle | Saved passwords lock after 15 idle minutes by default. Open sessions need the master password again when *While YACM is locked, open sessions* is set to *Need the master password to go on* (or *Are closed…*); with the default they rely on the operating system's screen lock. |
 | 8.3.2 Strong cryptography for authentication factors in transmission and storage | Vault encryption, SSH. |
 | 8.3.6 Passwords at least 12 characters | Minimum for the master and export passwords. |
+| 8.4, 8.5 Multi-factor authentication | MFA of the systems YACM connects to works (keyboard-interactive prompts). Windows Hello or Touch ID can unlock the vault in place of the master password; it is not a second factor. |
 | 10.2 Audit logs | Session logs with timestamps (to be kept by the organisation's log management). |
 | 6.3.3 Security patches | Opt-in update check, published security releases. |
 

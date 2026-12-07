@@ -8,7 +8,7 @@ import { showSidebar } from './activity.js';
 import { SORT_LABELS, ownSort, sortOf, inheritedSort } from './foldersort.js';
 
 // hooks: connect(id), connectMany(ids), edit(node), editMany(ids), newSession(pid), newGroup(pid),
-// connectGroup(id), connectCluster(name), exportNode(id), exportMany(ids), exportAll(), importHere()
+// connectGroup(id), connectCluster(name), exportNode(id), exportMany(ids), exportAll(), importHere(), netboxSync(id)
 let hooks = {};
 let filter = '';
 let showAll = false; // show every match even in a very large result
@@ -565,6 +565,7 @@ function bindRow(row, n) {
       { label: 'Edit all sessions in it…', action: () => hooks.editMany([n.id]), disabled: !countSessions(n.id) },
       '-',
       { label: 'Export group…', action: () => hooks.exportNode(n.id) },
+      { label: n.netbox ? 'Synchronise with NetBox…' : 'Link to NetBox…', action: () => hooks.netboxSync(n.id), title: n.netbox ? 'Add new devices, follow changed addresses, tag removed ones' : 'Match these sessions to NetBox devices and keep them in step' },
       '-',
       ...clipItems([n.id], n),
       '-',

@@ -174,11 +174,14 @@ func TestMRemoteNG(t *testing.T) {
 	} {
 		res, by := run(t, fx+tc.dir+"/confCons.xml", KindMRemoteNG, tc.opts)
 		r := res.Report
-		if r.Sessions != 3 || len(r.Skipped) != 1 || r.SecretsFailed != 0 {
+		if r.Sessions != 4 || len(r.Skipped) != 0 || r.SecretsFailed != 0 {
 			t.Fatalf("%s report %+v", tc.dir, r)
 		}
 		if res.Secrets[store.SecretPassword(by["zg-ssh"].ID)] != "mr-ssh" || res.Secrets[store.SecretPassword(by["zg-telnet"].ID)] != "mr-tel" {
 			t.Fatalf("%s secrets %v", tc.dir, res.Secrets)
+		}
+		if rdp := by["zg-rdp"].Session; rdp.Protocol != store.ProtoRDP || rdp.User != `CORP\Administrator` || rdp.Port != 3389 {
+			t.Fatalf("%s RDP %+v", tc.dir, rdp)
 		}
 		if parentName(by, by["zg-ssh"]) != "Zagreb" || by["loose"].Session.Port != 2200 {
 			t.Fatalf("%s structure", tc.dir)
@@ -190,6 +193,30 @@ func TestMRemoteNG(t *testing.T) {
 	}
 	if _, err := Run(KindMRemoteNG, fx+"mremoteng-full/confCons.xml", "", Options{}); err == nil {
 		t.Fatal("fully encrypted file opened without password")
+	}
+}
+
+func TestMRemoteNGWeb(t *testing.T) {
+	b, err := os.ReadFile(fx + "mremoteng-legacy/confCons.xml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rdp := `<Node Name="zg-rdp" Type="Connection" Username="Administrator" Domain="CORP" Password="" Hostname="10.30.0.3" Protocol="RDP" Port="3389" />`
+	web := `<Node Name="fw" Type="Connection" Username="admin" Password="" Hostname="10.30.0.4" Protocol="HTTPS" Port="0" />` +
+		`<Node Name="wifi" Type="Connection" Username="" Password="" Hostname="10.30.0.5" Protocol="HTTP" Port="0" />`
+	if !strings.Contains(string(b), rdp) {
+		t.Fatal("fixture changed")
+	}
+	path := filepath.Join(t.TempDir(), "confCons.xml")
+	if err := os.WriteFile(path, []byte(strings.Replace(string(b), rdp, web, 1)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, by := run(t, path, KindMRemoteNG, Options{})
+	if s := by["fw"].Session; s.Protocol != store.ProtoWeb || s.Port != 443 || s.Web != nil || s.User != "admin" {
+		t.Fatalf("HTTPS %+v", s)
+	}
+	if s := by["wifi"].Session; s.Protocol != store.ProtoWeb || s.Port != 80 || s.Web == nil || s.Web.Scheme != "http" {
+		t.Fatalf("HTTP %+v", s)
 	}
 }
 
