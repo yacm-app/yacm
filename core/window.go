@@ -6,6 +6,7 @@ package core
 import (
 	"context"
 	"encoding/json"
+	"github.com/yacm-app/yacm/internal/applog"
 	"os"
 	"path/filepath"
 	"time"
@@ -63,9 +64,13 @@ func (a *App) saveWindowState(ws *windowState) {
 // Linux and macOS call the DOM-ready hook on the UI thread, and the window
 // calls used here wait for that thread, so the work runs in a goroutine.
 func (a *App) domReady(ctx context.Context) {
+	applog.Infof("window: the page is ready")
 	go func() {
-		defer a.shown.Store(true)
-		defer wruntime.WindowShow(ctx)
+		defer func() {
+			wruntime.WindowShow(ctx)
+			a.shown.Store(true)
+			applog.Infof("window: shown")
+		}()
 		defer func() { _ = recover() }() // a placement problem must never keep the window hidden
 		placeWindow(ctx, a.loadWindowState())
 	}()
@@ -77,6 +82,7 @@ func (a *App) showFallback(ctx context.Context) {
 	go func() {
 		time.Sleep(6 * time.Second)
 		if !a.shown.Load() {
+			applog.Warnf("window: the page did not report ready in 6 s; showing the window anyway")
 			wruntime.WindowShow(ctx)
 		}
 	}()

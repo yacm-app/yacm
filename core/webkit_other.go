@@ -7,3 +7,6 @@ package core
 
 // webkitWorkarounds is only needed on Linux (WebKitGTK).
 func webkitWorkarounds() {}
+
+// startHidden: the window starts hidden and is shown once it is placed.
+const startHidden = true
