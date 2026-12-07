@@ -31,6 +31,9 @@ const (
 	ProtoVNC Protocol = "vnc"
 	// ProtoRDP is a Windows remote desktop (RDP). Settings in Session.RDP.
 	ProtoRDP Protocol = "rdp"
+	// ProtoWeb is the web page of a device in a tab. Settings in
+	// Session.Web.
+	ProtoWeb Protocol = "web"
 )
 
 // AuthMethod is how an SSH session authenticates.
@@ -380,6 +383,17 @@ type VNCOptions struct {
 	Extra jsonx.Unknown `json:"-"`
 }
 
+// WebOptions are the settings of a web session.
+type WebOptions struct {
+	// Scheme: "https" (the default) or "http".
+	Scheme string `json:"scheme,omitempty"`
+	// Path after the host: "/login", say.
+	Path string `json:"path,omitempty"`
+
+	// Extra keeps members written by a newer YACM (see internal/jsonx).
+	Extra jsonx.Unknown `json:"-"`
+}
+
 // RDPOptions are the settings of an RDP session.
 type RDPOptions struct {
 	// Scale: "fit" (the default) shrinks the desktop to the tab, "none"
@@ -442,6 +456,8 @@ type Session struct {
 	VNC *VNCOptions `json:"vnc,omitempty"`
 	// RDP: settings of an RDP session.
 	RDP *RDPOptions `json:"rdp,omitempty"`
+	// Web: settings of a web session.
+	Web *WebOptions `json:"web,omitempty"`
 	// Onward: when this SSH session is a jump host, how sessions go on
 	// from it (nil = TCP forwarding).
 	Onward *OnwardOptions `json:"onward,omitempty"`
@@ -723,7 +739,7 @@ func itoa(i int) string { return strconv.Itoa(i) }
 // and the outbound proxy (they are a TCP connection to the device).
 func (p Protocol) ViaTCP() bool {
 	switch p {
-	case ProtoSSH, ProtoTelnet, ProtoVNC, ProtoRDP:
+	case ProtoSSH, ProtoTelnet, ProtoVNC, ProtoRDP, ProtoWeb:
 		return true
 	}
 	return false
@@ -742,6 +758,8 @@ func DefaultPort(p Protocol) int {
 		return 5900
 	case ProtoRDP:
 		return 3389
+	case ProtoWeb:
+		return 443
 	}
 	return 0
 }

@@ -350,7 +350,7 @@ func (s *Store) effectiveLocked(n *Node, visiting map[string]bool) (*Effective, 
 	}
 	if ss.Protocol != ProtoSSH {
 		e.Auth, e.KeyPath, e.CertPath = "", "", ""
-		if ss.Protocol == ProtoTelnet || ss.Protocol == ProtoVNC || ss.Protocol == ProtoRDP {
+		if ss.Protocol == ProtoTelnet || ss.Protocol == ProtoVNC || ss.Protocol == ProtoRDP || ss.Protocol == ProtoWeb {
 			// Telnet and VNC can go through SSH jump hosts too (a forwarded
 			// TCP channel to the device), and through the outbound proxy (to
 			// the first jump host, or to the device).

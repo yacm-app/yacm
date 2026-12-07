@@ -578,7 +578,7 @@ export function refreshTab(t) {
 
 const isTerm = t => t?.kind === 'terminal';
 // A session tab: a terminal, or a desktop (VNC) that also has a connection.
-const isSession = t => isTerm(t) || t?.kind === 'vnc' || t?.kind === 'rdp';
+const isSession = t => isTerm(t) || t?.kind === 'vnc' || t?.kind === 'rdp' || t?.kind === 'web';
 
 // paneOpeners open the sessions that are not terminals, by connection type
 // (vnc.js adds itself).
@@ -1458,7 +1458,8 @@ async function requestClose(id) {
     closeTab(id);
     return;
   }
-  if (t.state === 'connected') {
+  // A web page has nothing running that closing would lose.
+  if (t.state === 'connected' && t.kind !== 'web') {
     const ok = await confirmDialog({ title: `Disconnect ${tabName(t)}?`, message: 'The session is still connected.', ok: 'Disconnect and close', danger: true });
     if (!ok) return;
   }

@@ -827,6 +827,12 @@ func (j *Jumps) DialContext(ctx context.Context, addr string) (net.Conn, error) 
 // Close closes the jump host connections.
 func (j *Jumps) Close() error { return j.c.Close() }
 
+// Client is the SSH connection to the last jump host.
+func (j *Jumps) Client() *ssh.Client { return j.c.clients[len(j.c.clients)-1] }
+
+// Last names the last jump host.
+func (j *Jumps) Last() string { return j.last }
+
 // DialTCP connects through cfg.Hops (all of them jump hosts) and opens a
 // TCP connection from the last one to addr (host:port), for telnet
 // sessions behind a jump host.

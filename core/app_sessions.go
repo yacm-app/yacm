@@ -291,6 +291,9 @@ func (a *App) run(ctx context.Context, t *tab, approveBefore bool) {
 	case store.ProtoRDP:
 		a.runRDP(ctx, t, node, eff)
 		return
+	case store.ProtoWeb:
+		a.runWeb(ctx, t, node, eff)
+		return
 	}
 
 	var c conn
