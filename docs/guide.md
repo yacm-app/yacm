@@ -449,6 +449,36 @@ Hovering shows each label.
   `show configuration` (IOS, NX-OS, ASA, Junos, EOS) are written as `*****`
   in the log; the terminal shows them as they are.
 
+## AI assistants (MCP)
+
+An AI assistant on this computer, such as Claude Desktop or another program
+that speaks the Model Context Protocol (MCP), can use your sessions through
+YACM: find a device, open its session, run show commands and read what the
+device printed. It works the way you would: in a tab you can see, logged in
+by YACM.
+
+- Turn it on in **Settings > Integrations > AI assistants (MCP)** and add the
+  configuration shown there to the assistant (for Claude Desktop: Settings >
+  Developer > Edit Config). The assistant starts `yacm mcp`, which passes its
+  requests to the running YACM over a local socket with a token in your data
+  folder. Nothing listens on the network.
+- Each group decides what an assistant may do in its sessions (**Edit group
+  > AI assistants may run**): **Nothing** (the default; the sessions are not
+  even listed), **Show commands only** (show, display, get, ping, traceroute
+  and similar, with output filters after `|`; no `;`, redirection or
+  substitution), or **other commands after I approve them** (each batch of
+  commands is shown in a dialog and sent only when you click Send to the
+  device). Subgroups inherit; team library sessions are never offered.
+- The assistant never sees passwords or keys. Passwords and secrets in the
+  output are masked as in session logs.
+- One session at a time. Pagers (`--More--`) are answered by themselves; a
+  command ends when the prompt comes back. The tab shows an **AI** mark while
+  an assistant works in it, and you can type in it as usual.
+- Every action (listing, opening, commands with what was decided) goes into
+  `mcp-audit.log` in the data folder, one JSON line each, in UTC.
+- SSH, telnet, serial and IPMI sessions only; local terminals, RDP and VNC
+  are not offered.
+
 ## Team libraries
 
 A team library is a JSON file (`"format": "yacm-team-library"`) that a team
@@ -629,6 +659,11 @@ reported as described in [SECURITY.md](../SECURITY.md).
 - Tunnels in a session from someone else's file (a `.yacm` import, a copy of a
   team library session) come switched off, and team library sessions never
   start tunnels by themselves: a port forward can expose this computer.
+- The AI connector is off by default, listens only on a local socket that
+  needs a random token from your data folder, offers only the groups you open
+  to it, never hands out secrets, and writes every action to
+  `mcp-audit.log`. Commands other than show commands are sent only after you
+  approve them. AI access is never taken from someone else's file.
 
 ## Trying it without hardware
 

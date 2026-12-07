@@ -380,6 +380,9 @@ func (a *App) SaveSettings(s store.Settings) error {
 	}
 	a.kh = sshconn.NewKnownHosts(filepath.Join(a.dataDir, "known_hosts"), s.UseSystemKnownHost)
 	a.kh.Warn = func(m string) { applog.Warnf("trusted host keys: %s", m) }
+	if a.lockedBy == nil {
+		a.applyMCP()
+	}
 	return nil
 }
 

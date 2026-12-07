@@ -49,7 +49,10 @@ YACM connects only to:
   The request contains no data about the user, the sessions or the devices.
 
 YACM sends **no telemetry** and no crash reports. File servers (TFTP, HTTP,
-SCP) and tunnels listen only while the user switches them on.
+SCP) and tunnels listen only while the user switches them on. The AI
+connector (MCP) is off by default; switched on, it listens only on a local
+socket (not on the network) that needs a random token kept in the data
+folder.
 
 ## Security controls
 
@@ -119,6 +122,12 @@ SCP) and tunnels listen only while the user switches them on.
 - Per-session logs with timestamps and a file name template that can carry
   the change or ticket number of the work (`{ticket}`).
 - An application log of starts, failed connections, imports and errors.
+- An audit log of everything an AI assistant does through the AI connector
+  (`mcp-audit.log`): the sessions it opened, each command, and whether it was
+  allowed as a show command, approved, refused or denied by the user.
+  Assistants get access only to the groups the user opens to them, never
+  receive passwords or keys, and send configuration commands only after the
+  user approves them.
 
 ### Application security
 

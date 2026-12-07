@@ -263,6 +263,31 @@ func (s *Store) List() []*Node {
 	return out
 }
 
+// AI access levels (Node.AIAccess).
+const (
+	AINone    = "none"
+	AIRead    = "read"
+	AIApprove = "approve"
+)
+
+// AIAccess is what an AI assistant may do in a node: its own setting or
+// the nearest group's, "none" at the top. Team library nodes are "none".
+func (s *Store) AIAccess(id string) string {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	for i := 0; i < 64 && id != ""; i++ {
+		n, ok := s.nodeLocked(id)
+		if !ok || n.Library != "" {
+			return AINone
+		}
+		if n.AIAccess != "" {
+			return n.AIAccess
+		}
+		id = n.ParentID
+	}
+	return AINone
+}
+
 // Get returns a copy of one node.
 func (s *Store) Get(id string) (*Node, error) {
 	s.mu.RLock()
@@ -384,6 +409,11 @@ func Validate(n *Node) error {
 	}
 	if !ValidColor(n.Color) {
 		return fmt.Errorf("unknown colour %q", n.Color)
+	}
+	switch n.AIAccess {
+	case "", AINone, AIRead, AIApprove:
+	default:
+		return fmt.Errorf("unknown AI access %q", n.AIAccess)
 	}
 	if d := n.Defaults; d != nil && n.IsGroup {
 		if !ValidTermColor(d.TermText) || !ValidTermColor(d.TermBackground) {

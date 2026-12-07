@@ -62,7 +62,9 @@ dependencies must be permissively licensed (`tools/licensecheck`).
   forwards, outbound proxy, file server tunnel), `app_desktop.go` (VNC and
   RDP tabs: frames as PNG, input, trusted RDP certificates), `app_vnc.go`,
   `app_rdp.go`, `app_web.go` (web tabs: the page over the tab, TLS
-  certificates, Fill login, SOCKS over jump hosts); `datadir*.go`,
+  certificates, Fill login, SOCKS over jump hosts), `mcp.go` (the AI
+  connector: socket, tools, approval, audit log) and `mcpbridge.go`
+  (`yacm mcp`, the stdio side); `datadir*.go`,
   `window*.go`, `idle.go` (anti-idle, prompt watcher, hostname rename),
   `teamlib.go` (team libraries), `reload.go` (reload watch), `recent.go`
   (sessions opened last); `apitypes_test.go` keeps
@@ -81,6 +83,7 @@ dependencies must be permissively licensed (`tools/licensecheck`).
   elsewhere);
   `internal/importer` (SecureCRT, MobaXterm, mRemoteNG, PuTTY, Xshell, Ásbrú,
   ssh config, CSV/XLSX); `internal/exchange` (.yacm export/import);
+  `internal/mcp` (MCP server over stdio framing, both protocol eras);
   `internal/netbox`; `internal/team`; `internal/ppk`; `internal/jsonx`
   (keeps JSON members a type does not know); `internal/xfer` (SFTP, SCP
   client and server handler, Cisco `dir` / `show file systems` parsing, MD5

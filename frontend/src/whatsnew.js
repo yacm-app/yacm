@@ -10,6 +10,7 @@ export const WHATS_NEW = [
   {
     version: '1.3.0',
     items: [
+      ['AI assistants (MCP)', 'Claude Desktop and other MCP assistants can open your sessions in a tab you see, run show commands and read the output, without ever seeing a password. Each group decides: nothing (the default), show commands only, or other commands after you approve them. Every action goes into an audit log. Settings > Integrations.'],
       ['Windows Hello and Touch ID', 'The vault can open with Windows Hello or Touch ID instead of typing the master password: Settings > Security. The key stays on this computer, encrypted by Windows or in the Mac\'s keychain; the master password keeps working.'],
       ['Web pages in a tab', 'A session of type Web page opens the web page of a device (a firewall, iDRAC, a controller) in a tab, with its own cookies, through jump hosts if needed, and Fill login from the vault. On Linux for now; Windows and macOS open the browser.'],
       ['RDP remote desktops', 'A session of type RDP opens Windows (with Network Level Authentication or TLS) or xrdp in a tab, with YACM\'s own client, also on macOS and Linux. The certificate is checked on first use, the clipboard works both ways, the desktop takes the size of the tab, and RDP and VNC sessions are imported from mRemoteNG, Royal TS and Ásbrú.'],

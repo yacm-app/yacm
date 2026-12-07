@@ -164,6 +164,20 @@ export function editGroup(node, parentId = '') {
     state.settings.logNameTemplateOn && state.settings.logNameOwn ? field('Log file name template', gLogName, 'For the sessions inside; empty = the template in Settings. Tokens as in Settings > Session logs.') : null,
     state.settings.askTicket === 'groups' ? check('Ask for a change or ticket number when its sessions connect', gTicket, 'For sessions that write a log; the number goes into {ticket} in the log file name.') : null,
   ];
+  const AI_LABELS = { none: 'Nothing', read: 'Show commands only', approve: 'Show commands; other commands after I approve them' };
+  const aiFrom = () => {
+    for (let g = state.byId.get(parent.value), i = 0; g && i < 64; g = state.byId.get(g.parentId), i++) if (g.aiAccess) return `${AI_LABELS[g.aiAccess] || g.aiAccess} (from ${g.name})`;
+    return AI_LABELS.none;
+  };
+  const ai = h('select', {});
+  const paintAI = () => {
+    const v = ai.value || n.aiAccess || '';
+    ai.replaceChildren(h('option', { value: '', text: `Same as the parent: ${aiFrom()}` }), ...Object.entries(AI_LABELS).map(([k, t]) => h('option', { value: k, text: t })));
+    ai.value = v;
+  };
+  paintAI();
+  parent.addEventListener('change', paintAI);
+  const aiBox = state.settings.aiConnector || n.aiAccess ? field('AI assistants may run', ai, 'In the sessions inside, through the AI connector (Settings > Integrations). They never see passwords.') : null;
   const manage = h('button', { type: 'button', class: 'btn small', text: 'Profiles…', on: { click: () => openProfiles(() => {
     const v = cred.value; const fresh = credentialSelect(v, { own: 'Nothing (each session decides)' });
     cred.replaceChildren(...fresh.childNodes); cred.value = v;
@@ -186,11 +200,13 @@ export function editGroup(node, parentId = '') {
       h('div', { class: 'field' }, h('span', { text: 'Terminal background' }), gBg),
       gPrev.el,
       ...logBits,
+      aiBox,
       applyBox),
     buttons: [
       { label: 'Cancel' },
       { label: node ? 'Save group' : 'Create group', kind: 'primary', default: true, onClick: async () => {
         n.name = name.value.trim(); n.description = desc.value.trim(); n.parentId = parent.value;
+        if (aiBox) n.aiAccess = ai.value;
         n.defaults = { ...(n.defaults || {}), credentialId: cred.value, jumpVia: jump.value, algorithms: algo.value, antiIdle: d.antiIdle, antiIdleText: (d.antiIdleText || '').trim(), termText: d.termText, termBackground: d.termBackground, logName: (d.logName || '').trim(), askTicket: !!d.askTicket, proxy: d.proxy || null };
         if (!n.defaults.proxy) delete n.defaults.proxy;
         const saved = await api.SaveNode(n, null);

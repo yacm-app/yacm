@@ -78,8 +78,14 @@ type Node struct {
 	SortBy *FolderSort `json:"sortBy,omitempty"`
 	// NetBox ties a group to the NetBox query its sessions came from, so it
 	// can be synchronised (groups only; changed through SetNetBoxLink).
-	NetBox  *NetBoxLink `json:"netbox,omitempty"`
-	Updated time.Time   `json:"updated"`
+	NetBox *NetBoxLink `json:"netbox,omitempty"`
+	// AIAccess is what an AI assistant (the MCP connector) may do in the
+	// sessions of a group: "" inherits from the parent, "none", "read"
+	// (show commands from a list) or "approve" (other commands after you
+	// approve them). The top inherits "none". Never set from someone
+	// else's file.
+	AIAccess string    `json:"aiAccess,omitempty"`
+	Updated  time.Time `json:"updated"`
 	// Library is set (at run time only) on nodes that come from a team
 	// library; such nodes are read-only and never saved with your sessions.
 	Library string `json:"library,omitempty"`
@@ -545,6 +551,9 @@ type Settings struct {
 	// selection; with Shift, or before anything was selected, the
 	// clipboard).
 	MiddleClick string `json:"middleClick,omitempty"`
+	// AIConnector lets AI assistants connect through "yacm mcp" (the MCP
+	// connector). Off by default.
+	AIConnector bool `json:"aiConnector,omitempty"`
 	// HostnameRename: when the device prompt shows a hostname different
 	// from the session name: "ask" (default), "always" rename, or "off".
 	HostnameRename string `json:"hostnameRename,omitempty"`

@@ -64,6 +64,7 @@ type tab struct {
 	// pending is the automation that starts once the device is reached.
 	onward  *onwardWatch
 	pending *expect.Engine
+	ai      *aiTap // an AI assistant works with this tab (mcp.go)
 }
 
 // App is bound to the frontend.
@@ -101,6 +102,10 @@ type App struct {
 	emitter  func(name string, data any)
 
 	shown atomic.Bool // main window has been shown (see window.go)
+
+	mcpMu    sync.Mutex
+	mcp      *mcpServer             // the AI connector (nil: off; mcp.go)
+	mcpOpens map[string]chan string // tabs the UI opens for an assistant
 
 	loc          dataLocation // where the data folder is (see datadir.go)
 	locMu        sync.Mutex
@@ -228,6 +233,9 @@ func (a *App) startup(ctx context.Context) {
 	a.emitter = func(name string, data any) { wruntime.EventsEmit(ctx, name, data) }
 	a.showFallback(ctx)
 	go a.watchTeam()
+	if a.lockedBy == nil {
+		a.applyMCP()
+	}
 }
 
 func (a *App) shutdown(ctx context.Context) {
@@ -237,6 +245,13 @@ func (a *App) shutdown(ctx context.Context) {
 		tabs = append(tabs, t)
 	}
 	a.tabsMu.Unlock()
+	a.mcpMu.Lock()
+	if a.mcp != nil {
+		a.mcp.ln.Close()
+		os.Remove(filepath.Join(a.mcp.dir, mcpSocket))
+		a.mcp = nil
+	}
+	a.mcpMu.Unlock()
 	a.closeOpenTabs()
 	a.closeAllFiles()
 	a.dropResumes()

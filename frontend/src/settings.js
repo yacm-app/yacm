@@ -100,6 +100,7 @@ export async function openSettings(onApply, startTab) {
   const about = await api.About().catch(() => ({}));
   let kh = await api.KnownHostEntries().catch(() => []);
   const netbox = await api.NetBoxDefaults().catch(() => ({}));
+  const mcpInfo = (await api.AIConnectorInfo().catch(() => null)) || { command: 'yacm', args: ['mcp'], audit: '' };
   const hint = text => h('p', { class: 'lead', text });
 
   // ---- Appearance ----
@@ -343,6 +344,7 @@ export async function openSettings(onApply, startTab) {
     return h('label', { class: 'field mono' }, h('span', { text: label }), h('div', { class: 'with-btn' }, inp,
       h('button', { type: 'button', class: 'btn small', text: 'Browse', on: { click: async () => { const f = await api.ChooseFile(label, kind); if (f) { inp.value = f; st[key] = f; } } } })));
   };
+  const mcpConfig = () => JSON.stringify({ mcpServers: { yacm: { command: mcpInfo.command, args: mcpInfo.args } } }, null, 2);
   const integrations = () => [
     h('h3', { text: 'Password managers' }),
     h('p', { class: 'lead', text: 'Credential profiles can take their password from KeePass or Bitwarden instead of the YACM vault (Credential profiles > Password kept in). YACM only reads them, asks for the master password when a session first needs it, and locks them with the vault.' }),
@@ -351,6 +353,15 @@ export async function openSettings(onApply, startTab) {
     fileRow('Bitwarden command line program (empty: bw on the PATH)', 'bitwardenProgram', '', 'bw'),
     pmStatus,
     (paintPM(), null),
+    h('h3', { text: 'AI assistants (MCP)', style: { marginTop: '18px' } }),
+    hint('Lets an AI assistant on this computer (Claude Desktop or another MCP client) use your sessions: list them, open one in a tab you can see, run show commands and read the output. It never sees passwords; secrets in the output are masked. Each group decides what the assistant may do there (Edit group > AI assistants): nothing (the default), show commands only, or other commands after you approve each one. Every action is written to the audit log.'),
+    check('Let AI assistants connect', h('input', { type: 'checkbox', checked: !!st.aiConnector, on: { change: e => (st.aiConnector = e.target.checked) } }),
+      'Only programs on this computer, through the command below. Nothing listens on the network.'),
+    h('p', { class: 'lead', style: { marginBottom: '0' }, text: 'Add this to the assistant’s MCP configuration (for Claude Desktop: Settings > Developer > Edit Config):' }),
+    h('div', { class: 'with-btn', style: { alignItems: 'flex-start' } },
+      h('div', { class: 'mcp-config', style: { flex: '1' }, text: mcpConfig() }),
+      h('button', { type: 'button', class: 'btn small', text: 'Copy', on: { click: () => { runtime.copy(mcpConfig()); toast('Copied.'); } } })),
+    mcpInfo.audit ? hint(`Audit log: ${mcpInfo.audit}`) : null,
     h('h3', { text: 'NetBox', style: { marginTop: '18px' } }),
     hint('Used by Import > From NetBox to create sessions from the devices and virtual machines in NetBox.'),
     field('NetBox address', nbURL), nbToken,
