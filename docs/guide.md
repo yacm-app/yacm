@@ -8,7 +8,7 @@ formats are in [import-export.md](import-export.md), security in
 - [Getting started](#getting-started)
 - [Sessions, groups and finding them](#sessions-groups-and-finding-them)
 - [Logins](#logins)
-- [Connections: SSH, telnet, serial, IPMI, RDP, VNC, local, jump hosts](#connections-ssh-telnet-serial-ipmi-rdp-vnc-local-jump-hosts)
+- [Connections: SSH, telnet, serial, IPMI, RDP, VNC, web, local, jump hosts](#connections-ssh-telnet-serial-ipmi-rdp-vnc-web-local-jump-hosts)
 - [Files and file servers](#files-and-file-servers)
 - [Tunnels and proxies](#tunnels-and-proxies)
 - [Working in the terminal](#working-in-the-terminal)
@@ -26,6 +26,14 @@ On the first start YACM asks for a **master password** (at least 12
 characters). It encrypts every password and passphrase you save; it is never
 stored, and without it the saved passwords cannot be recovered. *Set up
 later* starts without a vault; YACM then asks for passwords when connecting.
+
+On Windows and macOS the vault can also open with **Windows Hello** or
+**Touch ID** (Settings > Security > *Unlock the vault with Windows Hello*).
+Windows (encrypted for your user with DPAPI) or the Mac's keychain keeps the
+vault key on this computer, and Hello or Touch ID confirms each unlock; at
+start YACM asks by itself, after the auto-lock on a click. The master
+password keeps working. After a new master password, Hello or Touch ID needs
+the new password once on each computer.
 
 The welcome screen offers three ways in:
 
@@ -131,7 +139,7 @@ Hovering shows each label.
 - **Local commands** before connecting and after disconnecting (optionally
   confirmed), with `YACM_HOST`, `YACM_PORT`, `YACM_USER` and `YACM_NAME` set.
 
-## Connections: SSH, telnet, serial, IPMI, RDP, VNC, local, jump hosts
+## Connections: SSH, telnet, serial, IPMI, RDP, VNC, web, local, jump hosts
 
 - **SSH** uses an embedded client (`golang.org/x/crypto/ssh`), so it behaves
   the same on every operating system:
@@ -235,6 +243,19 @@ Hovering shows each label.
   tags, Go to session and reopening at start. Servers that offer only their own
   encrypted logins (VeNCrypt, RealVNC's RA2) need *VNC password* switched
   on; YACM says which logins the server offered.
+- **Web pages**: a session of type *Web page* opens the web page of a device
+  (a firewall, iDRAC or iLO, a wireless controller, MikroTik WebFig) in a
+  tab, shown by the system's web engine (on Linux for now; on Windows and
+  macOS *Open in browser* opens it in the browser). Each session keeps its
+  own cookies and logins in `web/` of the local data folder. A certificate
+  the computer does not trust is shown with its fingerprint, like a host
+  key, and kept in `known_certificates` once you accept it. *Fill login*
+  types the session's user name and password into the page's login form
+  without submitting it; pages that ask with a browser login window get them
+  directly. Through SSH jump hosts the page goes through a SOCKS proxy that
+  YACM runs on 127.0.0.1 over the last jump host while the tab is open; the
+  outbound proxy works too. While a dialog or a menu of YACM is open the page
+  hides, since nothing can be drawn over it.
 - **Local terminals**: a session of type *Local* opens a shell on this
   computer in a tab (PowerShell, PowerShell 7, Command Prompt, WSL or Git
   Bash on Windows; your login shell, bash, zsh or fish on macOS and Linux; or
@@ -608,6 +629,11 @@ reported as described in [SECURITY.md](../SECURITY.md).
   made with PBKDF2-HMAC-SHA256 (at least 600,000 iterations) opens too. The
   file header is authenticated, so the key derivation parameters cannot be
   downgraded. The vault is never written in clear text.
+- With Windows Hello or Touch ID turned on, the vault key is kept on that
+  computer only: on Windows encrypted with DPAPI for your user in
+  `quick-unlock` in the local data folder, on macOS in the login keychain
+  (this device only). Hello or Touch ID confirms every use. Turning it off
+  deletes the key; a new master password makes the kept key useless.
 - `sessions.json` holds no secrets and can be backed up or put under version
   control. Team library files hold no secrets either and cannot make YACM run
   local commands.

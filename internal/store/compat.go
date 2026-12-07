@@ -99,6 +99,15 @@ func (v VNCOptions) MarshalJSON() ([]byte, error) {
 	return jsonx.Marshal(plain(v), v.Extra)
 }
 
+func (v *WebOptions) UnmarshalJSON(b []byte) error {
+	type plain WebOptions
+	return jsonx.Unmarshal(b, (*plain)(v), &v.Extra)
+}
+func (v WebOptions) MarshalJSON() ([]byte, error) {
+	type plain WebOptions
+	return jsonx.Marshal(plain(v), v.Extra)
+}
+
 func (v *RDPOptions) UnmarshalJSON(b []byte) error {
 	type plain RDPOptions
 	return jsonx.Unmarshal(b, (*plain)(v), &v.Extra)
@@ -230,7 +239,7 @@ func (v fileFormat) MarshalJSON() ([]byte, error) {
 // opened or edited here.
 func KnownProtocol(p Protocol) bool {
 	switch p {
-	case ProtoSSH, ProtoTelnet, ProtoSerial, ProtoLocal, ProtoIPMI, ProtoVNC, ProtoRDP:
+	case ProtoSSH, ProtoTelnet, ProtoSerial, ProtoLocal, ProtoIPMI, ProtoVNC, ProtoRDP, ProtoWeb:
 		return true
 	}
 	return false
@@ -266,6 +275,9 @@ func keepUnknownNode(c, old *Node) {
 		}
 		if c.Session.RDP != nil && old.Session.RDP != nil {
 			c.Session.RDP.Extra = jsonx.Keep(c.Session.RDP.Extra, old.Session.RDP.Extra)
+		}
+		if c.Session.Web != nil && old.Session.Web != nil {
+			c.Session.Web.Extra = jsonx.Keep(c.Session.Web.Extra, old.Session.Web.Extra)
 		}
 		if c.Session.Onward != nil && old.Session.Onward != nil {
 			c.Session.Onward.Extra = jsonx.Keep(c.Session.Onward.Extra, old.Session.Onward.Extra)
@@ -318,6 +330,9 @@ func DropUnknown(n *Node) {
 	}
 	if ss.RDP != nil {
 		ss.RDP.Extra = nil
+	}
+	if ss.Web != nil {
+		ss.Web.Extra = nil
 	}
 	if ss.VNC != nil {
 		ss.VNC.Extra = nil
@@ -401,7 +416,7 @@ func HasUnknown(n *Node) bool {
 	if ss == nil {
 		return false
 	}
-	if !KnownProtocol(ss.Protocol) || len(ss.Extra) > 0 || (ss.Serial != nil && len(ss.Serial.Extra) > 0) || (ss.Local != nil && len(ss.Local.Extra) > 0) || (ss.Onward != nil && len(ss.Onward.Extra) > 0) || (ss.IPMI != nil && len(ss.IPMI.Extra) > 0) || (ss.VNC != nil && len(ss.VNC.Extra) > 0) || (ss.RDP != nil && len(ss.RDP.Extra) > 0) {
+	if !KnownProtocol(ss.Protocol) || len(ss.Extra) > 0 || (ss.Serial != nil && len(ss.Serial.Extra) > 0) || (ss.Local != nil && len(ss.Local.Extra) > 0) || (ss.Onward != nil && len(ss.Onward.Extra) > 0) || (ss.IPMI != nil && len(ss.IPMI.Extra) > 0) || (ss.VNC != nil && len(ss.VNC.Extra) > 0) || (ss.RDP != nil && len(ss.RDP.Extra) > 0) || (ss.Web != nil && len(ss.Web.Extra) > 0) {
 		return true
 	}
 	for _, j := range ss.Jump {

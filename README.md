@@ -154,6 +154,9 @@ hardware, get the separate demo download for your system
   Windows with Network Level Authentication, xrdp, TigerVNC, macOS Screen
   Sharing; through jump hosts, with the clipboard both ways and the
   remote mouse pointer.
+- **Web pages of devices** (firewalls, iDRAC, controllers) in a tab, through
+  jump hosts, with their own cookies and a login filled from the vault
+  (Linux; Windows and macOS open the browser for now).
 - **Login automation**: wait-for/send rules with hidden values in the vault,
   including a Cisco enable preset.
 - **Reconnect after a reload** and **anti-idle** that types `!` only at a
@@ -190,8 +193,9 @@ hardware, get the separate demo download for your system
 ### Security and your data
 
 - **Encrypted vault** (Argon2id and AES-256-GCM) that locks after 15 idle
-  minutes, and can lock the open sessions with it; `sessions.json` and team
-  libraries never hold secrets.
+  minutes, and can lock the open sessions with it; it opens with Windows
+  Hello or Touch ID too. `sessions.json` and team libraries never hold
+  secrets.
 - **Secrets masked** in session logs, **no telemetry**, an update check that
   stays off unless you switch it on, and tunnels from other people's files switched off.
 - **Your data folder anywhere**: another disk, a synced folder or a share,

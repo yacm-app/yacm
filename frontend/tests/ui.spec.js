@@ -2167,6 +2167,99 @@ test('an RDP tab sends scan codes, follows the remote pointer and shares the cli
   expect(errors).toEqual([]);
 });
 
+test('Windows Hello: turned on in Settings', async ({ page }) => {
+  const errors = await open(page, { quick: true });
+  await page.click('#btn-settings');
+  await page.getByRole('button', { name: 'Security', exact: true }).click();
+  await page.getByText('Unlock the vault with Windows Hello').click();
+  await expect(page.getByText('Turned on. YACM asks for Windows Hello when it starts.')).toBeVisible();
+  expect((await calls(page, 'EnableQuickUnlock')).length).toBe(1);
+  expect(errors).toEqual([]);
+});
+
+/** Opens the page with the vault locked (the tree waits behind the lock screen). */
+async function openLocked(page, cfg) {
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  await page.addInitScript(c => { window.__mockConfig = c; }, { ...cfg, vaultLocked: true, quickEnabled: true });
+  await page.addInitScript(mock);
+  await page.goto('/');
+  return errors;
+}
+
+test('Windows Hello is asked at start and unlocks the vault', async ({ page }) => {
+  const errors = await openLocked(page, { quick: true });
+  await expect(page.locator('#tree .row').first()).toBeVisible();
+  await expect(page.locator('.lock')).toHaveCount(0);
+  expect((await calls(page, 'QuickUnlockVault')).length).toBe(1);
+  expect(errors).toEqual([]);
+});
+
+test('Windows Hello canceled: the button stays and the master password unlocks', async ({ page }) => {
+  const errors = await openLocked(page, { quick: 'cancel' });
+  const lock = page.locator('.lock');
+  await expect(lock).toContainText('Canceled: enter the master password, or try again');
+  await expect(lock.getByRole('button', { name: 'Unlock with Windows Hello' })).toBeVisible();
+  await lock.locator('input[type=password]').fill('master-pw-123');
+  await lock.getByRole('button', { name: 'Unlock', exact: true }).click();
+  await expect(lock).toHaveCount(0);
+  await expect(page.locator('#tree .row').first()).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('a web session is set up and its page follows the tab', async ({ page }) => {
+  let errors = await open(page);
+  await page.locator('#tree').click({ button: 'right', position: { x: 60, y: 400 } });
+  await page.getByRole('menuitem', { name: 'New session' }).click();
+  const dlg = page.getByRole('dialog', { name: 'New session' });
+  await dlg.locator('.field', { hasText: 'Name' }).first().locator('input').fill('fw web');
+  await dlg.getByLabel('Connection type').selectOption('web');
+  await expect(dlg.getByRole('button', { name: 'Jump hosts' })).toBeEnabled();
+  await expect(dlg.getByRole('button', { name: 'Automation' })).toBeDisabled();
+  await dlg.locator('label.field', { hasText: 'Host' }).locator('input').fill('10.1.1.1');
+  const port = dlg.locator('label.field', { hasText: 'Port' }).locator('input');
+  await expect(port).toHaveValue('443');
+  await dlg.locator('.field', { hasText: 'Protocol' }).locator('select').selectOption('http');
+  await expect(port).toHaveValue('80');
+  await dlg.locator('label.field', { hasText: 'Path' }).locator('input').fill('/webfig/');
+  await dlg.getByRole('button', { name: 'Authentication' }).click();
+  await expect(dlg).toContainText('YACM never submits it by itself');
+  await dlg.getByRole('button', { name: 'Create session' }).click();
+  const saved = (await calls(page, 'SaveNode')).at(-1).args[0].session;
+  expect(saved).toMatchObject({ protocol: 'web', host: '10.1.1.1', port: 80, web: { scheme: 'http', path: '/webfig/' } });
+  expect(errors).toEqual([]);
+
+  errors = await open(page, { nodes: [
+    { id: 'w1', parentId: '', name: 'idrac', order: 0, session: { protocol: 'web', host: '10.1.1.9', port: 443 } },
+  ] });
+  await page.locator('#tree .row.session', { hasText: 'idrac' }).dblclick();
+  const tab = page.locator('.term.web-tab');
+  await expect(tab).toContainText('Opening idrac');
+  const id = (await calls(page, 'Connect')).at(-1).args[0].tabId;
+  await page.evaluate(i => window.__emit('tab:status', { tabId: i, state: 'connected', summary: 'https://10.1.1.9' }), id);
+  await page.evaluate(i => window.__emit('web:state', { tabId: i, uri: 'https://10.1.1.9/login', title: 'iDRAC', loading: false, back: false, forward: false }), id);
+  await expect(tab.locator('.web-address')).toHaveText('https://10.1.1.9/login');
+  // The page is placed over the body of the tab, and hidden under a dialog.
+  await expect.poll(async () => (await calls(page, 'WebPlace')).filter(c => c.args[0] === id && c.args[5]).length).toBeGreaterThan(0);
+  const box = await tab.locator('.web-body').boundingBox();
+  const [, x, y, w, h] = (await calls(page, 'WebPlace')).filter(c => c.args[5]).at(-1).args;
+  expect([x, y, w, h]).toEqual([Math.round(box.x), Math.round(box.y), Math.round(box.width), Math.round(box.height)]);
+  await page.click('#btn-settings');
+  await expect.poll(async () => (await calls(page, 'WebPlace')).at(-1).args[5]).toBe(false);
+  await page.keyboard.press('Escape');
+  await expect.poll(async () => (await calls(page, 'WebPlace')).at(-1).args[5]).toBe(true);
+  await tab.getByRole('button', { name: 'Fill login' }).first().click();
+  expect((await calls(page, 'WebFill')).at(-1).args).toEqual([id]);
+  await tab.getByRole('button', { name: 'Reload' }).click();
+  expect((await calls(page, 'WebNavigate')).at(-1).args).toEqual([id, 'reload']);
+  await expect(page.locator('#statusbar')).toContainText('TLS (HTTPS)');
+  // Closing asks nothing: a page has nothing running.
+  await page.locator('.tab', { hasText: 'idrac' }).locator('.close').click();
+  await expect(tab).toHaveCount(0);
+  expect((await calls(page, 'CloseTab')).length).toBe(1);
+  expect(errors).toEqual([]);
+});
+
 test("AI assistants: the connector setting, a group's access, approval and the tab badge", async ({ page }) => {
   const errors = await open(page);
   await page.click('#btn-settings');

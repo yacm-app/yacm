@@ -223,8 +223,29 @@ export async function openSettings(onApply, startTab) {
   const newPw = h('input', { type: 'password', autocomplete: 'new-password' });
   const newPw2 = h('input', { type: 'password', autocomplete: 'new-password' });
   const pwMsg = h('span', { class: 'hint' });
+  const quickInfo = (await api.QuickUnlockStatus().catch(() => null)) || { supported: false };
+  const quickMsg = h('span', { class: 'hint' });
+  const quickBox = h('input', { type: 'checkbox', checked: !!quickInfo.enabled, disabled: !quickInfo.enabled && !quickInfo.available, on: { change: async e => {
+    const box = /** @type {HTMLInputElement} */ (e.target);
+    box.disabled = true;
+    quickMsg.textContent = '';
+    try {
+      if (box.checked) await api.EnableQuickUnlock(); else await api.DisableQuickUnlock();
+      quickMsg.textContent = box.checked ? `Turned on. YACM asks for ${quickInfo.name} when it starts.` : 'Turned off.';
+    } catch (err) {
+      box.checked = !box.checked;
+      quickMsg.textContent = errMsg(err);
+    } finally { box.disabled = false; }
+  } } });
+  const quickUnlockBits = () => !quickInfo.supported ? [] : [
+    check(`Unlock the vault with ${quickInfo.name}`, quickBox,
+      `${quickInfo.name === 'Touch ID' ? 'The Mac\'s keychain' : 'Windows, encrypted for your user,'} keeps the vault key on this computer, and ${quickInfo.name} confirms each unlock. The master password still works, and a new master password is needed once on each computer. Turning it on or off takes effect at once.`),
+    !quickInfo.available && !quickInfo.enabled ? hint(`Not available: ${quickInfo.reason || 'not set up'}.`) : null,
+    quickMsg,
+  ];
   const security = () => [
     h('h3', { text: 'Vault' }),
+    ...quickUnlockBits(),
     field('Lock the vault after this many idle minutes (0 = never)', lock),
     field('While YACM is locked, open sessions', lockSessions,
       'Locking also hides the sessions and stops typing into them. With the second and third choice a session left open is not usable without the master password; sessions stay connected (anti-idle goes on) while YACM is locked.'),
@@ -515,7 +536,9 @@ export function lockScreen({ idle = false, guard = '', closeSessions = () => {} 
           : idle
             ? 'Saved passwords were locked after inactivity. Open sessions stay connected: lock your computer\'s screen when you leave it. Enter your master password to unlock saved passwords.'
             : 'Enter your master password to unlock saved passwords.';
-    const actions = h('div', { class: 'actions' }, go, skip);
+    // Windows Hello / Touch ID, when it is turned on for this vault.
+    const quick = h('button', { class: 'btn', hidden: true });
+    const actions = h('div', { class: 'actions' }, go, quick, skip);
     const el = h('div', { class: 'lock', role: 'dialog', 'aria-modal': 'true', 'aria-label': creating ? 'Create the vault' : 'YACM is locked' },
       h('h1', {}, logoSVG(), h('span', {}, 'YACM', h('small', { text: 'Yet Another Connection Manager' }))),
       h('p', { text }),
@@ -534,6 +557,34 @@ export function lockScreen({ idle = false, guard = '', closeSessions = () => {} 
     document.addEventListener('focusin', refocus);
     // A click beside the fields keeps the keyboard in them.
     el.addEventListener('mousedown', e => { if (!/** @type {Element} */ (e.target).closest('input, button, a')) e.preventDefault(); });
+    const unlocked = async () => {
+      state.vault = await api.GetVaultStatus();
+      await reload().catch(() => {}); // profiles now show which passwords are stored
+      window.removeEventListener('focus', refocus);
+      document.removeEventListener('focusin', refocus);
+      done(true);
+    };
+    const quickUnlock = async () => {
+      err.textContent = '';
+      quick.disabled = go.disabled = true;
+      try {
+        await api.QuickUnlockVault();
+        await unlocked();
+      } catch (e) {
+        err.textContent = errMsg(e);
+        pw.focus();
+      } finally { quick.disabled = go.disabled = false; }
+    };
+    quick.addEventListener('click', quickUnlock);
+    if (!creating) {
+      api.QuickUnlockStatus().then(q => {
+        if (!q?.enabled || !q.available || !el.isConnected) return;
+        quick.textContent = `Unlock with ${q.name}`;
+        quick.hidden = false;
+        // At start it asks at once; after the auto-lock, on a click.
+        if (!idle && !guard) quickUnlock();
+      }).catch(() => {});
+    }
     const submit = async () => {
       err.textContent = '';
       go.disabled = true;
@@ -544,11 +595,7 @@ export function lockScreen({ idle = false, guard = '', closeSessions = () => {} 
         } else {
           await api.UnlockVault(pw.value);
         }
-        state.vault = await api.GetVaultStatus();
-        await reload().catch(() => {}); // profiles now show which passwords are stored
-        window.removeEventListener('focus', refocus);
-        document.removeEventListener('focusin', refocus);
-        done(true);
+        await unlocked();
       } catch (e) {
         err.textContent = errMsg(e);
         pw.select();
@@ -564,7 +611,7 @@ export function lockScreen({ idle = false, guard = '', closeSessions = () => {} 
       const back = h('button', { class: 'text-btn', text: 'Back' });
       actions.replaceChildren(h('span', { class: 'hint', text: 'Close all open sessions?' }), yes, back);
       yes.addEventListener('click', () => { closeSessions(); leave(); });
-      back.addEventListener('click', () => { actions.replaceChildren(go, skip); pw.focus(); });
+      back.addEventListener('click', () => { actions.replaceChildren(go, quick, skip); pw.focus(); });
       yes.focus();
     });
     document.body.append(el);

@@ -53,6 +53,7 @@ dependencies must be permissively licensed (`tools/licensecheck`).
   (`appVersion`). The methods bound to the frontend
   (`window.go.core.App`) live in `core/app*.go`: `app.go` (App, startup, lifecycle),
   `app_vault.go`, `app_tree.go` (sessions, profiles, settings),
+  `app_quickunlock.go` (Windows Hello / Touch ID unlock),
   `app_import.go` (foreign and .yacm import, export), `app_lists.go`
   (CSV/Excel, NetBox), `app_sessions.go` (connect, run loop, terminal I/O),
   `app_prompts.go`, `app_misc.go` (dialogs, About), `app_files.go` (file
@@ -60,8 +61,10 @@ dependencies must be permissively licensed (`tools/licensecheck`).
   `app_fileservers.go` (TFTP/HTTP/SCP servers), `app_tunnels.go` (port
   forwards, outbound proxy, file server tunnel), `app_desktop.go` (VNC and
   RDP tabs: frames as PNG, input, trusted RDP certificates), `app_vnc.go`,
-  `app_rdp.go`, `mcp.go` (the AI connector: socket, tools, approval,
-  audit log) and `mcpbridge.go` (`yacm mcp`, the stdio side); `datadir*.go`,
+  `app_rdp.go`, `app_web.go` (web tabs: the page over the tab, TLS
+  certificates, Fill login, SOCKS over jump hosts), `mcp.go` (the AI
+  connector: socket, tools, approval, audit log) and `mcpbridge.go`
+  (`yacm mcp`, the stdio side); `datadir*.go`,
   `window*.go`, `idle.go` (anti-idle, prompt watcher, hostname rename),
   `teamlib.go` (team libraries), `reload.go` (reload watch), `recent.go`
   (sessions opened last); `apitypes_test.go` keeps
@@ -69,10 +72,15 @@ dependencies must be permissively licensed (`tools/licensecheck`).
   (`YACM_UPDATE_TYPES=1 go test -run TestBackendTypes ./core` after adding one).
 - `internal/store` sessions, groups, credential profiles, inheritance
   (`Effective`), settings; `internal/vault` Argon2id (or PBKDF2-SHA256,
-  read by every build) + AES-GCM secrets;
+  read by every build) + AES-GCM secrets; `internal/quickunlock` (vault key
+  in DPAPI with Windows Hello through WinRT vtables, or the macOS keychain
+  with LocalAuthentication through cgo);
   `internal/sshconn`, `telnet`, `serialconn`, `expect` (automation rules);
   `internal/rfb` (VNC client), `internal/rdp` (RDP client: TLS, CredSSP/NTLMv2,
   licensing, bitmaps with interleaved RLE, pointer, clipboard);
+  `internal/webview` (WebKitGTK views laid over YACM's window in a
+  GtkOverlay, cgo, only with `linux && desktop && webkit2_41`; a stub
+  elsewhere);
   `internal/importer` (SecureCRT, MobaXterm, mRemoteNG, PuTTY, Xshell, Ásbrú,
   ssh config, CSV/XLSX); `internal/exchange` (.yacm export/import);
   `internal/mcp` (MCP server over stdio framing, both protocol eras);
@@ -98,7 +106,8 @@ dependencies must be permissively licensed (`tools/licensecheck`).
   `switcher.js` (Go to session), `termcolors.js`, `files.js` (Files tab,
   Send/Get file, transfers), `servers.js` (file servers and the device
   command helper), `tunnels.js` (Tunnels dialog), `desktop.js` (VNC and RDP
-  tabs), `activity.js` (the bar on
+  tabs), `web.js` (web tabs: toolbar, placing the page, hiding it under
+  dialogs), `activity.js` (the bar on
   the left edge; new tools add an icon with `addActivity`), `picker.js`
   (session picker with search). UI names differ from the
   stored members: Tags = `clusters`, Saved commands = `macros`, Type to many
@@ -134,7 +143,7 @@ often runs mixed versions. So:
   switch in `app_sessions.go`. Existing SSH fields stay where they are.
 - Tabs have kinds (`terms.js`): `terminal` (class `Tab`), `files`
   (`FilesTab` in `files.js`), `vnc` and `rdp` (`DesktopTab` in `desktop.js`,
-  opened through `paneOpeners`). Another kind builds its pane
+  opened through `paneOpeners`), `web` (`WebTab` in `web.js`). Another kind builds its pane
   with `paneShell`, adds itself with `addPaneTab` and provides `focus`,
   `fitAndResize`, `paintLabel`, `applyColors`, `dispose`, `renderStatus`,
   `menuItems`, `reconnect` and `busy`.

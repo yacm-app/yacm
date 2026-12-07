@@ -443,7 +443,7 @@ func Validate(n *Node) error {
 	}
 	ss := n.Session
 	switch ss.Protocol {
-	case ProtoSSH, ProtoTelnet, ProtoIPMI, ProtoVNC, ProtoRDP:
+	case ProtoSSH, ProtoTelnet, ProtoIPMI, ProtoVNC, ProtoRDP, ProtoWeb:
 		if strings.TrimSpace(ss.Host) == "" {
 			return errors.New("host is required")
 		}
@@ -540,6 +540,19 @@ func Validate(n *Node) error {
 		ss.Tunnels = nil
 		if ss.VNC != nil && ss.VNC.Scale != "" && ss.VNC.Scale != "fit" && ss.VNC.Scale != "none" {
 			return fmt.Errorf("unknown VNC scaling %q", ss.VNC.Scale)
+		}
+	}
+	if ss.Protocol != ProtoWeb {
+		ss.Web = nil
+	} else {
+		ss.Tunnels = nil
+		if o := ss.Web; o != nil {
+			if o.Scheme != "" && o.Scheme != "https" && o.Scheme != "http" {
+				return fmt.Errorf("unknown web scheme %q", o.Scheme)
+			}
+			if hasControl(o.Path) || strings.ContainsAny(o.Path, " \t") {
+				return errors.New("the path of the web page contains spaces or control characters")
+			}
 		}
 	}
 	if ss.Protocol != ProtoRDP {

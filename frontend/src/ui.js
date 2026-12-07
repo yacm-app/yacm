@@ -335,6 +335,11 @@ const ICON_SHAPES = {
   ipmi: '<rect x="1.5" y="2.5" width="13" height="4.5" rx="1"/><rect x="1.5" y="9" width="13" height="4.5" rx="1"/><path d="M4 4.75h.01M4 11.25h.01" stroke-width="2"/><path d="M8 11.25h4M8 4.75h4" stroke-width="1.2"/>',
   newer: '<rect x="1.5" y="2.5" width="13" height="11" rx="1.5" stroke-dasharray="2 2"/><path d="M6.5 6.4a1.6 1.6 0 1 1 2.2 1.5c-.5.2-.7.6-.7 1.1M8 11h.01"/>',
   files: '<path d="M2 4.5V12a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1H8L6.5 3.5H3a1 1 0 0 0-1 1z"/>',
+  back: '<path d="M10 3L5 8l5 5"/>',
+  forward: '<path d="M6 3l5 5-5 5"/>',
+  reload: '<path d="M13 8a5 5 0 1 1-1.5-3.6"/><path d="M13 2.5v3h-3"/>',
+  stop: '<path d="M4 4l8 8M12 4l-8 8"/>',
+  home: '<path d="M2.5 7.5L8 3l5.5 4.5M4 6.5V13h3V9.5h2V13h3V6.5"/>',
 };
 const SVG_NS = 'http://www.w3.org/2000/svg';
 function ensureIconSprite() {
@@ -366,13 +371,13 @@ export function icon(name, cls = '') {
 export function portGlyph(proto, kind = '') {
   // Only the types this version can open; a type from a newer YACM gets the
   // dashed question mark even when its shape is drawn already.
-  const known = ['ssh', 'telnet', 'serial', 'local', 'ipmi', 'vnc', 'rdp'].includes(proto);
+  const known = ['ssh', 'telnet', 'serial', 'local', 'ipmi', 'vnc', 'rdp', 'web'].includes(proto);
   const shape = proto === 'local' && (kind === 'docker' || kind === 'kubectl') ? 'container' : proto;
   const svg = icon(known ? shape : 'newer', `port ${known ? proto : 'unknown'}`);
   return svg;
 }
 
-export const protoLabel = { ssh: 'SSH', telnet: 'Telnet', serial: 'Serial', local: 'Local', ipmi: 'IPMI SOL', vnc: 'VNC', rdp: 'RDP' };
+export const protoLabel = { ssh: 'SSH', telnet: 'Telnet', serial: 'Serial', local: 'Local', ipmi: 'IPMI SOL', vnc: 'VNC', rdp: 'RDP', web: 'Web' };
 
 // localLabel describes what a local session runs (as localterm.Label).
 const SHELL_NAMES = { powershell: 'PowerShell', pwsh: 'PowerShell 7', cmd: 'Command Prompt', wsl: 'WSL', bash: 'bash', zsh: 'zsh', fish: 'fish', sh: 'sh' };
