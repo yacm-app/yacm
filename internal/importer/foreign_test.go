@@ -196,6 +196,30 @@ func TestMRemoteNG(t *testing.T) {
 	}
 }
 
+func TestMRemoteNGWeb(t *testing.T) {
+	b, err := os.ReadFile(fx + "mremoteng-legacy/confCons.xml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rdp := `<Node Name="zg-rdp" Type="Connection" Username="Administrator" Domain="CORP" Password="" Hostname="10.30.0.3" Protocol="RDP" Port="3389" />`
+	web := `<Node Name="fw" Type="Connection" Username="admin" Password="" Hostname="10.30.0.4" Protocol="HTTPS" Port="0" />` +
+		`<Node Name="wifi" Type="Connection" Username="" Password="" Hostname="10.30.0.5" Protocol="HTTP" Port="0" />`
+	if !strings.Contains(string(b), rdp) {
+		t.Fatal("fixture changed")
+	}
+	path := filepath.Join(t.TempDir(), "confCons.xml")
+	if err := os.WriteFile(path, []byte(strings.Replace(string(b), rdp, web, 1)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, by := run(t, path, KindMRemoteNG, Options{})
+	if s := by["fw"].Session; s.Protocol != store.ProtoWeb || s.Port != 443 || s.Web != nil || s.User != "admin" {
+		t.Fatalf("HTTPS %+v", s)
+	}
+	if s := by["wifi"].Session; s.Protocol != store.ProtoWeb || s.Port != 80 || s.Web == nil || s.Web.Scheme != "http" {
+		t.Fatalf("HTTP %+v", s)
+	}
+}
+
 func TestPuTTYReg(t *testing.T) {
 	res, by := run(t, fx+"putty-sessions.reg", KindPuTTYReg, Options{})
 	r := res.Report

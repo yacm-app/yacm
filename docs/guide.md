@@ -8,7 +8,7 @@ formats are in [import-export.md](import-export.md), security in
 - [Getting started](#getting-started)
 - [Sessions, groups and finding them](#sessions-groups-and-finding-them)
 - [Logins](#logins)
-- [Connections: SSH, telnet, serial, IPMI, RDP, VNC, local, jump hosts](#connections-ssh-telnet-serial-ipmi-rdp-vnc-local-jump-hosts)
+- [Connections: SSH, telnet, serial, IPMI, RDP, VNC, web, local, jump hosts](#connections-ssh-telnet-serial-ipmi-rdp-vnc-web-local-jump-hosts)
 - [Files and file servers](#files-and-file-servers)
 - [Tunnels and proxies](#tunnels-and-proxies)
 - [Working in the terminal](#working-in-the-terminal)
@@ -139,7 +139,7 @@ Hovering shows each label.
 - **Local commands** before connecting and after disconnecting (optionally
   confirmed), with `YACM_HOST`, `YACM_PORT`, `YACM_USER` and `YACM_NAME` set.
 
-## Connections: SSH, telnet, serial, IPMI, RDP, VNC, local, jump hosts
+## Connections: SSH, telnet, serial, IPMI, RDP, VNC, web, local, jump hosts
 
 - **SSH** uses an embedded client (`golang.org/x/crypto/ssh`), so it behaves
   the same on every operating system:
@@ -243,6 +243,19 @@ Hovering shows each label.
   tags, Go to session and reopening at start. Servers that offer only their own
   encrypted logins (VeNCrypt, RealVNC's RA2) need *VNC password* switched
   on; YACM says which logins the server offered.
+- **Web pages**: a session of type *Web page* opens the web page of a device
+  (a firewall, iDRAC or iLO, a wireless controller, MikroTik WebFig) in a
+  tab, shown by the system's web engine (on Linux for now; on Windows and
+  macOS *Open in browser* opens it in the browser). Each session keeps its
+  own cookies and logins in `web/` of the local data folder. A certificate
+  the computer does not trust is shown with its fingerprint, like a host
+  key, and kept in `known_certificates` once you accept it. *Fill login*
+  types the session's user name and password into the page's login form
+  without submitting it; pages that ask with a browser login window get them
+  directly. Through SSH jump hosts the page goes through a SOCKS proxy that
+  YACM runs on 127.0.0.1 over the last jump host while the tab is open; the
+  outbound proxy works too. While a dialog or a menu of YACM is open the page
+  hides, since nothing can be drawn over it.
 - **Local terminals**: a session of type *Local* opens a shell on this
   computer in a tab (PowerShell, PowerShell 7, Command Prompt, WSL or Git
   Bash on Windows; your login shell, bash, zsh or fish on macOS and Linux; or

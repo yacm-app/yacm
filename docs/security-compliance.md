@@ -28,6 +28,7 @@ YACM server, no cloud service and no account.
 | Vault key for Windows Hello / Touch ID (if turned on) | Windows: `quick-unlock` in the local data folder; macOS: login keychain | Windows: DPAPI for the current user; macOS: keychain item for this device only. Released only after Windows Hello or Touch ID confirms the user. A new master password makes it useless. |
 | Sessions, groups, credential profiles (without secrets), settings | `sessions.json` | No secrets; can be kept in version control. |
 | Trusted host keys | `known_hosts` (OpenSSH format) | Public data. |
+| Cookies and storage of web pages (web sessions) | `web/<session>` in the local data folder | As a browser profile: one per session, on this computer only. |
 | Session logs (if enabled) | `logs/` | Plain text chosen by the user; passwords, keys and SNMP communities shown by `show running-config` and similar are masked by default. |
 | Application log | `yacm.log` | Starts, errors, failed connections and imports. Never passwords or session contents. |
 | Team library files | A share, synced folder or git repository chosen by the team | Never contain secrets; each user maps the library's logins to their own credential profiles. |

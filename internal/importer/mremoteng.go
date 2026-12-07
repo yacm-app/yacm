@@ -181,8 +181,16 @@ func mrngConnection(b *builder, path []string, n *mrngNode, c mrngCrypto) {
 		if strings.EqualFold(n.attr("VNCViewOnly"), "true") {
 			ss.VNC = &store.VNCOptions{ViewOnly: true}
 		}
+	case "HTTP", "HTTPS":
+		ss.Protocol = store.ProtoWeb
+		if proto == "HTTP" {
+			ss.Web = &store.WebOptions{Scheme: "http"}
+			if ss.Port == 0 {
+				ss.Port = 80
+			}
+		}
 	default:
-		b.skip(name, n.attr("Protocol"), "only SSH, Telnet, RDP and VNC sessions are supported")
+		b.skip(name, n.attr("Protocol"), "only SSH, Telnet, RDP, VNC and web (HTTP, HTTPS) sessions are supported")
 		return
 	}
 	if ss.Port == 0 {

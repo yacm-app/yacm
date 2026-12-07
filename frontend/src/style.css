@@ -36,6 +36,7 @@
   --ipmi: #ec9bb6;
   --vnc: #8fb3e8;
   --rdp: #7fc8d8;
+  --web: #a7c97a;
   --danger: #ec7d7d;
   --ok: #7cc59a;
   --warn: #e2a64b;
@@ -73,6 +74,7 @@
   --ipmi: #b23e68;
   --vnc: #2d64b3;
   --rdp: #1d7f93;
+  --web: #4f7f1f;
   --danger: #c43c3c;
   --c-red: #c43c3c;
   --c-orange: #bf6610;
@@ -727,3 +729,16 @@ table.rules.tunnels input[type=number] { width: 100%; }
 .tree-found, .guide-found { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 0 16px 12px; }
 .guide-found { padding: 0 0 10px; }
 .tree-found .hint, .guide-found .hint { width: 100%; color: var(--muted); font-size: 13px; }
+
+/* Web tabs: a toolbar, and the page laid over .web-body by the backend. */
+.web-tab { display: flex; flex-direction: column; }
+.web-bar { display: flex; align-items: center; gap: 4px; padding: 4px 6px; border-bottom: 1px solid var(--border); background: var(--bg-panel); }
+.web-bar .icon-btn { width: 26px; height: 26px; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 4px; background: transparent; color: var(--text); cursor: pointer; }
+.web-bar .icon-btn:hover:not(:disabled) { background: var(--bg-hover, rgba(127, 127, 127, .15)); }
+.web-bar .icon-btn:disabled { opacity: .4; cursor: default; }
+.web-bar .icon-btn .icon { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.web-address { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 3px 8px; border-radius: 4px; background: var(--bg-input, var(--bg)); color: var(--muted); font-family: var(--mono, monospace); font-size: 12px; user-select: text; }
+.web-tab.loading .web-address { color: var(--text); }
+.web-body { position: relative; flex: 1; min-height: 0; }
+.web-tab.web-covered .web-body::before { content: 'The page is hidden while a dialog or menu is open.'; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--faint); font-size: 13px; }
+.port.web { color: var(--web); }
