@@ -491,7 +491,7 @@ func (a *App) run(ctx context.Context, t *tab, approveBefore bool) {
 				a.emit("tab:data", map[string]string{"tabId": t.id, "data": base64.StdEncoding.EncodeToString(chunk)})
 			}
 			t.mu.Lock()
-			eng, lf := t.engine, t.logF
+			eng, lf, ai := t.engine, t.logF, t.ai
 			t.watch.output(chunk, time.Now())
 			var plain []byte
 			if lf != nil {
@@ -509,6 +509,9 @@ func (a *App) run(ctx context.Context, t *tab, approveBefore bool) {
 			}
 			if lf != nil {
 				lf.Write(plain)
+			}
+			if ai != nil {
+				ai.feed(chunk)
 			}
 		}
 		if rerr != nil {

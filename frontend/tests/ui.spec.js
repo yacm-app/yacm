@@ -2134,3 +2134,45 @@ test('an RDP tab sends scan codes, follows the remote pointer and shares the cli
   expect(keys).toEqual([['ControlLeft', true], ['KeyC', true], ['KeyC', false], ['ControlLeft', false], ['F5', true], ['F5', false]]);
   expect(errors).toEqual([]);
 });
+
+test("AI assistants: the connector setting, a group's access, approval and the tab badge", async ({ page }) => {
+  const errors = await open(page);
+  await page.click('#btn-settings');
+  await page.getByRole('button', { name: 'Integrations', exact: true }).click();
+  await expect(page.locator('.mcp-config')).toContainText('"command": "/opt/yacm/yacm"');
+  await page.getByText('Let AI assistants connect').click();
+  await page.getByRole('button', { name: 'Copy', exact: true }).click();
+  expect(await page.evaluate(() => JSON.parse(window.__clipboard).mcpServers.yacm.args)).toEqual(['mcp']);
+  await page.getByRole('button', { name: 'Save settings' }).click();
+  const saved = await calls(page, 'SaveSettings');
+  expect(saved.at(-1).args[0].aiConnector).toBe(true);
+
+  // The group editor offers the access once the connector is on.
+  await page.locator('#tree .row', { hasText: 'DC Zagreb' }).first().click({ button: 'right' });
+  await page.getByRole('menuitem', { name: /^Edit group and defaults/ }).click();
+  const sel = page.locator('label.field', { hasText: 'AI assistants may run' }).locator('select');
+  await expect(sel.locator('option').first()).toHaveText('Same as the parent: Nothing');
+  await sel.selectOption('read');
+  await page.getByRole('button', { name: 'Save group' }).click();
+  const nodes = await calls(page, 'SaveNode');
+  expect(nodes.at(-1).args[0].aiAccess).toBe('read');
+
+  // The assistant opens a session: the UI opens a tab and says which.
+  await page.evaluate(() => window.__emit('ai:open', { id: 'o1', nodeId: 's1' }));
+  await expect.poll(async () => (await calls(page, 'AIOpened')).length).toBe(1);
+  const tabId = (await calls(page, 'Connect'))[0].args[0].tabId;
+  expect((await calls(page, 'AIOpened'))[0].args).toEqual(['o1', tabId]);
+  await page.evaluate(id => window.__emit('ai:session', { tabId: id, client: 'claude-ai', on: true }), tabId);
+  await expect(page.locator('.tab .ai-badge')).toHaveAttribute('title', 'claude-ai is working in this tab');
+
+  // Commands that need approval.
+  await page.evaluate(id => window.__emit('prompt', { id: 'a1', kind: 'aiapprove', tabId: id, session: 'core-sw1', client: 'claude-ai', commands: ['conf t', 'interface Gi1/0/1', 'shutdown'] }), tabId);
+  const dlg = page.locator('.dialog, dialog').filter({ hasText: 'Send these 3 commands to core-sw1?' }).first();
+  await expect(dlg.locator('.ai-commands')).toHaveText('conf t\ninterface Gi1/0/1\nshutdown');
+  await page.getByRole('button', { name: 'Send to the device' }).click();
+  expect((await calls(page, 'AnswerPrompt')).at(-1).args).toEqual(['a1', expect.objectContaining({ accept: true })]);
+
+  await page.evaluate(id => window.__emit('ai:session', { tabId: id, on: false }), tabId);
+  await expect(page.locator('.tab .ai-badge')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});

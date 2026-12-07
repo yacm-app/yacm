@@ -2,6 +2,8 @@
 // Update: YACM_UPDATE_TYPES=1 go test -run TestBackendTypes .
 
 export interface Backend {
+  AIConnectorInfo(): Promise<any>;
+  AIOpened(a1: string, a2: string): Promise<void>;
   About(): Promise<Record<string, any>>;
   AddTeamLibrary(a1: string): Promise<any | null>;
   AnswerPrompt(a1: string, a2: any): Promise<void>;

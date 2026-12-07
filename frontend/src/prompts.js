@@ -12,7 +12,7 @@ const open = new Map(); // prompt id -> dialog
 export function initPrompts() {
   on('prompt', p => {
     if (p.tabId) activate(p.tabId);
-    const dlg = p.kind === 'hostkey' ? hostKey(p) : p.kind === 'secret' ? secret(p) : p.kind === 'teamchange' ? teamChange(p) : questions(p);
+    const dlg = p.kind === 'hostkey' ? hostKey(p) : p.kind === 'secret' ? secret(p) : p.kind === 'teamchange' ? teamChange(p) : p.kind === 'aiapprove' ? aiApprove(p) : questions(p);
     open.set(p.id, dlg);
   });
   on('prompt:closed', id => {
@@ -48,6 +48,24 @@ function hostKey(p) {
     buttons: [
       { label: 'Cancel', onClick: () => { answered = true; answer(p.id, { accept: false }); } },
       { label: k.changed ? 'Replace key and connect' : 'Trust and connect', kind: k.changed ? 'danger' : 'primary', default: !k.changed, onClick: () => { answered = true; answer(p.id, { accept: true }); } },
+    ],
+    onClose: r => { if (!answered && r !== '__backend') answer(p.id, { accept: false }); },
+  });
+}
+
+// aiApprove asks before commands an AI assistant wants to send to a device
+// in a folder set to "with approval".
+function aiApprove(p) {
+  let answered = false;
+  return openDialog({
+    title: `Send ${p.commands.length === 1 ? 'this command' : `these ${p.commands.length} commands`} to ${p.session}?`,
+    sub: `${p.client} (AI assistant) wants to run`,
+    body: h('div', {},
+      h('div', { class: 'ai-commands', text: p.commands.join('\n') }),
+      h('p', { class: 'hint', style: { color: 'var(--muted)' }, text: 'They are typed into the tab as they are, one after the other. Only send what you would type yourself.' })),
+    buttons: [
+      { label: 'Do not send', default: true, onClick: () => { answered = true; answer(p.id, { accept: false }); } },
+      { label: 'Send to the device', kind: 'danger', onClick: () => { answered = true; answer(p.id, { accept: true }); } },
     ],
     onClose: r => { if (!answered && r !== '__backend') answer(p.id, { accept: false }); },
   });

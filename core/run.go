@@ -40,6 +40,9 @@ func Main(cfg Config) int {
 		// Linux: opens a port below 1024 for the YACM that started it.
 		return fileserver.BindHelper(os.Args[2:])
 	}
+	if len(os.Args) > 1 && os.Args[1] == mcpBridgeArg {
+		return runMCPBridge()
+	}
 	args := waitForPID(os.Args[1:])
 	loc, err := resolveDataDir()
 	if err != nil {

@@ -129,6 +129,10 @@ hardware, get the separate demo download for your system
   what you opened last. Tags, favourites and colours for production and lab.
 - **Session logs for audits**: file names from a template with the group,
   host, date and the change or ticket number YACM asks for when connecting.
+- **AI assistants with guard rails** (MCP): Claude Desktop and other MCP
+  clients open sessions in a tab you see and run show commands; other
+  commands only after you approve them, per group; no passwords handed out;
+  every action in an audit log.
 - **Import** from other programs, CSV and Excel lists and NetBox, with
   passwords moved into the vault, and folders that stay in step with NetBox
   ([details](docs/import-export.md)).

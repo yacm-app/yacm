@@ -588,6 +588,19 @@ export const paneOpeners = {};
 // ---------- public API ----------
 
 export function initTerms() {
+  // An AI assistant (the MCP connector) asks for a session in a new tab.
+  on('ai:open', async ({ id, nodeId }) => {
+    let tabId = '';
+    try { tabId = (await openSession(nodeId)) || ''; } catch { tabId = ''; }
+    api.AIOpened(id, tabId);
+  });
+  on('ai:session', ({ tabId, client, on: working }) => {
+    const t = tabs.get(tabId);
+    if (!t) return;
+    t.ai = working ? (client || 'An AI assistant') : '';
+    if (working) toast(`${t.ai} is working in ${tabName(t)}.`);
+    renderTabbar();
+  });
   on('tab:data', ({ tabId, data }) => tabs.get(tabId)?.write(b64ToBytes(data)));
   on('tab:log', ({ tabId, text }) => tabs.get(tabId)?.log(text));
   on('tab:status', st => {
@@ -1308,6 +1321,7 @@ function renderTabbar() {
       h('span', { class: `led ${t.waiting ? 'waiting' : t.state}` }),
       isTerm(t) ? portGlyph(proto, t.node.session?.local?.kind) : icon(t.kind, `port ${t.kind}`),
       h('span', { class: 'title', text: t.kind === 'terminal' ? tabName(t) : t.node.name }),
+      t.ai ? h('span', { class: 'ai-badge', title: `${t.ai} is working in this tab`, text: 'AI' }) : null,
       t.alert ? h('span', { class: 'alert-dot', title: `Alert: ${t.alert.line}`, style: { background: alertColor(t.alert.color) } }) : null,
       h('button', { class: 'close', title: `Close tab (${KEY.close})`, 'aria-label': 'Close tab', text: '×', on: { click: e => { e.stopPropagation(); requestClose(id); } } }));
     if (color) el.dataset.color = color;
