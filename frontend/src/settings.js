@@ -134,7 +134,7 @@ export async function openSettings(onApply, startTab) {
   // ---- Terminal ----
   const cos = h('input', { type: 'checkbox', checked: st.copyOnSelect, on: { change: e => (st.copyOnSelect = e.target.checked) } });
   const rc = seg([{ value: 'menu', label: 'Open a menu' }, { value: 'paste', label: 'Paste at once (PuTTY)' }], st.rightClick, v => (st.rightClick = v));
-  const mc = seg([{ value: '', label: 'Nothing' }, { value: 'selection', label: 'Paste the selection' }, { value: 'clipboard', label: 'Paste the clipboard' }], ['selection', 'clipboard'].includes(st.middleClick) ? st.middleClick : '', v => (st.middleClick = v));
+  const mc = seg([{ value: '', label: 'Nothing' }, { value: 'selection', label: 'Paste the selection' }, { value: 'clipboard', label: 'Paste the clipboard' }, { value: 'both', label: 'Both' }], ['selection', 'clipboard', 'both'].includes(st.middleClick) ? st.middleClick : '', v => (st.middleClick = v));
   const pk = seg([{ value: 'scroll', label: 'Scroll the terminal' }, { value: 'device', label: 'Send to the device' }], st.pageKeys, v => (st.pageKeys = v));
   const pd = h('input', { type: 'number', min: 0, max: 10000, step: 50, value: st.pasteDelay || 0, on: { input: e => (st.pasteDelay = Math.max(0, +e.target.value || 0)) } });
   const ren = seg([{ value: 'ask', label: 'Ask' }, { value: 'always', label: 'Always rename' }, { value: 'off', label: 'Off' }], st.hostnameRename, v => (st.hostnameRename = v));
@@ -162,7 +162,7 @@ export async function openSettings(onApply, startTab) {
     h('div', { class: 'field' }, h('span', { text: 'Right click in the terminal' }), rc,
       h('span', { class: 'hint', text: `The menu has Copy, Paste and Copy and paste, so nothing is sent by accident. With “Paste at once” a right click without a selection pastes straight away. ${IS_MAC ? '⌘V always pastes.' : 'Ctrl+Shift+V, Shift+Insert and Ctrl+V always paste.'}` })),
     h('div', { class: 'field' }, h('span', { text: 'Middle click in the terminal' }), mc,
-      h('span', { class: 'hint', text: '“The selection” is the text you last selected in any YACM terminal (as on Linux, the same on every system); “the clipboard” is what you copied. Pasting more than one line asks first.' })),
+      h('span', { class: 'hint', text: '“The selection” is the text you last selected in any YACM terminal (as on Linux, the same on every system); “the clipboard” is what you copied. “Both”: a middle click pastes the selection, Shift + middle click the clipboard (and so does a middle click before anything was selected). Pasting more than one line asks first.' })),
     field('Pause between pasted lines, in ms (0 = none)', pd, 'For slow consoles. Each session can set its own value. Pasting more than one line always asks first.'),
   ];
   const connections = () => [
