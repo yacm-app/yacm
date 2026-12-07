@@ -1437,6 +1437,38 @@ test('the session list has its own size: Ctrl + wheel over it, Ctrl +/-/0 while 
   expect(errors).toEqual([]);
 });
 
+test('middle click "Both": the clipboard before anything is selected and with Shift, else the selection', async ({ page }) => {
+  const errors = await open(page, { settings: { middleClick: 'both' } });
+  const [id] = await connectTabs(page, ['core-sw1']);
+  await page.evaluate(i => window.__emit('tab:data', { tabId: i, data: btoa('R1#show clock\r\n12:00:01 CET\r\nR1#') }), id);
+  const body = page.locator('.term:not([hidden]) .term-body');
+  const box = await body.boundingBox();
+  const since = async n => (await calls(page, 'Write')).slice(n).map(c => c.args[1]).join('');
+  await page.evaluate(() => { window.__clipboard = 'from clipboard'; });
+  // Nothing selected yet: the clipboard.
+  let n = (await calls(page, 'Write')).length;
+  await page.mouse.click(box.x + 200, box.y + 200, { button: 'middle' });
+  await expect.poll(() => since(n)).toBe('from clipboard');
+  // Select "show clock": now the selection, and Shift the clipboard.
+  await page.mouse.move(box.x + 30, box.y + 10);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 100, box.y + 10, { steps: 5 });
+  await page.mouse.up();
+  n = (await calls(page, 'Write')).length;
+  await page.mouse.click(box.x + 200, box.y + 200, { button: 'middle' });
+  await expect.poll(() => since(n)).toMatch(/how/);
+  n = (await calls(page, 'Write')).length;
+  await page.keyboard.down('Shift');
+  await page.mouse.click(box.x + 200, box.y + 200, { button: 'middle' });
+  await page.keyboard.up('Shift');
+  await expect.poll(() => since(n)).toBe('from clipboard');
+  // The setting shows as Both.
+  await page.locator('#btn-settings').click();
+  await page.getByRole('button', { name: 'Terminal', exact: true }).click();
+  await expect(page.getByRole('radio', { name: 'Both' })).toBeChecked();
+  expect(errors).toEqual([]);
+});
+
 test('a middle click pastes the last selection or the clipboard, as set, and nothing by default', async ({ page }) => {
   const errors = await open(page);
   const [id] = await connectTabs(page, ['core-sw1']);
