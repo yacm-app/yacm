@@ -53,6 +53,7 @@ dependencies must be permissively licensed (`tools/licensecheck`).
   (`appVersion`). The methods bound to the frontend
   (`window.go.core.App`) live in `core/app*.go`: `app.go` (App, startup, lifecycle),
   `app_vault.go`, `app_tree.go` (sessions, profiles, settings),
+  `app_quickunlock.go` (Windows Hello / Touch ID unlock),
   `app_import.go` (foreign and .yacm import, export), `app_lists.go`
   (CSV/Excel, NetBox), `app_sessions.go` (connect, run loop, terminal I/O),
   `app_prompts.go`, `app_misc.go` (dialogs, About), `app_files.go` (file
@@ -68,7 +69,9 @@ dependencies must be permissively licensed (`tools/licensecheck`).
   (`YACM_UPDATE_TYPES=1 go test -run TestBackendTypes ./core` after adding one).
 - `internal/store` sessions, groups, credential profiles, inheritance
   (`Effective`), settings; `internal/vault` Argon2id (or PBKDF2-SHA256,
-  read by every build) + AES-GCM secrets;
+  read by every build) + AES-GCM secrets; `internal/quickunlock` (vault key
+  in DPAPI with Windows Hello through WinRT vtables, or the macOS keychain
+  with LocalAuthentication through cgo);
   `internal/sshconn`, `telnet`, `serialconn`, `expect` (automation rules);
   `internal/rfb` (VNC client), `internal/rdp` (RDP client: TLS, CredSSP/NTLMv2,
   licensing, bitmaps with interleaved RLE, pointer, clipboard);

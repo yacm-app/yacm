@@ -78,6 +78,7 @@ type App struct {
 
 	store *store.Store
 	vault *vault.Vault
+	quick quickState // Windows Hello / Touch ID (app_quickunlock.go)
 	kh    *sshconn.KnownHosts
 
 	tabsMu sync.Mutex

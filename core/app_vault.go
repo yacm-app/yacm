@@ -36,6 +36,9 @@ func (a *App) UnlockVault(password string) error {
 	if errors.Is(err, vault.ErrWrongPassword) {
 		time.Sleep(700 * time.Millisecond)
 	}
+	if err == nil && a.quick.stale.Load() {
+		a.keepQuickKey()
+	}
 	return err
 }
 
@@ -50,6 +53,7 @@ func (a *App) ChangeMasterPassword(oldPw, newPw string) error {
 	if err := a.vault.ChangePassword(oldPw, newPw); err != nil {
 		return err
 	}
+	a.keepQuickKey() // the key changed with the password
 	a.rekeyWG.Add(1)
 	go func() {
 		defer a.rekeyWG.Done()
