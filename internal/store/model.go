@@ -541,7 +541,9 @@ type Settings struct {
 	// TreeSize is the size of the session list in percent (0 = 100).
 	TreeSize int `json:"treeSize,omitempty"`
 	// MiddleClick in the terminal: "" (nothing), "selection" (pastes what
-	// was last selected in a YACM terminal) or "clipboard".
+	// was last selected in a YACM terminal), "clipboard", or "both" (the
+	// selection; with Shift, or before anything was selected, the
+	// clipboard).
 	MiddleClick string `json:"middleClick,omitempty"`
 	// HostnameRename: when the device prompt shows a hostname different
 	// from the session name: "ask" (default), "always" rename, or "off".

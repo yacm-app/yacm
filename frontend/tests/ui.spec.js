@@ -1437,6 +1437,38 @@ test('the session list has its own size: Ctrl + wheel over it, Ctrl +/-/0 while 
   expect(errors).toEqual([]);
 });
 
+test('middle click "Both": the clipboard before anything is selected and with Shift, else the selection', async ({ page }) => {
+  const errors = await open(page, { settings: { middleClick: 'both' } });
+  const [id] = await connectTabs(page, ['core-sw1']);
+  await page.evaluate(i => window.__emit('tab:data', { tabId: i, data: btoa('R1#show clock\r\n12:00:01 CET\r\nR1#') }), id);
+  const body = page.locator('.term:not([hidden]) .term-body');
+  const box = await body.boundingBox();
+  const since = async n => (await calls(page, 'Write')).slice(n).map(c => c.args[1]).join('');
+  await page.evaluate(() => { window.__clipboard = 'from clipboard'; });
+  // Nothing selected yet: the clipboard.
+  let n = (await calls(page, 'Write')).length;
+  await page.mouse.click(box.x + 200, box.y + 200, { button: 'middle' });
+  await expect.poll(() => since(n)).toBe('from clipboard');
+  // Select "show clock": now the selection, and Shift the clipboard.
+  await page.mouse.move(box.x + 30, box.y + 10);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 100, box.y + 10, { steps: 5 });
+  await page.mouse.up();
+  n = (await calls(page, 'Write')).length;
+  await page.mouse.click(box.x + 200, box.y + 200, { button: 'middle' });
+  await expect.poll(() => since(n)).toMatch(/how/);
+  n = (await calls(page, 'Write')).length;
+  await page.keyboard.down('Shift');
+  await page.mouse.click(box.x + 200, box.y + 200, { button: 'middle' });
+  await page.keyboard.up('Shift');
+  await expect.poll(() => since(n)).toBe('from clipboard');
+  // The setting shows as Both.
+  await page.locator('#btn-settings').click();
+  await page.getByRole('button', { name: 'Terminal', exact: true }).click();
+  await expect(page.getByRole('radio', { name: 'Both' })).toBeChecked();
+  expect(errors).toEqual([]);
+});
+
 test('a middle click pastes the last selection or the clipboard, as set, and nothing by default', async ({ page }) => {
   const errors = await open(page);
   const [id] = await connectTabs(page, ['core-sw1']);
@@ -2132,6 +2164,46 @@ test('an RDP tab sends scan codes, follows the remote pointer and shares the cli
   await page.keyboard.press('F5');
   const keys = (await calls(page, 'DesktopKey')).map(c => c.args.slice(1, 2).concat(c.args[3]));
   expect(keys).toEqual([['ControlLeft', true], ['KeyC', true], ['KeyC', false], ['ControlLeft', false], ['F5', true], ['F5', false]]);
+  expect(errors).toEqual([]);
+});
+
+test('Windows Hello: turned on in Settings', async ({ page }) => {
+  const errors = await open(page, { quick: true });
+  await page.click('#btn-settings');
+  await page.getByRole('button', { name: 'Security', exact: true }).click();
+  await page.getByText('Unlock the vault with Windows Hello').click();
+  await expect(page.getByText('Turned on. YACM asks for Windows Hello when it starts.')).toBeVisible();
+  expect((await calls(page, 'EnableQuickUnlock')).length).toBe(1);
+  expect(errors).toEqual([]);
+});
+
+/** Opens the page with the vault locked (the tree waits behind the lock screen). */
+async function openLocked(page, cfg) {
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  await page.addInitScript(c => { window.__mockConfig = c; }, { ...cfg, vaultLocked: true, quickEnabled: true });
+  await page.addInitScript(mock);
+  await page.goto('/');
+  return errors;
+}
+
+test('Windows Hello is asked at start and unlocks the vault', async ({ page }) => {
+  const errors = await openLocked(page, { quick: true });
+  await expect(page.locator('#tree .row').first()).toBeVisible();
+  await expect(page.locator('.lock')).toHaveCount(0);
+  expect((await calls(page, 'QuickUnlockVault')).length).toBe(1);
+  expect(errors).toEqual([]);
+});
+
+test('Windows Hello canceled: the button stays and the master password unlocks', async ({ page }) => {
+  const errors = await openLocked(page, { quick: 'cancel' });
+  const lock = page.locator('.lock');
+  await expect(lock).toContainText('Canceled: enter the master password, or try again');
+  await expect(lock.getByRole('button', { name: 'Unlock with Windows Hello' })).toBeVisible();
+  await lock.locator('input[type=password]').fill('master-pw-123');
+  await lock.getByRole('button', { name: 'Unlock', exact: true }).click();
+  await expect(lock).toHaveCount(0);
+  await expect(page.locator('#tree .row').first()).toBeVisible();
   expect(errors).toEqual([]);
 });
 

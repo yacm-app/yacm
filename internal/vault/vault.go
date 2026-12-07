@@ -193,23 +193,62 @@ func (v *Vault) Create(password string) error {
 	return v.sealLocked()
 }
 
-// Unlock decrypts the vault file.
-func (v *Vault) Unlock(password string) error {
+func (v *Vault) readFile() (fileFormat, error) {
+	var f fileFormat
 	raw, err := os.ReadFile(v.path)
 	if err != nil {
-		return err
+		return f, err
 	}
-	var f fileFormat
 	if err := json.Unmarshal(raw, &f); err != nil {
-		return ErrWrongPassword
+		return f, ErrWrongPassword
 	}
 	if f.V != formatVersion {
-		return fmt.Errorf("unsupported vault version %d", f.V)
+		return f, fmt.Errorf("unsupported vault version %d", f.V)
+	}
+	return f, nil
+}
+
+// Unlock decrypts the vault file.
+func (v *Vault) Unlock(password string) error {
+	f, err := v.readFile()
+	if err != nil {
+		return err
 	}
 	key, err := derive(password, f.KDF)
 	if err != nil {
 		return err
 	}
+	return v.openWith(f, key)
+}
+
+// UnlockWithKey decrypts the vault file with a key Key returned earlier
+// (kept by Windows Hello or Touch ID). ErrWrongPassword: the key no longer
+// fits (the master password was changed, perhaps on another computer).
+func (v *Vault) UnlockWithKey(key []byte) error {
+	f, err := v.readFile()
+	if err != nil {
+		return err
+	}
+	if len(key) != keyLen {
+		return ErrWrongPassword
+	}
+	return v.openWith(f, append([]byte(nil), key...))
+}
+
+// Key returns a copy of the key of the unlocked vault: whoever has it opens
+// the vault file until the master password changes. Keep it only in the
+// system's key store.
+func (v *Vault) Key() ([]byte, error) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if v.key == nil {
+		return nil, ErrLocked
+	}
+	return append([]byte(nil), v.key...), nil
+}
+
+// openWith decrypts f with key and keeps both; key is wiped on failure.
+func (v *Vault) openWith(f fileFormat, key []byte) error {
 	aad, _ := json.Marshal(f.header)
 	plain, err := open(key, f.Nonce, f.CT, aad)
 	if err != nil {

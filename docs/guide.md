@@ -27,6 +27,14 @@ characters). It encrypts every password and passphrase you save; it is never
 stored, and without it the saved passwords cannot be recovered. *Set up
 later* starts without a vault; YACM then asks for passwords when connecting.
 
+On Windows and macOS the vault can also open with **Windows Hello** or
+**Touch ID** (Settings > Security > *Unlock the vault with Windows Hello*).
+Windows (encrypted for your user with DPAPI) or the Mac's keychain keeps the
+vault key on this computer, and Hello or Touch ID confirms each unlock; at
+start YACM asks by itself, after the auto-lock on a click. The master
+password keeps working. After a new master password, Hello or Touch ID needs
+the new password once on each computer.
+
 The welcome screen offers three ways in:
 
 - **Import your sessions** from SecureCRT, Xshell, MobaXterm, mRemoteNG,
@@ -591,6 +599,11 @@ reported as described in [SECURITY.md](../SECURITY.md).
   made with PBKDF2-HMAC-SHA256 (at least 600,000 iterations) opens too. The
   file header is authenticated, so the key derivation parameters cannot be
   downgraded. The vault is never written in clear text.
+- With Windows Hello or Touch ID turned on, the vault key is kept on that
+  computer only: on Windows encrypted with DPAPI for your user in
+  `quick-unlock` in the local data folder, on macOS in the login keychain
+  (this device only). Hello or Touch ID confirms every use. Turning it off
+  deletes the key; a new master password makes the kept key useless.
 - `sessions.json` holds no secrets and can be backed up or put under version
   control. Team library files hold no secrets either and cannot make YACM run
   local commands.
