@@ -670,6 +670,7 @@ ul.summary { margin: 4px 0 10px; padding-left: 20px; }
 .srv-row.on { border-color: color-mix(in srgb, var(--ok) 55%, var(--line)); }
 .srv-name { display: flex; align-items: center; gap: 8px; cursor: pointer; }
 .srv-port { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; }
+.srv-port.srv-data { margin-top: 6px; }
 .port-input { width: 72px; padding: 3px 5px; }
 .srv-info { font-size: 13px; line-height: 1.45; }
 .srv-login code { font-family: var(--mono); background: var(--bg-panel); padding: 1px 5px; border-radius: 3px; user-select: all; }

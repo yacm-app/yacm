@@ -397,9 +397,11 @@ export async function openServers({ tabId } = {}) {
       sw.addEventListener('change', () => toggle(k.kind, sw.checked));
       return h('div', { class: `srv-row${st.running ? ' on' : ''}` },
         h('label', { class: 'srv-name' }, sw, h('b', { text: k.label })),
-        h('label', { class: 'srv-port' }, 'Port ', ports[k.kind], k.kind === 'ftp' ? h('span', { style: { marginLeft: '8px' } }, 'Data ', pasv) : null),
+        h('label', { class: 'srv-port' }, 'Port ', ports[k.kind]),
         h('div', { class: 'srv-info' },
           st.running ? h('span', { class: 'ok-text', text: `Running on ${st.bind || 'all addresses'}, port ${st.port}${st.allow?.length ? `, only for ${st.allow.join(', ')}` : ''}${st.stopsAt ? `; switches off at ${new Date(st.stopsAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} unless used` : ''}` }) : h('span', { class: 'hint', text: k.note }),
+          // FTP data ports: under the note, the port column has no room.
+          k.kind === 'ftp' ? h('label', { class: 'srv-port srv-data' }, 'Data ports ', pasv, h('span', { class: 'hint', text: 'empty: any free port' })) : null,
           st.running && (k.kind === 'scp' || k.kind === 'ftp') ? h('div', { class: 'srv-login' }, 'Login ', h('code', { text: st.user }), ' password ', h('code', { text: st.password }),
             h('button', { type: 'button', class: 'text-btn', text: 'Copy password', on: { click: () => navigator.clipboard?.writeText(st.password).catch(() => {}) } }),
             k.kind === 'scp' ? h('div', { class: 'hint', text: `Host key ${st.hostKey}` }) : h('div', { class: 'hint', text: `Not encrypted.${st.passivePorts ? ` Data ports ${st.passivePorts}.` : ''}` })) : null));
