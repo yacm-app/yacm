@@ -417,7 +417,8 @@ func (a *App) checkCertificate(ctx context.Context, t *tab, node *store.Node, ce
 	if known == fp {
 		return nil
 	}
-	info := sshconn.HostKeyInfo{Host: host, KeyType: "TLS certificate of the RDP server (" + cert.Subject.CommonName + ")", Fingerprint: fp, Changed: known != ""}
+	server := strings.ToUpper(string(ss.Protocol)) + " server" // RDP, VNC (VeNCrypt)
+	info := sshconn.HostKeyInfo{Host: host, KeyType: "TLS certificate of the " + server + " (" + cert.Subject.CommonName + ")", Fingerprint: fp, Changed: known != ""}
 	if known != "" {
 		info.KnownKeys, info.KnownSources = []string{known}, []string{"known_certificates"}
 	}
@@ -426,7 +427,7 @@ func (a *App) checkCertificate(ctx context.Context, t *tab, node *store.Node, ce
 		return err
 	}
 	if !ok {
-		return errors.New("the RDP server's certificate was not accepted")
+		return errors.New("the " + server + "'s certificate was not accepted")
 	}
 	return a.certs().trust(host, fp)
 }

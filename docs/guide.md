@@ -230,8 +230,14 @@ Hovering shows each label.
   (which asks for the Mac's user name too). The port is 5900 plus the
   display number. The password is kept in the vault or asked for, and asked
   again if the server refuses it. The connection can go through SSH jump
-  hosts (encrypted up to the jump host) or the outbound proxy; on its own,
-  VNC is not encrypted, as the status bar says. The desktop shrinks to fit
+  hosts (encrypted up to the jump host) or the outbound proxy. When the
+  server offers VeNCrypt with a certificate (X.509: TigerVNC with
+  `-X509Cert`, Proxmox and other hypervisors), YACM uses it: the connection
+  is TLS, the certificate is shown once with its fingerprint to accept and
+  kept in `known_certificates`, and the login inside it is none, the VNC
+  password, or a user name and password. VeNCrypt with anonymous TLS
+  (TLSVnc and the like) is not supported; YACM then logs in another way the
+  server offers. Otherwise VNC is not encrypted, as the status bar says. The desktop shrinks to fit
   the tab or shows at its own size with scroll bars (*Edit > Connection*, or
   *Own size* / *Fit* in the status bar). Keys and the mouse go to the remote
   desktop, except YACM's own shortcuts; *Send* in the status bar has
@@ -240,8 +246,8 @@ Hovering shows each label.
   clipboard does not reach. Text copied on the remote desktop lands on this
   computer's clipboard. *View only* sends nothing; *Disconnect other
   viewers* asks the server for the desktop alone. VNC sessions take part in
-  tags, Go to session and reopening at start. Servers that offer only their own
-  encrypted logins (VeNCrypt, RealVNC's RA2) need *VNC password* switched
+  tags, Go to session and reopening at start. Servers that offer only
+  RealVNC's RA2 or VeNCrypt with anonymous TLS need *VNC password* switched
   on; YACM says which logins the server offered.
 - **Web pages**: a session of type *Web page* opens the web page of a device
   (a firewall, iDRAC or iLO, a wireless controller, MikroTik WebFig) in a
