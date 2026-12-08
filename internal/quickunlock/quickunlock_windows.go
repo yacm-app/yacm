@@ -205,7 +205,7 @@ var (
 	procGetWindowThreadProcessId = user32.NewProc("GetWindowThreadProcessId")
 
 	// Windows.Security.Credentials.UI.IUserConsentVerifierStatics
-	iidUserConsentVerifierStatics = windows.GUID{Data1: 0xAF4F3F91, Data2: 0x564C, Data3: 0x4DDC, Data4: [8]byte{0xB8, 0xB8, 0x97, 0x34, 0x47, 0x62, 0x7C, 0x65}}
+	iidUserConsentVerifierStatics = windows.GUID{Data1: 0xAF4F3F91, Data2: 0x564C, Data3: 0x4DDC, Data4: [8]byte{0xB8, 0xB5, 0x97, 0x34, 0x47, 0x62, 0x7C, 0x65}}
 	// IUserConsentVerifierInterop (userconsentverifierinterop.h)
 	iidUserConsentVerifierInterop = windows.GUID{Data1: 0x39E050C3, Data2: 0x4E74, Data3: 0x441A, Data4: [8]byte{0x8D, 0xC0, 0xB8, 0x11, 0x04, 0xDF, 0x94, 0x9C}}
 	// IAsyncOperation<UserConsentVerificationResult>

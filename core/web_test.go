@@ -47,3 +47,11 @@ func TestWebSessionStore(t *testing.T) {
 		t.Fatalf("ssh kept web settings: %v %+v", err, n.Session.Web)
 	}
 }
+
+func TestOpenInBrowserTakesWebAddressesOnly(t *testing.T) {
+	for _, u := range []string{"ftp://10.0.0.1/", "javascript:alert(1)", "file:///etc/passwd", "https://", "10.0.0.1"} {
+		if err := openInBrowser(u); err == nil {
+			t.Errorf("%q opened", u)
+		}
+	}
+}

@@ -163,7 +163,7 @@ export async function openSettings(onApply, startTab) {
     h('div', { class: 'field' }, h('span', { text: 'Right click in the terminal' }), rc,
       h('span', { class: 'hint', text: `The menu has Copy, Paste and Copy and paste, so nothing is sent by accident. With “Paste at once” a right click without a selection pastes straight away. ${IS_MAC ? '⌘V always pastes.' : 'Ctrl+Shift+V, Shift+Insert and Ctrl+V always paste.'}` })),
     h('div', { class: 'field' }, h('span', { text: 'Middle click in the terminal' }), mc,
-      h('span', { class: 'hint', text: '“The selection” is the text you last selected in any YACM terminal (as on Linux, the same on every system); “the clipboard” is what you copied. “Both”: a middle click pastes the selection, Shift + middle click the clipboard (and so does a middle click before anything was selected). Pasting more than one line asks first.' })),
+      h('span', { class: 'hint', text: '“The selection” is the text you last selected in any YACM terminal (as on Linux, the same on every system); “the clipboard” is what you copied. “Both”: a middle click pastes the selection, Shift + middle click the clipboard (and so does a middle click before anything was selected); with Copy selected text automatically on, the two are the same text. Pasting more than one line asks first.' })),
     field('Pause between pasted lines, in ms (0 = none)', pd, 'For slow consoles. Each session can set its own value. Pasting more than one line always asks first.'),
   ];
   const connections = () => [
@@ -357,7 +357,7 @@ export async function openSettings(onApply, startTab) {
     hint('Lets an AI assistant on this computer (Claude Desktop or another MCP client) use your sessions: list them, open one in a tab you can see, run show commands and read the output. It never sees passwords; secrets in the output are masked. Each group decides what the assistant may do there (Edit group > AI assistants): nothing (the default), show commands only, or other commands after you approve each one. Every action is written to the audit log.'),
     check('Let AI assistants connect', h('input', { type: 'checkbox', checked: !!st.aiConnector, on: { change: e => (st.aiConnector = e.target.checked) } }),
       'Only programs on this computer, through the command below. Nothing listens on the network.'),
-    h('p', { class: 'lead', style: { marginBottom: '0' }, text: 'Add this to the assistant’s MCP configuration (for Claude Desktop: Settings > Developer > Edit Config):' }),
+    h('p', { class: 'lead', style: { marginBottom: '0' }, text: 'Add this to the assistant’s MCP configuration. Claude Desktop: Settings > Developer > Edit Config shows the file claude_desktop_config.json; open it in a text editor, paste this in (if the file already has "mcpServers", add only the "yacm" entry to it), save, and quit and start Claude Desktop again.' }),
     h('div', { class: 'with-btn', style: { alignItems: 'flex-start' } },
       h('div', { class: 'mcp-config', style: { flex: '1' }, text: mcpConfig() }),
       h('button', { type: 'button', class: 'btn small', text: 'Copy', on: { click: () => { runtime.copy(mcpConfig()); toast('Copied.'); } } })),
