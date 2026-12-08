@@ -37,7 +37,23 @@
     for (const n of nodes) for (const name of n.session?.clusters || []) c[name] = (c[name] || 0) + 1;
     return c;
   };
+  // Session logs: one of core-sw1 being written, one older, one not matched.
+  const logLines = Array.from({ length: 50000 }, (_, i) => (i === 41000 ? 'core-sw1#show interfaces status err-disabled' : `line ${i + 1} %LINK-3-UPDOWN: Interface Gi1/0/${i % 48}, changed state to up`));
+  let logs = [
+    { id: 'L1', sessionId: 's1', session: 'DC Zagreb / core-sw1', exists: true, file: '/data/logs/DC Zagreb/core-sw1_2026-12-08_10-00-00.log', start: '2026-12-08T10:00:00Z', end: '0001-01-01T00:00:00Z', host: '10.0.0.1', protocol: 'ssh', user: 'admin', ticket: 'CHG42', computer: 'pc', size: 3200000, missing: false, live: true, byName: false, clear: false },
+    { id: 'L2', sessionId: 's2', session: 'DC Zagreb / core-sw2', exists: true, file: '/data/logs/DC Zagreb/core-sw2_2026-12-01_09-00-00.log', start: '2026-12-01T09:00:00Z', end: '2026-12-01T09:42:00Z', host: '10.0.0.2', protocol: 'ssh', user: 'admin', ticket: '', computer: 'pc', size: 1200, missing: false, live: false, byName: false, clear: false },
+    { id: 'L3', sessionId: '', session: '', exists: false, file: '/data/logs/edge-old_20250101-101010.log', start: '2025-01-01T10:10:10Z', end: '2025-01-01T10:20:10Z', host: '', protocol: '', user: '', ticket: '', computer: '', size: 900, missing: false, live: false, byName: true, clear: false },
+  ];
   const impl = {
+    SessionLogs: f => structuredClone(logs.filter(l => !f.sessionId || l.sessionId === f.sessionId).filter(l => !f.folderId || ['s1', 's2'].includes(l.sessionId))),
+    SessionLogOpen: () => ({ lines: logLines.length, size: 3200000, live: true }),
+    SessionLogLines: (id, from, n) => logLines.slice(from, from + n),
+    SessionLogFind: (id, q) => logLines.flatMap((l, i) => (l.includes(q) ? [i] : [])),
+    SessionLogSearch: q => (q === 'err-disabled' ? [{ id: 'L1', count: 1 }] : []),
+    SessionLogMatch: (id, sid) => { const l = logs.find(x => x.id === id); Object.assign(l, { sessionId: sid, exists: true, session: nodes.find(n => n.id === sid).name }); },
+    SessionLogForget: id => { logs = logs.filter(x => x.id !== id); },
+    SessionLogText: () => 'line 1\nline 2\n',
+    TabLog: () => cfg.tabLog || '',
     GetState: () => ({ nodes: structuredClone(nodes), settings: structuredClone(settings), clusters: clusters(), credentials: [], teamSnippets: cfg.teamSnippets || [], teamLibraries: [] }),
     GetVaultStatus: () => ({ exists: true, unlocked: !vault.locked, secrets: 0, dataDir: '/data' }),
     UnlockVault: pw => { if (pw === 'wrong') throw new Error('wrong master password or damaged vault'); vault.locked = false; },

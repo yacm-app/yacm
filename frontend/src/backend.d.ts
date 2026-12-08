@@ -142,6 +142,17 @@ export interface Backend {
   SendText(a1: string[], a2: string, a3: boolean, a4: boolean): Promise<void>;
   SessionAddresses(a1: string[]): Promise<string[]>;
   SessionCommandToFile(a1: string, a2: string, a3: string): Promise<string>;
+  SessionLogFind(a1: string, a2: string, a3: boolean, a4: boolean): Promise<number[]>;
+  SessionLogForget(a1: string): Promise<void>;
+  SessionLogLines(a1: string, a2: number, a3: number): Promise<string[]>;
+  SessionLogMatch(a1: string, a2: string): Promise<void>;
+  SessionLogOpen(a1: string): Promise<any>;
+  SessionLogReveal(a1: string): Promise<void>;
+  SessionLogSaveAs(a1: string): Promise<string>;
+  SessionLogSearch(a1: string, a2: string[], a3: boolean, a4: boolean): Promise<any[]>;
+  SessionLogSearchStop(): Promise<void>;
+  SessionLogText(a1: string): Promise<string>;
+  SessionLogs(a1: any): Promise<any[]>;
   SessionsUnder(a1: string[]): Promise<string[]>;
   SetChildOrder(a1: string, a2: string[]): Promise<void>;
   SetExpanded(a1: string, a2: boolean): Promise<void>;
@@ -150,6 +161,7 @@ export interface Backend {
   StopEditingTeamLibrary(a1: string, a2: boolean): Promise<void>;
   StopExpect(a1: string): Promise<void>;
   StopWaiting(a1: string): Promise<void>;
+  TabLog(a1: string): Promise<string>;
   TakeOverDataFolder(): Promise<void>;
   TakeTeamChanges(): Promise<any[]>;
   TeamLibraries(): Promise<any[]>;
