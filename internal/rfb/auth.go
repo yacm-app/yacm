@@ -201,25 +201,29 @@ func (c *Client) veNCrypt(ctx context.Context, cfg Config) error {
 	if ok[0] != 1 {
 		return errors.New("the VNC server refused the TLS login it offered")
 	}
+	// VNC servers use their own certificates: the caller trusts one on first
+	// use, below, like RDP (VeNCrypt is only chosen with that check).
+	trustOnFirstUse := cfg.Certificate != nil
 	tc := tls.Client(c.nc, &tls.Config{
-		InsecureSkipVerify: true, // checked below, by the caller (servers use their own certificates)
+		InsecureSkipVerify: trustOnFirstUse,
 		MinVersion:         tls.VersionTLS12,
 	})
 	if err := tc.HandshakeContext(ctx); err != nil {
 		return fmt.Errorf("TLS with the VNC server: %w", err)
 	}
-	// Nothing is sent before the caller trusts the certificate (first use,
-	// like RDP).
-	// The connection is closed under TLS: a close_notify would wait for a
-	// server that is already writing.
+	// Nothing is sent before the certificate is trusted. A refused one closes
+	// the connection under TLS: a close_notify would wait for a server that
+	// is already writing.
 	cs := tc.ConnectionState()
 	if len(cs.PeerCertificates) == 0 {
 		c.nc.Close()
 		return errors.New("the VNC server sent no certificate")
 	}
-	if err := cfg.Certificate(cs.PeerCertificates[0]); err != nil {
-		c.nc.Close()
-		return err
+	if trustOnFirstUse {
+		if err := cfg.Certificate(cs.PeerCertificates[0]); err != nil {
+			c.nc.Close()
+			return err
+		}
 	}
 	c.nc, c.r, c.TLS = tc, bufio.NewReaderSize(tc, 64<<10), true
 	switch pick {
