@@ -30,6 +30,7 @@ YACM server, no cloud service and no account.
 | Trusted host keys | `known_hosts` (OpenSSH format) | Public data. |
 | Cookies and storage of web pages (web sessions) | `web/<session>` in the local data folder | As a browser profile: one per session, on this computer only. |
 | Session logs (if enabled) | `logs/` | Plain text chosen by the user; passwords, keys and SNMP communities shown by `show running-config` and similar are masked by default. |
+| List of session logs | `session-logs.json` | Which session wrote which log file, when, to which address, as which user and with which change number. Never what the logs contain. |
 | Application log | `yacm.log` | Starts, errors, failed connections and imports. Never passwords or session contents. |
 | Team library files | A share, synced folder or git repository chosen by the team | Never contain secrets; each user maps the library's logins to their own credential profiles. |
 | Exports (`.yacm`) | Where the user saves them | Secrets only under a separate export password (same encryption as the vault). |
@@ -121,6 +122,9 @@ folder.
 
 - Per-session logs with timestamps and a file name template that can carry
   the change or ticket number of the work (`{ticket}`).
+- The logs can be listed and read in YACM: by session or group, by change
+  number, user or address, and by text inside them, which helps a review of
+  who did what on which device.
 - An application log of starts, failed connections, imports and errors.
 - An audit log of everything an AI assistant does through the AI connector
   (`mcp-audit.log`): the sessions it opened, each command, and whether it was
@@ -195,7 +199,7 @@ replace the organisation's own controls.
 
 | Requirement | How YACM helps |
 |---|---|
-| 2.2.7 Non-console administrative access is encrypted | SSH with strong cryptography; RDP over TLS with the server certificate checked; telnet and VNC (marked as not encrypted) only where the user chooses them, and both can go through SSH jump hosts. |
+| 2.2.7 Non-console administrative access is encrypted | SSH with strong cryptography; RDP, and VNC where the server offers VeNCrypt with a certificate, over TLS with the server certificate checked; telnet and unencrypted VNC (marked as not encrypted) only where the user chooses them, and both can go through SSH jump hosts. |
 | 8.2.8 Re-authenticate after 15 minutes idle | Saved passwords lock after 15 idle minutes by default. Open sessions need the master password again when *While YACM is locked, open sessions* is set to *Need the master password to go on* (or *Are closed…*); with the default they rely on the operating system's screen lock. |
 | 8.3.2 Strong cryptography for authentication factors in transmission and storage | Vault encryption, SSH. |
 | 8.3.6 Passwords at least 12 characters | Minimum for the master and export passwords. |

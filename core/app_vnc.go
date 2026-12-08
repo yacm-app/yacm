@@ -5,6 +5,7 @@ package core
 
 import (
 	"context"
+	"crypto/x509"
 	"errors"
 	"fmt"
 	"image"
@@ -74,6 +75,7 @@ func (a *App) connectVNC(ctx context.Context, t *tab, node *store.Node, eff *sto
 	pass := a.secret(eff.PasswordKey)
 	user := eff.User
 	key := a.savableKey(node, eff.PasswordKey)
+	noTLS := false // the server has VeNCrypt only with anonymous TLS
 	for try := 0; ; try++ {
 		nc, via, err := a.dialDesktop(ctx, t, node, eff, timeout, "VNC")
 		if err != nil {
@@ -83,7 +85,7 @@ func (a *App) connectVNC(ctx context.Context, t *tab, node *store.Node, eff *sto
 		var save bool
 		creds := func(ctx context.Context, needUser bool) (string, string, error) {
 			if needUser && user == "" {
-				u, _, err := p.Secret(ctx, sshconn.SecretRequest{Kind: "username", Title: "User name", Message: fmt.Sprintf("User on %s (macOS Screen Sharing)", ss.Host)})
+				u, _, err := p.Secret(ctx, sshconn.SecretRequest{Kind: "username", Title: "User name", Message: fmt.Sprintf("User on %s", ss.Host)})
 				if err != nil {
 					return "", "", err
 				}
@@ -106,8 +108,16 @@ func (a *App) connectVNC(ctx context.Context, t *tab, node *store.Node, eff *sto
 			return user, pass, nil
 		}
 		hctx, cancel := context.WithTimeout(ctx, 2*time.Minute) // time to type a password
-		c, err := rfb.Connect(hctx, nc, rfb.Config{Credentials: creds, Exclusive: opts.Exclusive})
+		c, err := rfb.Connect(hctx, nc, rfb.Config{Credentials: creds, Exclusive: opts.Exclusive, NoVeNCrypt: noTLS,
+			Certificate: func(cert *x509.Certificate) error { return a.checkCertificate(ctx, t, node, cert) }})
 		cancel()
+		if errors.Is(err, rfb.ErrAnonTLS) && !noTLS {
+			nc.Close()
+			a.tabLog(t, "%v; connecting again without it", err)
+			noTLS = true
+			try--
+			continue
+		}
 		if err == nil {
 			if asked && save && key != "" {
 				_ = a.vault.Set(key, pass)
@@ -141,7 +151,7 @@ func (a *App) runVNC(ctx context.Context, t *tab, node *store.Node, eff *store.E
 	c.OnCutText = func(s string) { a.emit("desktop:clipboard", map[string]string{"tabId": t.id, "text": s}) }
 	c.OnBell = func() { a.emit("desktop:bell", map[string]string{"tabId": t.id}) }
 	summary := fmt.Sprintf("VNC %s · %s", c.Version, c.Auth)
-	if c.Auth == "VNC password" || c.Auth == "no password" {
+	if !c.TLS && (c.Auth == "VNC password" || c.Auth == "no password") {
 		summary += " · no encryption"
 	}
 	if via != "" {

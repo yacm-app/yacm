@@ -335,6 +335,8 @@ const ICON_SHAPES = {
   ipmi: '<rect x="1.5" y="2.5" width="13" height="4.5" rx="1"/><rect x="1.5" y="9" width="13" height="4.5" rx="1"/><path d="M4 4.75h.01M4 11.25h.01" stroke-width="2"/><path d="M8 11.25h4M8 4.75h4" stroke-width="1.2"/>',
   newer: '<rect x="1.5" y="2.5" width="13" height="11" rx="1.5" stroke-dasharray="2 2"/><path d="M6.5 6.4a1.6 1.6 0 1 1 2.2 1.5c-.5.2-.7.6-.7 1.1M8 11h.01"/>',
   files: '<path d="M2 4.5V12a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1H8L6.5 3.5H3a1 1 0 0 0-1 1z"/>',
+  log: '<path d="M3.5 1.5h6l3 3v10h-9z"/><path d="M9.5 1.5v3h3M5.5 7.5h5M5.5 10h5M5.5 12.5h3"/>',
+  logs: '<path d="M4.5 1.5h5.5l2.5 2.5v8.5h-8z"/><path d="M2.5 4v10.5h7.5M6.5 6.5h4M6.5 9h4"/>',
   back: '<path d="M10 3L5 8l5 5"/>',
   forward: '<path d="M6 3l5 5-5 5"/>',
   reload: '<path d="M13 8a5 5 0 1 1-1.5-3.6"/><path d="M13 2.5v3h-3"/>',
