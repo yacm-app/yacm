@@ -69,7 +69,7 @@ test('settings are organised in tabs and save the reopen option', async ({ page 
   await expect(page.getByText('Copy selected text automatically', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Connections', exact: true }).click();
   await expect(page.getByText('Reconnect automatically after a reload')).toBeVisible();
-  await page.getByRole('dialog').getByRole('button', { name: 'Session logs', exact: true }).click();
+  await page.getByRole('button', { name: 'Session logs', exact: true }).click();
   await expect(page.getByText('Hide passwords and keys in session logs')).toBeVisible();
   await expect(page.getByText('Log new and imported sessions')).toBeVisible();
   await page.getByRole('button', { name: 'Save settings' }).click();
@@ -612,7 +612,7 @@ test('a change number is asked once for the log file name', async ({ page }) => 
   expect(c.slice(1).map(x => x.args[0].ticket)).toEqual(['CHG0012345', 'CHG0012345']);
   // Settings show the template with a preview.
   await page.click('#btn-settings');
-  await page.getByRole('dialog').getByRole('button', { name: 'Session logs', exact: true }).click();
+  await page.getByRole('button', { name: 'Session logs', exact: true }).click();
   await expect(page.locator('.log-preview')).toHaveText('CHG0012345_core-sw1');
   expect(errors).toEqual([]);
 });
@@ -1066,8 +1066,8 @@ test('Break: the status bar of a serial console, the menus and Ctrl+Break for al
 test('the bar on the left: icons with labels, the session list folds away and back', async ({ page }) => {
   const errors = await open(page);
   const bar = page.locator('#activity');
-  await expect(bar.locator('.act-btn')).toHaveCount(7);
-  for (const label of ['Sessions', 'Saved commands', 'Credential profiles', 'File servers and tunnels', 'Session logs', 'Settings', 'Lock']) {
+  await expect(bar.locator('.act-btn')).toHaveCount(6);
+  for (const label of ['Sessions', 'Saved commands', 'Credential profiles', 'File servers and tunnels', 'Settings', 'Lock']) {
     await expect(bar.getByRole('button', { name: label, exact: true })).toBeVisible();
   }
   await bar.getByRole('button', { name: 'Settings', exact: true }).click();
@@ -2299,48 +2299,5 @@ test("AI assistants: the connector setting, a group's access, approval and the t
 
   await page.evaluate(id => window.__emit('ai:session', { tabId: id, on: false }), tabId);
   await expect(page.locator('.tab .ai-badge')).toHaveCount(0);
-  expect(errors).toEqual([]);
-});
-
-test('session logs: the list, a log being written, Find and matching by hand', async ({ page }) => {
-  const errors = await open(page, { settings: { highlightRules: [{ id: 'h1', pattern: 'UPDOWN', color: 'red', enabled: true }] } });
-  await page.click('#btn-logs');
-  const list = page.locator('.term.logs-tab');
-  await expect(list.locator('tbody tr')).toHaveCount(3);
-  await expect(list.locator('tbody tr').first()).toContainText('being written');
-  await expect(list.locator('tbody tr').nth(2)).toContainText('Not matched');
-  // Filter, and text inside the logs.
-  await list.getByPlaceholder('Filter: session, address, user, ticket or file').fill('CHG42');
-  await expect(list.locator('tbody tr')).toHaveCount(1);
-  await list.getByPlaceholder('Filter: session, address, user, ticket or file').fill('');
-  await list.getByPlaceholder('Find text inside the logs').fill('err-disabled');
-  await list.getByRole('button', { name: 'Find', exact: true }).click();
-  await expect(list.locator('tbody tr')).toHaveCount(1);
-  await expect(list.locator('tbody tr')).toContainText('1 line');
-  // Open it: the text found is shown, highlight rules colour the lines.
-  await list.locator('tbody tr').dblclick();
-  const log = page.locator('.term.log-tab:not([hidden])');
-  await expect(log.locator('.log-head')).toContainText('DC Zagreb / core-sw1');
-  await expect(log.locator('.log-rows .cur')).toContainText('41001');
-  await expect(log.locator('.log-rows .cur .hit')).toHaveText('err-disabled');
-  await expect(log.locator('.log-find')).toContainText('1 of 1');
-  await expect(log.locator('.log-rows span[style*="--c-red"]').first()).toHaveText('UPDOWN');
-  await expect(page.locator('#statusbar')).toContainText('50,000');
-  // The tab bar has the list and the log; the old log is matched by hand.
-  await page.locator('#tabbar .tab', { hasText: 'Session logs' }).click();
-  await list.getByPlaceholder('Find text inside the logs').fill('');
-  await list.locator('tbody tr').nth(2).click({ button: 'right' });
-  await page.getByRole('menuitem', { name: 'Match to a session…' }).click();
-  const dlg = page.getByRole('dialog', { name: 'Match the log to a session' });
-  await dlg.getByRole('combobox').fill('old-router');
-  await dlg.getByRole('option').first().click();
-  await dlg.getByRole('button', { name: 'Match' }).click();
-  await expect(list.locator('tbody tr').nth(2)).toContainText('old-router');
-  expect((await calls(page, 'SessionLogMatch'))[0].args).toEqual(['L3', 's3']);
-  // A session's own logs, from the session list.
-  await page.locator('#tree .row', { hasText: 'core-sw2' }).click({ button: 'right' });
-  await page.getByRole('menuitem', { name: 'Session logs' }).click();
-  await expect(page.locator('#tabbar .tab', { hasText: 'Logs: core-sw2' })).toBeVisible();
-  await expect(page.locator('.term.logs-tab:not([hidden]) tbody tr')).toHaveCount(1);
   expect(errors).toEqual([]);
 });

@@ -611,38 +611,6 @@ ul.summary { margin: 4px 0 10px; padding-left: 20px; }
 .xfer-panel { position: fixed; right: 14px; bottom: 44px; width: min(420px, calc(100vw - 28px)); max-height: 50vh; display: flex; flex-direction: column; background: var(--bg-raised); border: 1px solid var(--line); border-radius: var(--radius-m); box-shadow: 0 10px 30px rgba(0,0,0,.4); z-index: 50; }
 .terms.split .term.files-tab .files-body { margin-top: 22px; }
 
-/* ---- session logs: the list and a log ---- */
-.term.logs-tab, .term.log-tab { background: var(--bg-app); display: flex; flex-direction: column; }
-.terms.split .term.logs-tab > :nth-child(2), .terms.split .term.log-tab > :nth-child(2) { margin-top: 22px; }
-.logs-bar, .log-find { display: flex; align-items: center; gap: 8px; padding: 8px; border-bottom: 1px solid var(--line-soft); flex-wrap: wrap; }
-.logs-bar .inline-input { width: 260px; min-width: 120px; }
-.logs-gap { flex: 1; }
-.logs-scroll { flex: 1; min-height: 0; overflow: auto; }
-.logs-table { width: 100%; border-collapse: collapse; font-size: 13px; outline: none; }
-.logs-table th { position: sticky; top: 0; background: var(--bg-panel); text-align: left; font-weight: 500; color: var(--muted); padding: 5px 8px; border-bottom: 1px solid var(--line-soft); white-space: nowrap; }
-.logs-table td { padding: 4px 8px; white-space: nowrap; max-width: 320px; overflow: hidden; text-overflow: ellipsis; border-bottom: 1px solid var(--line-soft); }
-.logs-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
-.logs-table td.muted { color: var(--muted); font-style: italic; }
-.logs-table td.live { color: var(--ok); }
-.logs-table tr { cursor: default; }
-.logs-table tbody tr:hover { background: var(--bg-raised); }
-.logs-table tr.on { background: color-mix(in srgb, var(--accent) 22%, transparent); }
-.logs-table tr.gone td { color: var(--faint); }
-.logs-note { padding: 6px 10px; font-size: 12.5px; color: var(--muted); border-top: 1px solid var(--line-soft); }
-.log-head { display: flex; align-items: center; gap: 12px; padding: 8px 10px; border-bottom: 1px solid var(--line-soft); background: var(--bg-panel); }
-.log-title { display: flex; align-items: baseline; gap: 10px; flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.log-title .muted, .log-find .muted { color: var(--muted); font-size: 12.5px; }
-.log-tools { display: flex; gap: 6px; flex-shrink: 0; }
-.log-find .inline-input { width: 320px; }
-.log-find[hidden] { display: none; }
-.log-scroll { flex: 1; min-height: 0; overflow: auto; position: relative; background: var(--bg-term); outline: none; }
-.log-spacer { width: 1px; }
-.log-rows { position: absolute; left: 0; min-width: 100%; font-family: var(--mono); font-size: 12.5px; line-height: 18px; color: var(--text); }
-.log-rows > div { height: 18px; white-space: pre; padding-right: 12px; }
-.log-rows > div.cur { background: color-mix(in srgb, var(--accent) 18%, transparent); }
-.log-rows .ln { display: inline-block; color: var(--faint); padding: 0 10px 0 8px; margin-right: 8px; border-right: 1px solid var(--line-soft); user-select: none; }
-.log-rows .hit { background: color-mix(in srgb, var(--c-yellow) 45%, transparent); border-radius: 2px; }
-
 /* ---- VNC tab ---- */
 .term.vnc-tab { background: #0d0f12; display: flex; flex-direction: column; }
 .vnc-body { flex: 1; min-height: 0; position: relative; }

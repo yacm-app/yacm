@@ -25,7 +25,6 @@ import (
 	wruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 
 	"github.com/yacm-app/yacm/internal/applog"
-	"github.com/yacm-app/yacm/internal/logindex"
 	"github.com/yacm-app/yacm/internal/store"
 )
 
@@ -500,16 +499,6 @@ func moveData(from, to string, withLogs bool) (logs int, err error) {
 			return 0, err
 		}
 	}
-	// The list of session logs goes too, following the logs that move.
-	if _, err := os.Stat(filepath.Join(from, logindex.FileName)); err == nil {
-		oldLogs, newLogs := "", ""
-		if withLogs {
-			oldLogs, newLogs = filepath.Join(from, "logs"), filepath.Join(to, "logs")
-		}
-		if err := logindex.Copy(filepath.Join(from, logindex.FileName), filepath.Join(to, logindex.FileName), oldLogs, newLogs); err != nil {
-			return 0, err
-		}
-	}
 	if withLogs && dirExists(filepath.Join(from, "logs")) {
 		return copyTree(filepath.Join(from, "logs"), filepath.Join(to, "logs"))
 	}
@@ -547,7 +536,6 @@ func removeOldData(from, to string, withLogs bool) {
 		_ = os.Remove(filepath.Join(from, f))
 	}
 	_ = os.RemoveAll(filepath.Join(from, "backups"))
-	_ = os.Remove(filepath.Join(from, logindex.FileName))
 	if withLogs {
 		_ = os.RemoveAll(filepath.Join(from, "logs"))
 	}

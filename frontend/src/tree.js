@@ -563,7 +563,6 @@ function bindRow(row, n) {
       '-',
       { label: 'Edit group and defaults', key: 'F4', action: () => hooks.edit(n) },
       { label: 'Edit all sessions in it…', action: () => hooks.editMany([n.id]), disabled: !countSessions(n.id) },
-      { label: 'Session logs', action: () => sessionLogs(n), title: 'The logs of the sessions in this group' },
       '-',
       { label: 'Export group…', action: () => hooks.exportNode(n.id) },
       { label: n.netbox ? 'Synchronise with NetBox…' : 'Link to NetBox…', action: () => hooks.netboxSync(n.id), title: n.netbox ? 'Add new devices, follow changed addresses, tag removed ones' : 'Match these sessions to NetBox devices and keep them in step' },
@@ -577,7 +576,6 @@ function bindRow(row, n) {
     ] : [
       { label: 'Connect', key: 'Enter', action: () => hooks.connect(n.id) },
       { label: 'Browse files', action: () => hooks.openFiles(n.id), disabled: n.session?.protocol !== 'ssh', title: n.session?.protocol === 'ssh' ? 'Copy files to and from the device (SFTP or SCP, through its jump hosts)' : 'Needs an SSH session' },
-      { label: 'Session logs', action: () => sessionLogs(n), title: 'The logs this session wrote' },
       '-',
       { label: isFavorite(n.id) ? 'Remove from favourites' : 'Add to favourites', action: () => toggleFavorite(n.id) },
       { label: 'Copy address', action: () => copyAddresses([n.id]), title: 'user@host (and :port) for a ticket or a chat' },
@@ -680,9 +678,6 @@ async function freezeOrder(id) {
   };
   await walk(id);
 }
-
-// sessionLogs lists the logs of a session or of the sessions in a group.
-function sessionLogs(n) { import('./logs.js').then(m => m.openLogsOf(n)).catch(e => toast(errMsg(e), 'error')); }
 
 // libraryMenu: team library nodes can be used and copied, not changed.
 function libraryMenu(n) {

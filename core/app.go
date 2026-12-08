@@ -65,7 +65,6 @@ type tab struct {
 	onward  *onwardWatch
 	pending *expect.Engine
 	ai      *aiTap // an AI assistant works with this tab (mcp.go)
-	logID   string // its log in session-logs.json (app_logs.go)
 }
 
 // App is bound to the frontend.
@@ -81,7 +80,6 @@ type App struct {
 	store *store.Store
 	vault *vault.Vault
 	quick quickState // Windows Hello / Touch ID (app_quickunlock.go)
-	logs  logState   // session logs index and reading (app_logs.go)
 	kh    *sshconn.KnownHosts
 
 	tabsMu sync.Mutex

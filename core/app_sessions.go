@@ -780,10 +780,6 @@ func (a *App) openLog(t *tab) *os.File {
 		applog.Warnf("session %s: log file: %v", n.Name, err)
 		return nil
 	}
-	if abs, err := filepath.Abs(p); err == nil {
-		p = abs
-	}
-	a.indexLog(t, p, v)
 	if short {
 		a.tabLog(t, "session log name shortened (path too long for Windows): %s", p)
 	} else if tmpl != store.LegacyLogName {
@@ -819,7 +815,6 @@ func (a *App) closeConn(t *tab, fromReader bool) {
 			lf.Write(rest)
 		}
 		lf.Close()
-		a.endLog(t)
 	}
 }
 

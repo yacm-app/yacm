@@ -455,29 +455,6 @@ Hovering shows each label.
   `show configuration` (IOS, NX-OS, ASA, Junos, EOS) are written as `*****`
   in the log; the terminal shows them as they are.
 
-### Reading logs in YACM
-
-- **Session logs** in the bar on the left lists every log YACM wrote, newest
-  first: when, how long, the session, address, user, change number and size.
-  Right click a session > **Session logs** lists its own logs, right click a
-  group the logs of the sessions in it; in a terminal tab, **Session log >
-  Open the log of this tab** shows what that connection is writing.
-- The list is filtered as you type (session, address, user, ticket or file
-  name). **Find text inside the logs** searches every log in the list and
-  keeps those that contain the text (a regular expression with `.*`).
-- A log opens in a tab of its own, read a part at a time, so logs of hundreds
-  of MB open at once. A log still being written grows on screen and follows
-  the end while you are there. **Find** (Ctrl+F; Enter and Shift+Enter, F3)
-  marks every match; the highlighting rules of the terminal colour the lines.
-  **Connect** opens the session again; Copy, Save as and Open folder.
-- YACM keeps the list in `session-logs.json` in the data folder: which
-  session wrote which file, so a session's logs stay together after it is
-  renamed or moved, or the file name template changes. Logs written before
-  YACM 1.3 are found once by their file name in the log folders; a log no
-  session fits is shown as **Not matched** and can be matched by hand (right
-  click > Match to a session). **Remove from the list** forgets a log; the
-  file stays. YACM never deletes a log file.
-
 ## AI assistants (MCP)
 
 An AI assistant on this computer, such as Claude Desktop or another program

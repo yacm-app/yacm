@@ -1366,10 +1366,6 @@ function renderTabbar() {
       contextMenu(e.clientX, e.clientY, [
         { label: 'Clone session', action: () => cloneSession(id), disabled: serial || isNewerType(t.node), title: serial ? 'A serial port can be open in one tab only' : 'A second connection to the same device' },
         { label: 'Files and tunnels', items: fileItems(t) },
-        { label: 'Session log', items: [
-          { label: 'Open the log of this tab', action: () => import('./logs.js').then(m => m.openTabLog(t.id)), title: 'What this connection wrote to its log file, as it grows' },
-          { label: 'All logs of this session', action: () => import('./logs.js').then(m => m.openLogsOf(t.node)), disabled: !!t.quick },
-        ] },
         breakItem(t),
         '-',
         { label: 'Reconnect', action: () => reconnect(id), disabled: t.state === 'connected' || t.state === 'connecting' },

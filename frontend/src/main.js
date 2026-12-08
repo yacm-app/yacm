@@ -13,7 +13,6 @@ import { initTreeZoom } from './treezoom.js';
 import { initPrompts } from './prompts.js';
 import { initFiles, openFiles } from './files.js';
 import { initServers } from './servers.js';
-import { initLogs } from './logs.js';
 import { initActivity } from './activity.js';
 import { editSession, editGroup, editSessions } from './editor.js';
 import { openSettings, lockScreen } from './settings.js';
@@ -147,7 +146,6 @@ async function boot() {
   initTreeZoom();
   initFiles();
   initServers();
-  initLogs();
   initTree({
     connect: id => openSession(id),
     quickConnect: spec => openQuick(spec),
