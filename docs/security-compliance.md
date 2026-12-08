@@ -30,6 +30,7 @@ YACM server, no cloud service and no account.
 | Trusted host keys | `known_hosts` (OpenSSH format) | Public data. |
 | Cookies and storage of web pages (web sessions) | `web/<session>` in the local data folder | As a browser profile: one per session, on this computer only. |
 | Session logs (if enabled) | `logs/` | Plain text chosen by the user; passwords, keys and SNMP communities shown by `show running-config` and similar are masked by default. |
+| List of session logs | `session-logs.json` | Which session wrote which log file, when, to which address, as which user and with which change number. Never what the logs contain. |
 | Application log | `yacm.log` | Starts, errors, failed connections and imports. Never passwords or session contents. |
 | Team library files | A share, synced folder or git repository chosen by the team | Never contain secrets; each user maps the library's logins to their own credential profiles. |
 | Exports (`.yacm`) | Where the user saves them | Secrets only under a separate export password (same encryption as the vault). |
@@ -121,6 +122,9 @@ folder.
 
 - Per-session logs with timestamps and a file name template that can carry
   the change or ticket number of the work (`{ticket}`).
+- The logs can be listed and read in YACM: by session or group, by change
+  number, user or address, and by text inside them, which helps a review of
+  who did what on which device.
 - An application log of starts, failed connections, imports and errors.
 - An audit log of everything an AI assistant does through the AI connector
   (`mcp-audit.log`): the sessions it opened, each command, and whether it was

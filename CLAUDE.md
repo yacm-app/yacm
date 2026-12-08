@@ -61,7 +61,8 @@ dependencies must be permissively licensed (`tools/licensecheck`).
   `app_fileservers.go` (TFTP/HTTP/SCP servers), `app_tunnels.go` (port
   forwards, outbound proxy, file server tunnel), `app_desktop.go` (VNC and
   RDP tabs: frames as PNG, input, trusted RDP certificates), `app_vnc.go`,
-  `app_rdp.go`, `app_web.go` (web tabs: the page over the tab, TLS
+  `app_rdp.go`, `app_logs.go` (session logs: the list, reading a log in
+  parts, search), `app_web.go` (web tabs: the page over the tab, TLS
   certificates, Fill login, SOCKS over jump hosts), `mcp.go` (the AI
   connector: socket, tools, approval, audit log) and `mcpbridge.go`
   (`yacm mcp`, the stdio side); `datadir*.go`,
@@ -84,7 +85,8 @@ dependencies must be permissively licensed (`tools/licensecheck`).
   `internal/importer` (SecureCRT, MobaXterm, mRemoteNG, PuTTY, Xshell, Ásbrú,
   ssh config, CSV/XLSX); `internal/exchange` (.yacm export/import);
   `internal/mcp` (MCP server over stdio framing, both protocol eras);
-  `internal/netbox`; `internal/team`; `internal/ppk`; `internal/jsonx`
+  `internal/logindex` (`session-logs.json`: which session wrote which log,
+  older logs found by name); `internal/netbox`; `internal/team`; `internal/ppk`; `internal/jsonx`
   (keeps JSON members a type does not know); `internal/xfer` (SFTP, SCP
   client and server handler, Cisco `dir` / `show file systems` parsing, MD5
   check); `internal/fileserver` (TFTP, HTTP, SCP servers and a TFTP client);
@@ -107,7 +109,7 @@ dependencies must be permissively licensed (`tools/licensecheck`).
   Send/Get file, transfers), `servers.js` (file servers and the device
   command helper), `tunnels.js` (Tunnels dialog), `desktop.js` (VNC and RDP
   tabs), `web.js` (web tabs: toolbar, placing the page, hiding it under
-  dialogs), `activity.js` (the bar on
+  dialogs), `logs.js` (session logs: the list and a log tab), `activity.js` (the bar on
   the left edge; new tools add an icon with `addActivity`), `picker.js`
   (session picker with search). UI names differ from the
   stored members: Tags = `clusters`, Saved commands = `macros`, Type to many
@@ -143,7 +145,8 @@ often runs mixed versions. So:
   switch in `app_sessions.go`. Existing SSH fields stay where they are.
 - Tabs have kinds (`terms.js`): `terminal` (class `Tab`), `files`
   (`FilesTab` in `files.js`), `vnc` and `rdp` (`DesktopTab` in `desktop.js`,
-  opened through `paneOpeners`), `web` (`WebTab` in `web.js`). Another kind builds its pane
+  opened through `paneOpeners`), `web` (`WebTab` in `web.js`), `logs` and
+  `log` (`logs.js`). Another kind builds its pane
   with `paneShell`, adds itself with `addPaneTab` and provides `focus`,
   `fitAndResize`, `paintLabel`, `applyColors`, `dispose`, `renderStatus`,
   `menuItems`, `reconnect` and `busy`.
