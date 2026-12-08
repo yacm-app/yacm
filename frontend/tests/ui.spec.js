@@ -66,7 +66,7 @@ test('settings are organised in tabs and save the reopen option', async ({ page 
   await page.getByText('Reopen the sessions that were open when YACM closed').click();
   await page.getByRole('button', { name: 'Terminal', exact: true }).click();
   await expect(page.getByText('Scrollback lines')).toBeVisible();
-  await expect(page.getByText('Copy selected text automatically')).toBeVisible();
+  await expect(page.getByText('Copy selected text automatically', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Connections', exact: true }).click();
   await expect(page.getByText('Reconnect automatically after a reload')).toBeVisible();
   await page.getByRole('dialog').getByRole('button', { name: 'Session logs', exact: true }).click();

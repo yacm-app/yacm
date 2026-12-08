@@ -487,8 +487,12 @@ device printed. It works the way you would: in a tab you can see, logged in
 by YACM.
 
 - Turn it on in **Settings > Integrations > AI assistants (MCP)** and add the
-  configuration shown there to the assistant (for Claude Desktop: Settings >
-  Developer > Edit Config). The assistant starts `yacm mcp`, which passes its
+  configuration shown there to the assistant. In Claude Desktop, Settings >
+  Developer > Edit Config shows the file `claude_desktop_config.json`: open it
+  in a text editor, paste the configuration in (if the file already has
+  `mcpServers`, add only the `yacm` entry to it), save, and quit and start
+  Claude Desktop again. YACM then shows up among its tools.
+  The assistant starts `yacm mcp`, which passes its
   requests to the running YACM over a local socket with a token in your data
   folder. Nothing listens on the network.
 - Each group decides what an assistant may do in its sessions (**Edit group

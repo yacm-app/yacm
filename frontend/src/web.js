@@ -6,7 +6,7 @@
 // of this tab; this side tells it where the body is and hides it while a
 // dialog, a menu or the lock screen is in front (nothing can be drawn over
 // it). On Windows and macOS the page opens in the browser for now.
-import { api, on, runtime } from './api.js';
+import { api, on } from './api.js';
 import { h, toast, errMsg, icon } from './ui.js';
 import { addPaneTab, paneShell, paintPaneLabel, refreshTab, activate, paneOpeners } from './terms.js';
 
@@ -145,7 +145,7 @@ class WebTab {
     try { await api.WebFill(this.id); } catch (e) { toast(errMsg(e), 'error'); }
   }
   async openBrowser() {
-    try { runtime.openURL(this.uri || await api.WebURL(this.node.id)); } catch (e) { toast(errMsg(e), 'error'); }
+    try { await api.WebOpenBrowser(this.node.id, this.uri || ''); } catch (e) { toast(errMsg(e), 'error'); }
   }
 
   async connect(approve = false) {
