@@ -94,7 +94,17 @@ func (a *App) runWeb(ctx context.Context, t *tab, node *store.Node, eff *store.E
 		a.afterCommands(t)
 	}
 	if !webview.Available {
-		fail(errors.New("web pages open in a tab on Linux for now; use Open in browser"))
+		// Windows and macOS: the system browser opens the page.
+		msg := "opened in your browser (web pages open in a tab on Linux for now)"
+		if len(eff.Hops) > 0 {
+			msg = "opened in your browser, without the jump hosts (web pages open in a tab on Linux for now)"
+		}
+		if err := openInBrowser(webURL(ss)); err != nil {
+			fail(err)
+			return
+		}
+		a.setState(t, "closed", msg)
+		a.afterCommands(t)
 		return
 	}
 	target := webURL(ss)
@@ -343,6 +353,18 @@ func (a *App) WebFill(tabID string) error {
 	p, _ := json.Marshal(pass)
 	webview.Eval(tabID, fmt.Sprintf(fillScript, u, p))
 	return nil
+}
+
+// WebOpenBrowser opens a web address in the system browser: the page a
+// web tab shows (uri), or else the address of the session.
+func (a *App) WebOpenBrowser(nodeID, uri string) error {
+	if uri == "" {
+		var err error
+		if uri, err = a.WebURL(nodeID); err != nil {
+			return err
+		}
+	}
+	return openInBrowser(uri)
 }
 
 // WebURL is the address a web session opens (for Open in browser).
