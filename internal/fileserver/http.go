@@ -128,7 +128,9 @@ func (s *HTTP) get(w http.ResponseWriter, r *http.Request, remote, p string) {
 		ev.Done = pw.n
 		ev.State = "done"
 		if pw.n < st.Size() && r.Header.Get("Range") == "" {
-			ev.State, ev.Error = "error", "the device stopped reading"
+			// The device closed the connection before the end: its check
+			// before the copy, or a cancelled copy (as with TFTP and SCP).
+			ev.State = "checked"
 		}
 		s.cfg.emit(ev)
 	}

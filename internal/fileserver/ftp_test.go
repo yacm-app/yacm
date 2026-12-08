@@ -204,3 +204,30 @@ func TestFTPUploadsOffAndPassivePorts(t *testing.T) {
 	}
 	f.cmd(550, "STOR x.bin")
 }
+
+// A device that reads the start of the file and closes (Cisco IOS checks
+// size and header first) ended the copy itself: "checked", not an error.
+func TestFTPDeviceStopsReading(t *testing.T) {
+	m, ev, dir := newManager(t)
+	if err := os.WriteFile(filepath.Join(dir, "big.bin"), data(32<<20), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	st, err := m.Start(Config{Kind: "ftp", Folder: dir, Bind: "127.0.0.1", Port: freeTCP(t)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := dialFTP(t, st.Port)
+	f.cmd(331, "USER %s", st.User)
+	f.cmd(230, "PASS %s", st.Password)
+	f.cmd(200, "TYPE I")
+	d := f.pasv()
+	f.cmd(150, "RETR big.bin")
+	io.ReadFull(d, make([]byte, 4096))
+	d.(*net.TCPConn).SetLinger(0)
+	d.Close()
+	f.expect(426)
+	e := ev.last("checked")
+	if e == nil || e.Kind != "ftp" || e.Error != "" {
+		t.Fatalf("event %+v (error event %+v)", e, ev.last("error"))
+	}
+}

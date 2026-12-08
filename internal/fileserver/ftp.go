@@ -508,7 +508,16 @@ func (f *ftpConn) retr(arg string) {
 	}
 	ev.Done = pw.n
 	if err != nil || pw.n < st.Size() {
-		ev.State, ev.Error = "error", "the device stopped reading"
+		// The device ended the copy itself, as with TFTP and SCP: Cisco IOS
+		// reads the start of the file first (size, image header) and closes
+		// the data connection, or the user cancelled on the device. Not a
+		// failure of YACM, unless the device stopped answering at all.
+		var ne net.Error
+		if errors.As(err, &ne) && ne.Timeout() {
+			ev.State, ev.Error = "error", "the device stopped answering"
+		} else {
+			ev.State = "checked"
+		}
 		cfg.emit(ev)
 		f.reply(426, "Transfer aborted.")
 		return
