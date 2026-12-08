@@ -3,7 +3,8 @@
 
 // Package rfb is a VNC client (the Remote Framebuffer protocol, RFC 6143):
 // versions 3.3, 3.7 and 3.8; no security, VNC password and Apple Remote
-// Desktop logins; Raw, CopyRect, Hextile and ZRLE pictures. It keeps the
+// Desktop logins, and VeNCrypt with X.509 TLS (none, VNC password or user
+// and password inside it); Raw, CopyRect, Hextile and ZRLE pictures. It keeps the
 // screen in memory (RGBA) and says which parts changed; the caller shows
 // them and sends the pointer and the keys.
 package rfb
@@ -11,6 +12,7 @@ package rfb
 import (
 	"bufio"
 	"context"
+	"crypto/x509"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -29,7 +31,24 @@ const (
 	secNone    = 1
 	secVNC     = 2
 	secARD     = 30 // Apple Remote Desktop (macOS Screen Sharing)
+	secVeN     = 19 // VeNCrypt (TLS)
 )
+
+// VeNCrypt subtypes. The TLS* ones use anonymous Diffie-Hellman, which
+// Go's TLS does not have; the X509* ones use the server's certificate.
+const (
+	venPlain     = 256
+	venTLSNone   = 257
+	venTLSVnc    = 258
+	venTLSPlain  = 259
+	venX509None  = 260
+	venX509Vnc   = 261
+	venX509Plain = 262
+)
+
+// ErrAnonTLS: the server offers VeNCrypt only with anonymous TLS. The
+// caller may connect again with NoVeNCrypt and another login.
+var ErrAnonTLS = errors.New("the VNC server offers TLS only without a certificate (anonymous), which YACM does not do")
 
 // Encodings.
 const (
@@ -51,6 +70,11 @@ type Config struct {
 	// Exclusive asks the server to disconnect other viewers (shared is the
 	// default, as in most viewers).
 	Exclusive bool
+	// Certificate checks the server's TLS certificate (VeNCrypt X.509);
+	// nil refuses VeNCrypt.
+	Certificate func(*x509.Certificate) error
+	// NoVeNCrypt leaves VeNCrypt out of the choice.
+	NoVeNCrypt bool
 }
 
 // Client is one VNC connection.
@@ -62,6 +86,7 @@ type Client struct {
 	Name    string
 	Version string // "3.8"
 	Auth    string // what was used to log in
+	TLS     bool   // the connection is encrypted (VeNCrypt X.509)
 
 	mu     sync.Mutex
 	width  int
@@ -181,8 +206,12 @@ func (c *Client) handshake(ctx context.Context, cfg Config) error {
 			return err
 		}
 	}
+	order := []byte{secNone, secVNC, secARD}
+	if cfg.Certificate != nil && !cfg.NoVeNCrypt {
+		order = append([]byte{secVeN}, order...) // encrypted first
+	}
 	pick := byte(0)
-	for _, want := range []byte{secNone, secVNC, secARD} {
+	for _, want := range order {
 		for _, o := range offered {
 			if o == want && pick == 0 {
 				pick = want
@@ -203,6 +232,10 @@ func (c *Client) handshake(ctx context.Context, cfg Config) error {
 	}
 	c.Auth = secName(pick)
 	switch pick {
+	case secVeN:
+		if err := c.veNCrypt(ctx, cfg); err != nil {
+			return err
+		}
 	case secVNC:
 		if err := c.vncAuth(ctx, cfg); err != nil {
 			return err
