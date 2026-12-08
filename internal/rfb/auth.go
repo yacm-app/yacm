@@ -4,11 +4,14 @@
 package rfb
 
 import (
+	"bufio"
 	"context"
 	"crypto/aes"
 	"crypto/des"
 	"crypto/md5"
 	"crypto/rand"
+	"crypto/tls"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"math/big"
@@ -135,4 +138,111 @@ func ardResponse(gen int, primeB, serverPubB []byte, user, pass string) ([]byte,
 		blk.Encrypt(out[i:i+16], creds[i:i+16])
 	}
 	return out, pub.FillBytes(make([]byte, keyLen)), nil
+}
+
+// veNCrypt is VeNCrypt (security type 19): the server's list of subtypes,
+// then TLS with the server's certificate, then the login inside it.
+func (c *Client) veNCrypt(ctx context.Context, cfg Config) error {
+	v, err := c.readBytes(2)
+	if err != nil {
+		return err
+	}
+	if v[0] != 0 || v[1] < 2 {
+		return fmt.Errorf("VeNCrypt %d.%d is not supported", v[0], v[1])
+	}
+	if err := c.write([]byte{0, 2}); err != nil {
+		return err
+	}
+	ack, err := c.readBytes(1)
+	if err != nil {
+		return err
+	}
+	if ack[0] != 0 {
+		return errors.New("the VNC server refused VeNCrypt 0.2")
+	}
+	n, err := c.readBytes(1)
+	if err != nil {
+		return err
+	}
+	if n[0] == 0 {
+		return errors.New("the VNC server offers no VeNCrypt login")
+	}
+	raw, err := c.readBytes(int(n[0]) * 4)
+	if err != nil {
+		return err
+	}
+	offered := map[uint32]bool{}
+	for i := 0; i < len(raw); i += 4 {
+		offered[binary.BigEndian.Uint32(raw[i:])] = true
+	}
+	var pick uint32
+	for _, want := range []uint32{venX509Plain, venX509Vnc, venX509None} {
+		if offered[want] && pick == 0 {
+			pick = want
+		}
+	}
+	if pick == 0 {
+		// Choose something the server accepts, then hang up: the caller
+		// connects again without VeNCrypt.
+		if offered[venTLSNone] || offered[venTLSVnc] || offered[venTLSPlain] {
+			return ErrAnonTLS
+		}
+		return errors.New("the VNC server offers VeNCrypt only without encryption")
+	}
+	var b [4]byte
+	binary.BigEndian.PutUint32(b[:], pick)
+	if err := c.write(b[:]); err != nil {
+		return err
+	}
+	ok, err := c.readBytes(1)
+	if err != nil {
+		return err
+	}
+	if ok[0] != 1 {
+		return errors.New("the VNC server refused the TLS login it offered")
+	}
+	// VNC servers use their own certificates: the caller trusts one on first
+	// use, below, like RDP (VeNCrypt is only chosen with that check).
+	trustOnFirstUse := cfg.Certificate != nil
+	tc := tls.Client(c.nc, &tls.Config{
+		InsecureSkipVerify: trustOnFirstUse,
+		MinVersion:         tls.VersionTLS12,
+	})
+	if err := tc.HandshakeContext(ctx); err != nil {
+		return fmt.Errorf("TLS with the VNC server: %w", err)
+	}
+	// Nothing is sent before the certificate is trusted. A refused one closes
+	// the connection under TLS: a close_notify would wait for a server that
+	// is already writing.
+	cs := tc.ConnectionState()
+	if len(cs.PeerCertificates) == 0 {
+		c.nc.Close()
+		return errors.New("the VNC server sent no certificate")
+	}
+	if trustOnFirstUse {
+		if err := cfg.Certificate(cs.PeerCertificates[0]); err != nil {
+			c.nc.Close()
+			return err
+		}
+	}
+	c.nc, c.r, c.TLS = tc, bufio.NewReaderSize(tc, 64<<10), true
+	switch pick {
+	case venX509None:
+		c.Auth = "TLS, no password"
+	case venX509Vnc:
+		c.Auth = "TLS, VNC password"
+		return c.vncAuth(ctx, cfg)
+	case venX509Plain:
+		c.Auth = "TLS, user and password"
+		user, pass, err := c.credentials(ctx, cfg, true)
+		if err != nil {
+			return err
+		}
+		msg := make([]byte, 8, 8+len(user)+len(pass))
+		binary.BigEndian.PutUint32(msg[0:], uint32(len(user)))
+		binary.BigEndian.PutUint32(msg[4:], uint32(len(pass)))
+		msg = append(append(msg, user...), pass...)
+		return c.write(msg)
+	}
+	return nil
 }

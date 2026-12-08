@@ -76,7 +76,7 @@ dependencies must be permissively licensed (`tools/licensecheck`).
   in DPAPI with Windows Hello through WinRT vtables, or the macOS keychain
   with LocalAuthentication through cgo);
   `internal/sshconn`, `telnet`, `serialconn`, `expect` (automation rules);
-  `internal/rfb` (VNC client), `internal/rdp` (RDP client: TLS, CredSSP/NTLMv2,
+  `internal/rfb` (VNC client, with VeNCrypt X.509 TLS), `internal/rdp` (RDP client: TLS, CredSSP/NTLMv2,
   licensing, bitmaps with interleaved RLE, pointer, clipboard);
   `internal/webview` (WebKitGTK views laid over YACM's window in a
   GtkOverlay, cgo, only with `linux && desktop && webkit2_41`; a stub

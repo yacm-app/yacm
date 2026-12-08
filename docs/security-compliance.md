@@ -195,7 +195,7 @@ replace the organisation's own controls.
 
 | Requirement | How YACM helps |
 |---|---|
-| 2.2.7 Non-console administrative access is encrypted | SSH with strong cryptography; RDP over TLS with the server certificate checked; telnet and VNC (marked as not encrypted) only where the user chooses them, and both can go through SSH jump hosts. |
+| 2.2.7 Non-console administrative access is encrypted | SSH with strong cryptography; RDP, and VNC where the server offers VeNCrypt with a certificate, over TLS with the server certificate checked; telnet and unencrypted VNC (marked as not encrypted) only where the user chooses them, and both can go through SSH jump hosts. |
 | 8.2.8 Re-authenticate after 15 minutes idle | Saved passwords lock after 15 idle minutes by default. Open sessions need the master password again when *While YACM is locked, open sessions* is set to *Need the master password to go on* (or *Are closed…*); with the default they rely on the operating system's screen lock. |
 | 8.3.2 Strong cryptography for authentication factors in transmission and storage | Vault encryption, SSH. |
 | 8.3.6 Passwords at least 12 characters | Minimum for the master and export passwords. |

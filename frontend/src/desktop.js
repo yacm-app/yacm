@@ -188,7 +188,8 @@ class DesktopTab {
       if (login) fact('Login', login);
       const clear = rest.includes('no encryption');
       const via = rest.find(x => x.startsWith('through'));
-      fact('Encryption', via?.startsWith('through jump host') ? `SSH up to the jump host${clear ? ', clear text after it' : ''}` : clear ? 'none: VNC sends the screen and keys in clear text' : 'by the server', '', clear && !via);
+      const tls = (login || '').startsWith('TLS');
+      fact('Encryption', tls ? 'TLS (VeNCrypt, the server\'s certificate)' : via?.startsWith('through jump host') ? `SSH up to the jump host${clear ? ', clear text after it' : ''}` : clear ? 'none: VNC sends the screen and keys in clear text' : 'by the server', '', clear && !via);
       if (this.width) fact('Screen', `${this.width} × ${this.height}`);
       if (this.viewOnly) fact('Control', 'view only');
     }

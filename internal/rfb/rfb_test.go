@@ -8,7 +8,13 @@ import (
 	"compress/zlib"
 	"context"
 	"crypto/aes"
+	"crypto/ecdsa"
+	"crypto/elliptic"
 	"crypto/md5"
+	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
 	"encoding/binary"
 	"errors"
 	"image"
@@ -31,11 +37,14 @@ type server struct {
 	w, h     int
 	gotUser  string // what the client sent with ARD
 	gotPass  string
+	ven      []uint32 // VeNCrypt subtypes offered
+	cert     tls.Certificate
+	venPick  uint32
 }
 
 func (s *server) send(v ...any) {
 	for _, x := range v {
-		if err := binary.Write(s.nc, binary.BigEndian, x); err != nil {
+		if err := binary.Write(s.nc, binary.BigEndian, x); err != nil && !errors.Is(err, io.ErrClosedPipe) {
 			s.t.Error(err)
 		}
 	}
@@ -43,8 +52,8 @@ func (s *server) send(v ...any) {
 
 func (s *server) recv(n int) []byte {
 	b := make([]byte, n)
-	if _, err := io.ReadFull(s.nc, b); err != nil {
-		s.t.Error(err)
+	if _, err := io.ReadFull(s.nc, b); err != nil && !errors.Is(err, io.ErrClosedPipe) && !errors.Is(err, io.EOF) {
+		s.t.Error(err) // a closed pipe: the client gave up, as some tests want
 	}
 	return b
 }
@@ -74,6 +83,8 @@ func (s *server) login() bool {
 		ok = bytes.Equal(resp, want)
 	case secARD:
 		ok = s.ard()
+	case secVeN:
+		ok = s.veNCrypt()
 	}
 	if pick != secNone || v38 {
 		if ok {
@@ -93,6 +104,94 @@ func (s *server) login() bool {
 	s.send(uint16(s.w), uint16(s.h), [16]byte{}, uint32(len(name)))
 	s.nc.Write([]byte(name))
 	return true
+}
+
+// veNCrypt is the server side of VeNCrypt.
+func (s *server) veNCrypt() bool {
+	s.nc.Write([]byte{0, 2})
+	if v := s.recv(2); v[1] != 2 {
+		s.t.Errorf("VeNCrypt version %v", v)
+	}
+	s.nc.Write([]byte{0})
+	s.send(uint8(len(s.ven)))
+	for _, v := range s.ven {
+		s.send(v)
+	}
+	var pick uint32
+	if err := binary.Read(s.nc, binary.BigEndian, &pick); err != nil {
+		return false
+	}
+	s.venPick = pick
+	s.nc.Write([]byte{1})
+	tc := tls.Server(s.nc, &tls.Config{Certificates: []tls.Certificate{s.cert}})
+	if err := tc.Handshake(); err != nil {
+		return false
+	}
+	s.nc = tc
+	switch pick {
+	case venX509Vnc:
+		challenge := []byte("0123456789abcdef")
+		s.nc.Write(challenge)
+		want, _ := vncResponse(s.password, challenge)
+		return bytes.Equal(s.recv(16), want)
+	case venX509Plain:
+		var ul, pl uint32
+		binary.Read(s.nc, binary.BigEndian, &ul)
+		binary.Read(s.nc, binary.BigEndian, &pl)
+		s.gotUser, s.gotPass = string(s.recv(int(ul))), string(s.recv(int(pl)))
+		return s.gotUser == s.ardUser && s.gotPass == s.password
+	}
+	return true
+}
+
+func testCert(t *testing.T) tls.Certificate {
+	key, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	tmpl := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "vnc"}, NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour)}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key}
+}
+
+func TestVeNCrypt(t *testing.T) {
+	cert := testCert(t)
+	var seen *x509.Certificate
+	trust := func(c *x509.Certificate) error { seen = c; return nil }
+	// User and password inside TLS, chosen over the plain VNC password.
+	s := &server{version: "003.008", sec: []byte{secVNC, secVeN}, ven: []uint32{venTLSVnc, venX509Vnc, venX509Plain}, cert: cert, password: "pw", ardUser: "root@pam", w: 8, h: 4}
+	c, err := pipe(t, s, Config{Certificate: trust, Credentials: func(_ context.Context, needUser bool) (string, string, error) {
+		if !needUser {
+			t.Error("no user asked")
+		}
+		return "root@pam", "pw", nil
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !c.TLS || c.Auth != "TLS, user and password" || s.venPick != venX509Plain || seen == nil || seen.Subject.CommonName != "vnc" {
+		t.Fatalf("auth %q tls %v pick %d", c.Auth, c.TLS, s.venPick)
+	}
+	// VNC password inside TLS.
+	s = &server{version: "003.008", sec: []byte{secVeN}, ven: []uint32{venX509Vnc}, cert: cert, password: "pw", w: 8, h: 4}
+	if c, err = pipe(t, s, Config{Certificate: trust, Credentials: pass("pw")}); err != nil || c.Auth != "TLS, VNC password" {
+		t.Fatalf("x509vnc: %v", err)
+	}
+	// A refused certificate stops the login.
+	s = &server{version: "003.008", sec: []byte{secVeN}, ven: []uint32{venX509None}, cert: cert, w: 8, h: 4}
+	if _, err = pipe(t, s, Config{Certificate: func(*x509.Certificate) error { return errors.New("not trusted") }}); err == nil || !strings.Contains(err.Error(), "not trusted") {
+		t.Fatalf("refused certificate: %v", err)
+	}
+	// Only anonymous TLS: ErrAnonTLS, so the caller tries again without.
+	s = &server{version: "003.008", sec: []byte{secVNC, secVeN}, ven: []uint32{venTLSVnc}, cert: cert, w: 8, h: 4}
+	if _, err = pipe(t, s, Config{Certificate: trust, Credentials: pass("pw")}); !errors.Is(err, ErrAnonTLS) {
+		t.Fatalf("anonymous TLS: %v", err)
+	}
+	// Without a certificate check VeNCrypt is not chosen.
+	s = &server{version: "003.008", sec: []byte{secVeN, secVNC}, password: "pw", w: 8, h: 4}
+	if c, err = pipe(t, s, Config{Credentials: pass("pw"), NoVeNCrypt: true}); err != nil || c.TLS || c.Auth != "VNC password" {
+		t.Fatalf("no VeNCrypt: %v", err)
+	}
 }
 
 // ard is the server side of Apple Remote Desktop's login.
@@ -148,11 +247,16 @@ func pipe(t *testing.T, s *server, cfg Config) (*Client, error) {
 	ch := make(chan res, 1)
 	go func() { c, err := Connect(ctx, a, cfg); ch <- res{c, err} }()
 	var r res
-	if <-done {
-		s.readSetup()
+	select {
+	case ok := <-done:
+		if ok {
+			s.readSetup()
+		}
 		r = <-ch
-	} else {
-		r = <-ch
+	case r = <-ch:
+		// The client gave up first: unblock the server.
+		a.Close()
+		<-done
 	}
 	t.Cleanup(func() { a.Close(); b.Close() })
 	return r.c, r.err
