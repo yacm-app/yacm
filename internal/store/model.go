@@ -413,6 +413,10 @@ type RDPOptions struct {
 	KeyboardLayout int `json:"keyboardLayout,omitempty"`
 	// NoClipboard leaves the clipboard out.
 	NoClipboard bool `json:"noClipboard,omitempty"`
+	// SignIn: "" logs in as the server asks (NLA, or TLS with the saved
+	// password), "logon" sends no password and shows the Windows login
+	// screen (TLS without NLA), for Microsoft Entra ID accounts.
+	SignIn string `json:"signIn,omitempty"`
 
 	// Extra keeps members written by a newer YACM (see internal/jsonx).
 	Extra jsonx.Unknown `json:"-"`
