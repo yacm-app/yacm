@@ -201,3 +201,61 @@ func TestRDPSession(t *testing.T) {
 	mu.Unlock()
 	a.CloseTab(id)
 }
+
+// An Entra ID account cannot pass NLA from here: YACM says what to do
+// instead of asking for the password again; the login screen mode asks the
+// NLA-only server for TLS and says that it wants NLA.
+func TestRDPEntraAccount(t *testing.T) {
+	port := shadowServer(t)
+	a := newTestApp(t)
+	var mu sync.Mutex
+	prompts := 0
+	errs := map[string]string{}
+	a.emitter = func(name string, data any) {
+		if name == "tab:status" {
+			if st := data.(TabStatus); st.State == "error" {
+				mu.Lock()
+				errs[st.TabID] = st.Message
+				mu.Unlock()
+			}
+			return
+		}
+		if name != "prompt" {
+			return
+		}
+		p := data.(map[string]any)
+		mu.Lock()
+		if p["kind"] == "secret" {
+			prompts++
+		}
+		mu.Unlock()
+		go a.AnswerPrompt(p["id"].(string), PromptAnswer{Accept: p["kind"] == "hostkey"})
+	}
+	try := func(user string, o *store.RDPOptions) string {
+		t.Helper()
+		n, err := a.SaveNode(store.Node{Name: "win-" + user, Session: &store.Session{Protocol: store.ProtoRDP, Host: "127.0.0.1", Port: port, User: user, RDP: o}}, &SecretInput{Password: sp("x")})
+		if err != nil {
+			t.Fatal(err)
+		}
+		id, err := a.Connect(ConnectRequest{NodeID: n.ID, Width: 800, Height: 600})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer a.CloseTab(id)
+		waitState(t, a, id, "error")
+		mu.Lock()
+		defer mu.Unlock()
+		return errs[id]
+	}
+	if got := try(`AzureAD\icavar@example.onmicrosoft.com`, nil); !strings.Contains(got, "cannot take the password of a Microsoft Entra ID account") {
+		t.Fatalf("entra: %q", got)
+	}
+	if got := try(`AzureAD\icavar@example.onmicrosoft.com`, &store.RDPOptions{SignIn: "logon"}); !strings.Contains(got, "set Sign-in to Automatic") {
+		t.Fatalf("logon screen: %q", got)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if prompts != 0 {
+		t.Fatalf("%d password prompts", prompts)
+	}
+}

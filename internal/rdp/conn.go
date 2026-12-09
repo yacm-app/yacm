@@ -40,6 +40,12 @@ type Config struct {
 	// (Network Level Authentication): then both are needed. Without it an
 	// empty password brings the Windows login screen.
 	Credentials func(ctx context.Context, nla bool) (user, password string, err error)
+	// LogonScreen asks for TLS without NLA and sends no password: the user
+	// logs in on the Windows login screen (the user name, if any, is filled
+	// in). Microsoft Entra ID accounts need it from computers outside the
+	// organization: Windows takes their password with NLA only from
+	// computers joined to the same tenant.
+	LogonScreen bool
 }
 
 // Security protocols of the negotiation.
@@ -124,7 +130,11 @@ func Connect(ctx context.Context, nc net.Conn, cfg Config) (*Client, error) {
 
 func (c *Client) connect(ctx context.Context) error {
 	// 1. X.224 connection request with the security protocols we speak.
-	selected, err := c.negotiate(protoSSL | protoHybrid)
+	want := uint32(protoSSL | protoHybrid)
+	if c.cfg.LogonScreen {
+		want = protoSSL
+	}
+	selected, err := c.negotiate(want)
 	if err != nil {
 		return err
 	}
@@ -151,6 +161,9 @@ func (c *Client) connect(ctx context.Context) error {
 	user, pass, err := c.cfg.Credentials(ctx, selected == protoHybrid)
 	if err != nil {
 		return err
+	}
+	if c.cfg.LogonScreen {
+		pass = ""
 	}
 	if selected == protoHybrid {
 		c.Protocol = "NLA"
@@ -250,6 +263,9 @@ func (c *Client) negotiate(want uint32) (uint32, error) {
 		case 3:
 			return 0, errors.New("the RDP server has no certificate for TLS")
 		case 5:
+			if want == protoSSL {
+				return 0, errors.New("the RDP server wants Network Level Authentication, so its login screen cannot be used: set Sign-in to Automatic, or turn off NLA on the server")
+			}
 			return 0, errors.New("the RDP server wants Network Level Authentication")
 		case 6:
 			return 0, errors.New("the RDP server wants TLS with a client certificate, which YACM does not support")
@@ -536,7 +552,7 @@ func (c *Client) closedError() error {
 // ---- Client info, licence ----
 
 func (c *Client) sendInfo(user, pass string) error {
-	u, domain := splitUser(user)
+	u, domain := infoUser(user)
 	const (
 		infoMouse          = 0x1
 		infoDisableCAD     = 0x2
@@ -568,6 +584,23 @@ func (c *Client) sendInfo(user, pass string) error {
 		le16(0),
 	}, nil)
 	return c.sendMCS(c.ioChannel, b)
+}
+
+// infoUser splits the user for the Client Info PDU. A Microsoft Entra ID
+// account (AzureAD\user@domain) goes whole, with no domain, as if typed on
+// the Windows login screen: given as domain AzureAD and user, Windows looks
+// for a local account and refuses it.
+func infoUser(user string) (u, domain string) {
+	if EntraUser(user) {
+		return user, ""
+	}
+	return splitUser(user)
+}
+
+// EntraUser tells whether a user name is a Microsoft Entra ID account
+// written as Windows wants it on its login screen (AzureAD\user@domain).
+func EntraUser(user string) bool {
+	return strings.HasPrefix(strings.ToLower(user), `azuread\`)
 }
 
 // loginError makes a connection closed while logging in readable.

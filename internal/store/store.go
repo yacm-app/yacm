@@ -563,6 +563,9 @@ func Validate(n *Node) error {
 			if o.Scale != "" && o.Scale != "fit" && o.Scale != "none" {
 				return fmt.Errorf("unknown RDP scaling %q", o.Scale)
 			}
+			if o.SignIn != "" && o.SignIn != "logon" {
+				return fmt.Errorf("unknown RDP sign-in %q", o.SignIn)
+			}
 			if o.Size != "" {
 				w, h, ok := strings.Cut(o.Size, "x")
 				x, e1 := strconv.Atoi(w)

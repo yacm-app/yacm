@@ -620,7 +620,17 @@ export async function editSession(node, parentId = '', startSection = '', multi 
     const kb = h('select', { on: { change: e => (v.keyboardLayout = Number(e.target.value)) } },
       ...layouts.map(([id, name]) => h('option', { value: String(id), text: name })));
     kb.value = String(v.keyboardLayout || 0);
-    return [h('div', { class: 'grid2' }, field('Desktop size', size), field('Screen', scale)),
+    const signHint = h('span', { class: 'hint' });
+    const paintSign = () => (signHint.textContent = v.signIn === 'logon'
+      ? 'No password is sent: log in on the Windows login screen (the host needs Network Level Authentication off). A Microsoft Entra ID account logs in there as AzureAD\\user@domain. The login screen has no clipboard, and \\ and @ follow the keyboard layout below.'
+      : 'Network Level Authentication with the saved password, or TLS and the login screen when the host has NLA off. Microsoft Entra ID accounts cannot use NLA from a computer outside their organization: choose the login screen for them.');
+    const signIn = h('select', { 'aria-label': 'Sign-in', on: { change: e => { v.signIn = e.target.value; paintSign(); } } },
+      h('option', { value: '', text: 'Automatic (NLA or TLS, as the host wants)' }),
+      h('option', { value: 'logon', text: 'Windows login screen (no password sent)' }));
+    signIn.value = v.signIn || '';
+    paintSign();
+    return [h('div', { class: 'field' }, h('span', { text: 'Sign-in' }), signIn, signHint),
+      h('div', { class: 'grid2' }, field('Desktop size', size), field('Screen', scale)),
       h('div', { class: 'grid2' }, field('Keyboard layout', kb, 'The layout Windows uses for the keys you press: set it to this computer\'s.'),
         h('div', { class: 'field' }, h('span', { text: 'Clipboard' }),
           check('Share the clipboard', h('input', { type: 'checkbox', checked: !v.noClipboard, on: { change: e => (v.noClipboard = !e.target.checked) } }), 'Text copied here can be pasted there, and the other way round.'))),
@@ -699,7 +709,7 @@ export async function editSession(node, parentId = '', startSection = '', multi 
     if (!prof) {
       const user = h('input', { type: 'text', value: s.user, spellcheck: false, on: { input: e => (s.user = e.target.value) } });
       out.push(h('label', { class: 'field mono' }, h('span', { text: 'Username' }), user,
-        s.protocol === 'ssh' ? h('span', { class: 'hint', text: 'Empty: YACM asks for it when connecting.' }) : s.protocol === 'web' ? h('span', { class: 'hint', text: 'For Fill login and for pages that ask with a browser login window.' }) : s.protocol === 'vnc' ? h('span', { class: 'hint', text: 'Only macOS Screen Sharing asks for a user; other VNC servers want just the password.' }) : s.protocol === 'rdp' ? h('span', { class: 'hint', text: 'DOMAIN\\user, user@domain or a local user.' }) : null));
+        s.protocol === 'ssh' ? h('span', { class: 'hint', text: 'Empty: YACM asks for it when connecting.' }) : s.protocol === 'web' ? h('span', { class: 'hint', text: 'For Fill login and for pages that ask with a browser login window.' }) : s.protocol === 'vnc' ? h('span', { class: 'hint', text: 'Only macOS Screen Sharing asks for a user; other VNC servers want just the password.' }) : s.protocol === 'rdp' ? h('span', { class: 'hint', text: 'DOMAIN\\user, user@domain or a local user; a Microsoft Entra ID account: AzureAD\\user@domain.' }) : null));
     }
     if (s.protocol !== 'ssh') {
       out.push(h('p', { class: 'lead', text: s.protocol === 'web' ? 'Fill login in the tab types these into the page’s login form; YACM never submits it by itself. Pages that ask with a browser login window (basic authentication) get them directly.' : s.protocol === 'vnc' ? 'The VNC password of the server (8 characters count). Empty: YACM asks when connecting.' : s.protocol === 'rdp' ? 'Empty: YACM asks when the server wants Network Level Authentication; without it Windows shows its login screen.' : s.protocol === 'ipmi' ? 'The user name and password of the BMC (iDRAC, iLO, IPMI user). The user needs IPMI over LAN and Serial-over-LAN rights; the server’s own console login comes after, in the terminal.' : s.protocol === 'telnet' ? 'Telnet has no login protocol of its own. The user name and password are sent by automation rules using <USER> and <PASS>.' : 'Serial consoles log in through the device prompt. Automation rules can send the user name and password using <USER> and <PASS>.' }));

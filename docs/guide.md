@@ -211,7 +211,14 @@ Hovering shows each label.
   desktop shows: the user (`DOMAIN\user`, `user@domain` or a local user)
   and the password come from the session, a credential profile or the
   vault, or YACM asks and asks again if the server refuses them. Servers
-  without NLA show the Windows login screen when no password is saved. The
+  without NLA show the Windows login screen when no password is saved.
+  *Sign-in > Windows login screen* (*Edit > Connection*) sends no password
+  and always shows that screen (the host needs NLA off). That is the way
+  for **Microsoft Entra ID accounts** from a computer outside their
+  organization: Windows takes their password with NLA only from computers
+  joined to the same tenant. Log in on that screen as
+  `AzureAD\user@domain` (it has no clipboard, and `\` and `@` follow the
+  session's keyboard layout). The
   desktop is the size of the tab when connecting (or a fixed size, *Edit >
   Connection*); *Reconnect* takes the tab's new size. The keyboard layout
   of the session is set in the session (Windows uses it for the keys you
