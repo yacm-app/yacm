@@ -59,3 +59,16 @@ func TestCallOutValue(t *testing.T) {
 		}
 	}
 }
+
+// Asking whether Windows Hello is there goes through WinRT on a thread of
+// its own each time; the multithreaded apartment outlives those threads.
+func TestAvailableTwice(t *testing.T) {
+	h := New(t.TempDir()).(*hello)
+	for i := 0; i < 3; i++ {
+		ok, why := h.Available()
+		t.Logf("available: %v %s", ok, why)
+	}
+	if !keepMTA() {
+		t.Error("CoIncrementMTAUsage failed")
+	}
+}

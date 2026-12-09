@@ -198,6 +198,9 @@ var (
 	procWindowsCreateString    = combase.NewProc("WindowsCreateString")
 	procWindowsDeleteString    = combase.NewProc("WindowsDeleteString")
 
+	ole32                   = windows.NewLazySystemDLL("ole32.dll")
+	procCoIncrementMTAUsage = ole32.NewProc("CoIncrementMTAUsage")
+
 	user32                       = windows.NewLazySystemDLL("user32.dll")
 	procEnumWindows              = user32.NewProc("EnumWindows")
 	procIsWindowVisible          = user32.NewProc("IsWindowVisible")
@@ -263,6 +266,25 @@ func hstring(s string) (uintptr, error) {
 	return h, nil
 }
 
+var (
+	mtaOnce   sync.Once
+	mtaKept   bool
+	mtaCookie uintptr
+)
+
+// keepMTA keeps the multithreaded apartment for the life of the process.
+// Our thread was its only member, so RoUninitialize ended it while Windows
+// still released parts of the finished verification on threads of its
+// own; they then crashed outside Go, and YACM closed after the PIN without
+// a word in the logs.
+func keepMTA() bool {
+	mtaOnce.Do(func() {
+		hr, _, _ := procCoIncrementMTAUsage.Call(uintptr(unsafe.Pointer(&mtaCookie)))
+		mtaKept = hr == 0
+	})
+	return mtaKept
+}
+
 // winrt runs f with the UserConsentVerifier statics on a thread of its own
 // in the multithreaded apartment.
 func winrt(f func(statics *iunknown) (int32, error)) (int32, error) {
@@ -274,11 +296,14 @@ func winrt(f func(statics *iunknown) (int32, error)) (int32, error) {
 	go func() {
 		runtime.LockOSThread()
 		defer runtime.UnlockOSThread()
+		kept := keepMTA()
 		// RO_INIT_MULTITHREADED. S_FALSE: already so; RPC_E_CHANGED_MODE:
 		// the thread is in another apartment, which serves as well.
 		switch hr, _, _ := procRoInitialize.Call(1); uint32(hr) {
 		case 0, 1:
-			defer procRoUninitialize.Call()
+			if kept { // otherwise the thread stays in the MTA to keep it
+				defer procRoUninitialize.Call()
+			}
 		case 0x80010106:
 		default:
 			ch <- res{err: fmt.Errorf("Windows Hello is not available (RoInitialize 0x%08x)", uint32(hr))}
