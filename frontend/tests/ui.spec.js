@@ -2031,6 +2031,12 @@ test('a VNC session is set up with its own settings', async ({ page }) => {
   await expect(dlg.locator('label.field', { hasText: 'Port' }).locator('input')).toHaveValue('5900');
   await dlg.locator('.field', { hasText: 'Screen' }).locator('select').selectOption('none');
   await dlg.getByLabel('View only').check();
+  // A checkbox in a field keeps its own size, next to its text (it took
+  // the width of a text field).
+  const box = await dlg.getByLabel('View only').boundingBox();
+  const text = await dlg.locator('label.check', { hasText: 'View only' }).locator('span').first().boundingBox();
+  expect(box.width).toBeLessThan(24);
+  expect(text.x - (box.x + box.width)).toBeLessThan(16);
   await dlg.getByRole('button', { name: 'Tunnels and proxy' }).click();
   await expect(dlg.locator('.pane')).toContainText('Outbound proxy');
   await dlg.getByRole('button', { name: 'Authentication' }).click();

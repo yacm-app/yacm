@@ -17,6 +17,7 @@ import (
 	"crypto/x509/pkix"
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"image"
 	"io"
 	"math/big"
@@ -40,6 +41,8 @@ type server struct {
 	ven      []uint32 // VeNCrypt subtypes offered
 	cert     tls.Certificate
 	venPick  uint32
+	tight    []uint32 // Tight security type: logins offered (1 none, 2 VNC)
+	tightGot uint32   // the login the client chose
 }
 
 func (s *server) send(v ...any) {
@@ -85,8 +88,10 @@ func (s *server) login() bool {
 		ok = s.ard()
 	case secVeN:
 		ok = s.veNCrypt()
+	case secTight:
+		ok = s.tightAuth()
 	}
-	if pick != secNone || v38 {
+	if (pick != secNone && !(pick == secTight && len(s.tight) == 0)) || v38 {
 		if ok {
 			s.send(uint32(0))
 		} else {
@@ -103,7 +108,41 @@ func (s *server) login() bool {
 	name := "test desktop"
 	s.send(uint16(s.w), uint16(s.h), [16]byte{}, uint32(len(name)))
 	s.nc.Write([]byte(name))
+	if pick == secTight {
+		// Interaction capabilities: 1 server message, 0 client, 2 encodings.
+		s.send(uint16(1), uint16(0), uint16(2), uint16(0))
+		for _, c := range []string{"TGHTFTS_LSDATA", "TGHTCOPYRECT_", "TGHTTIGHT___"} {
+			s.send(uint32(1))
+			s.nc.Write([]byte(fmt.Sprintf("%-12.12s", c)))
+		}
+	}
 	return true
+}
+
+// tightAuth is the server side of TightVNC's security type: one tunnel
+// (none), then the logins in s.tight.
+func (s *server) tightAuth() bool {
+	s.send(uint32(1), uint32(0))
+	s.nc.Write([]byte("TGHTNOTUNNEL"))
+	if t := binary.BigEndian.Uint32(s.recv(4)); t != 0 {
+		s.t.Errorf("tunnel %d", t)
+	}
+	s.send(uint32(len(s.tight)))
+	for _, l := range s.tight {
+		s.send(l)
+		s.nc.Write([]byte(map[uint32]string{1: "STDVNOAUTH__", 2: "STDVVNCAUTH_"}[l]))
+	}
+	if len(s.tight) == 0 {
+		return true
+	}
+	s.tightGot = binary.BigEndian.Uint32(s.recv(4))
+	if s.tightGot != 2 {
+		return true
+	}
+	challenge := []byte("0123456789abcdef")
+	s.nc.Write(challenge)
+	want, _ := vncResponse(s.password, challenge)
+	return bytes.Equal(s.recv(16), want)
 }
 
 // veNCrypt is the server side of VeNCrypt.
@@ -312,6 +351,57 @@ func TestAppleVersionAndARD(t *testing.T) {
 	}
 	if c.Version != "3.8" || c.Auth != "Apple Remote Desktop" {
 		t.Fatalf("got %q %q", c.Version, c.Auth)
+	}
+}
+
+// TightVNC with a password offers only its own security type, with the
+// VNC password inside; its ServerInit has capabilities after the name.
+func TestTightSecurity(t *testing.T) {
+	s := &server{version: "003.008", sec: []byte{secTight}, tight: []uint32{1, 2}, password: "secret", w: 64, h: 32}
+	c, err := pipe(t, s, Config{Credentials: pass("secret")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Auth != "Tight, VNC password" || s.tightGot != 2 || c.Name != "test desktop" {
+		t.Fatalf("got %q, login %d, name %q", c.Auth, s.tightGot, c.Name)
+	}
+	if w, h := c.Size(); w != 64 || h != 32 {
+		t.Fatalf("size %dx%d", w, h)
+	}
+	s = &server{version: "003.008", sec: []byte{secTight}, tight: []uint32{2}, password: "secret", w: 8, h: 8}
+	if _, err := pipe(t, s, Config{Credentials: pass("nope")}); !errors.Is(err, ErrAuth) {
+		t.Fatalf("wrong password: %v", err)
+	}
+	for _, v := range []string{"003.008", "003.007"} {
+		s = &server{version: v, sec: []byte{secTight}, w: 8, h: 8}
+		c, err = pipe(t, s, Config{})
+		if err != nil || c.Auth != "Tight, no password" {
+			t.Fatalf("%s no password: %v %q", v, err, c.Auth)
+		}
+	}
+}
+
+// UltraVNC's own logins are named, with what to change on the server.
+func TestUltraVNCSecurity(t *testing.T) {
+	for _, c := range []struct {
+		offered []byte
+		want    string
+	}{
+		{[]byte{17, 117, 115, 114}, "UltraVNC, UltraVNC extras, UltraVNC encryption plugin, UltraVNC encryption plugin): UltraVNC's encryption plugin (SecureVNC) is on"},
+		{[]byte{17, 113}, "turn off Require MS Logon"},
+	} {
+		a, b := net.Pipe()
+		go func() {
+			b.Write([]byte("RFB 003.008\n"))
+			io.ReadFull(b, make([]byte, 12))
+			b.Write(append([]byte{byte(len(c.offered))}, c.offered...))
+			b.Close()
+		}()
+		_, err := Connect(context.Background(), a, Config{})
+		a.Close()
+		if err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Fatalf("%v: %v", c.offered, err)
+		}
 	}
 }
 

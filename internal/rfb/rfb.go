@@ -31,6 +31,7 @@ const (
 	secNone    = 1
 	secVNC     = 2
 	secARD     = 30 // Apple Remote Desktop (macOS Screen Sharing)
+	secTight   = 16 // TightVNC: a choice of logins inside
 	secVeN     = 19 // VeNCrypt (TLS)
 )
 
@@ -86,7 +87,9 @@ type Client struct {
 	Name    string
 	Version string // "3.8"
 	Auth    string // what was used to log in
-	TLS     bool   // the connection is encrypted (VeNCrypt X.509)
+
+	tight bool // logged in with the Tight security type: ServerInit has more
+	TLS   bool // the connection is encrypted (VeNCrypt X.509)
 
 	mu     sync.Mutex
 	width  int
@@ -206,7 +209,7 @@ func (c *Client) handshake(ctx context.Context, cfg Config) error {
 			return err
 		}
 	}
-	order := []byte{secNone, secVNC, secARD}
+	order := []byte{secNone, secVNC, secTight, secARD}
 	if cfg.Certificate != nil && !cfg.NoVeNCrypt {
 		order = append([]byte{secVeN}, order...) // encrypted first
 	}
@@ -223,7 +226,7 @@ func (c *Client) handshake(ctx context.Context, cfg Config) error {
 		for _, o := range offered {
 			names = append(names, secName(o))
 		}
-		return fmt.Errorf("the VNC server offers no login YACM knows (%s): set it to a VNC password", strings.Join(names, ", "))
+		return fmt.Errorf("the VNC server offers no login YACM knows (%s): %s", strings.Join(names, ", "), securityHint(offered))
 	}
 	if minor >= 7 {
 		if err := c.write([]byte{pick}); err != nil {
@@ -245,8 +248,15 @@ func (c *Client) handshake(ctx context.Context, cfg Config) error {
 			return err
 		}
 	}
+	tightNone := false
+	if pick == secTight {
+		var err error
+		if tightNone, err = c.tightAuth(ctx, cfg); err != nil {
+			return err
+		}
+	}
 	// The result: always in 3.8, after a login in 3.3 and 3.7.
-	if pick != secNone || minor == 8 {
+	if (pick != secNone && !tightNone) || minor == 8 {
 		var res uint32
 		if err := c.read(&res); err != nil {
 			return err
@@ -283,8 +293,104 @@ func (c *Client) handshake(ctx context.Context, cfg Config) error {
 		return err
 	}
 	c.Name = strings.TrimSpace(string(name))
+	if c.tight {
+		// TightVNC's interaction capabilities: message types and encodings
+		// it knows, 16 bytes each. YACM does not use them.
+		var caps struct{ Server, Client, Encodings, Pad uint16 }
+		if err := c.read(&caps); err != nil {
+			return err
+		}
+		n := int(caps.Server) + int(caps.Client) + int(caps.Encodings)
+		if n > 1024 {
+			return fmt.Errorf("TightVNC: %d capabilities", n)
+		}
+		if _, err := c.readBytes(n * 16); err != nil {
+			return err
+		}
+	}
 	c.resize(int(init.W), int(init.H))
 	return nil
+}
+
+// tightAuth is TightVNC's security type: tunnels (YACM takes none), then
+// the logins on offer, of which YACM takes the VNC password or none. It
+// tells whether the login was "none".
+func (c *Client) tightAuth(ctx context.Context, cfg Config) (bool, error) {
+	caps := func() ([]uint32, error) {
+		var n uint32
+		if err := c.read(&n); err != nil {
+			return nil, err
+		}
+		if n > 64 {
+			return nil, fmt.Errorf("TightVNC: %d capabilities", n)
+		}
+		b, err := c.readBytes(int(n) * 16) // code, vendor, signature
+		if err != nil {
+			return nil, err
+		}
+		codes := make([]uint32, n)
+		for i := range codes {
+			codes[i] = binary.BigEndian.Uint32(b[i*16:])
+		}
+		return codes, nil
+	}
+	tunnels, err := caps()
+	if err != nil {
+		return false, err
+	}
+	if len(tunnels) > 0 {
+		if err := c.write(binary.BigEndian.AppendUint32(nil, 0)); err != nil { // NOTUNNEL
+			return false, err
+		}
+	}
+	logins, err := caps()
+	if err != nil {
+		return false, err
+	}
+	c.tight = true
+	if len(logins) == 0 {
+		c.Auth = "Tight, no password"
+		return true, nil
+	}
+	const tightNone, tightVNC = 1, 2
+	pick := uint32(0)
+	for _, want := range []uint32{tightVNC, tightNone} {
+		for _, l := range logins {
+			if l == want && pick == 0 {
+				pick = want
+			}
+		}
+	}
+	if pick == 0 {
+		return false, fmt.Errorf("the TightVNC server offers no login YACM knows (codes %v): set it to a VNC password", logins)
+	}
+	if err := c.write(binary.BigEndian.AppendUint32(nil, pick)); err != nil {
+		return false, err
+	}
+	if pick == tightNone {
+		c.Auth = "Tight, no password"
+		return false, nil
+	}
+	c.Auth = "Tight, VNC password"
+	return false, c.vncAuth(ctx, cfg)
+}
+
+// securityHint says what to change on a server whose logins YACM does not
+// know: UltraVNC's encryption plugin or MS Logon, or something else.
+func securityHint(offered []byte) string {
+	for _, o := range offered {
+		switch o {
+		case 114, 115:
+			return "UltraVNC's encryption plugin (SecureVNC) is on, which only UltraVNC Viewer speaks: turn it off in the UltraVNC server settings, set a VNC password and restart the UltraVNC service"
+		}
+	}
+	for _, o := range offered {
+		switch o {
+		case 112, 113:
+			return "UltraVNC asks for a Windows login (MS Logon): turn off Require MS Logon in the UltraVNC server settings, set a VNC password and restart the UltraVNC service"
+		}
+	}
+	return "set it to a VNC password"
 }
 
 func secName(t byte) string {
@@ -299,6 +405,14 @@ func secName(t byte) string {
 		return "RA2 (RealVNC)"
 	case 16:
 		return "Tight"
+	case 17:
+		return "UltraVNC"
+	case 112, 113:
+		return "UltraVNC MS Logon"
+	case 114, 115:
+		return "UltraVNC encryption plugin"
+	case 116, 117:
+		return "UltraVNC extras"
 	case 18:
 		return "TLS"
 	case 19:

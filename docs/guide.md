@@ -232,9 +232,13 @@ Hovering shows each label.
   TLS (Windows XP and Server 2003).
 - **VNC remote desktops**: a session of type *VNC* opens the desktop of a
   server, a jump box or a lab VM in a tab, with YACM's own VNC client (no
-  viewer to install). It works with TigerVNC, TightVNC, x11vnc, RealVNC set
-  to *VNC password*, the VNC servers of hypervisors and macOS Screen Sharing
-  (which asks for the Mac's user name too). The port is 5900 plus the
+  viewer to install). It works with TigerVNC, TightVNC (also with its own
+  Tight login, which TightVNC offers when a primary password is set),
+  UltraVNC and RealVNC set to a *VNC password*, x11vnc, the VNC servers of
+  hypervisors and macOS Screen Sharing (which asks for the Mac's user name
+  too). UltraVNC's encryption plugin and MS Logon speak only to UltraVNC
+  Viewer: turn them off in the UltraVNC server settings and restart its
+  service; YACM says which one is on. The port is 5900 plus the
   display number. The password is kept in the vault or asked for, and asked
   again if the server refuses it. The connection can go through SSH jump
   hosts (encrypted up to the jump host) or the outbound proxy. When the
