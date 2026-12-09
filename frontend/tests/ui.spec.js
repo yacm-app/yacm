@@ -2121,9 +2121,13 @@ test('an RDP session is set up with its own settings', async ({ page }) => {
   await dlg.locator('.field', { hasText: 'Desktop size' }).locator('select').selectOption('1920x1080');
   await dlg.locator('.field', { hasText: 'Keyboard layout' }).locator('select').selectOption({ label: 'Croatian' });
   await dlg.getByLabel('Share the clipboard').uncheck();
+  // Microsoft Entra ID accounts: the Windows login screen, no password sent.
+  await expect(dlg.getByText(/Entra ID accounts cannot use NLA/)).toBeVisible();
+  await dlg.getByRole('combobox', { name: 'Sign-in' }).selectOption('logon');
+  await expect(dlg.getByText(/logs in there as AzureAD\\user@domain/)).toBeVisible();
   await dlg.getByRole('button', { name: 'Create session' }).click();
   const saved = (await calls(page, 'SaveNode')).at(-1).args[0].session;
-  expect(saved).toMatchObject({ protocol: 'rdp', host: '10.1.1.40', port: 3389, rdp: { size: '1920x1080', keyboardLayout: 0x41a, noClipboard: true } });
+  expect(saved).toMatchObject({ protocol: 'rdp', host: '10.1.1.40', port: 3389, rdp: { size: '1920x1080', keyboardLayout: 0x41a, noClipboard: true, signIn: 'logon' } });
   expect(saved.vnc).toBeUndefined();
   expect(errors).toEqual([]);
 });

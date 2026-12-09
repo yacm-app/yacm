@@ -6,10 +6,13 @@ package rdp
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"encoding/binary"
 	"image"
+	"io"
 	"net"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -246,5 +249,55 @@ func TestBitmapAndPointer(t *testing.T) {
 	c.pointer(ptrHidden, nil)
 	if cur == nil || cur.Image != nil {
 		t.Fatal("not hidden")
+	}
+}
+
+// A Microsoft Entra ID account goes whole into the Client Info PDU, with no
+// domain, as typed on the Windows login screen; other users are split.
+func TestInfoUser(t *testing.T) {
+	for _, c := range []struct{ in, user, domain string }{
+		{`AzureAD\icavar@example.onmicrosoft.com`, `AzureAD\icavar@example.onmicrosoft.com`, ""},
+		{`azuread\someone@example.com`, `azuread\someone@example.com`, ""},
+		{`CORP\jsmith`, "jsmith", "CORP"},
+		{`jsmith@corp.example`, "jsmith@corp.example", ""},
+		{"jsmith", "jsmith", ""},
+	} {
+		if u, d := infoUser(c.in); u != c.user || d != c.domain {
+			t.Errorf("%s: %q %q", c.in, u, d)
+		}
+	}
+	if !EntraUser(`AzureAD\x@y`) || EntraUser(`CORP\x`) || EntraUser("x@y") {
+		t.Error("EntraUser")
+	}
+}
+
+// The login screen asks for TLS only; a server that wants NLA says so in
+// words that point to the setting.
+func TestLogonScreenNegotiation(t *testing.T) {
+	cl, sv := net.Pipe()
+	defer cl.Close()
+	got := make(chan uint32, 1)
+	go func() {
+		defer sv.Close()
+		b := make([]byte, 64)
+		n, _ := io.ReadAtLeast(sv, b, 4)
+		for n < int(binary.BigEndian.Uint16(b[2:])) {
+			m, err := sv.Read(b[n:])
+			if err != nil {
+				return
+			}
+			n += m
+		}
+		got <- binary.LittleEndian.Uint32(b[n-4 : n])
+		// Connection confirm with RDP_NEG_FAILURE, HYBRID_REQUIRED_BY_SERVER.
+		x := []byte{14, 0xd0, 0, 0, 0, 0, 0, 3, 0, 8, 0, 5, 0, 0, 0}
+		sv.Write(append([]byte{3, 0, 0, byte(4 + len(x))}, x...))
+	}()
+	_, err := Connect(context.Background(), cl, Config{LogonScreen: true, Credentials: func(context.Context, bool) (string, string, error) { return "", "", nil }})
+	if want := <-got; want != protoSSL {
+		t.Fatalf("requested protocols %d", want)
+	}
+	if err == nil || !strings.Contains(err.Error(), "set Sign-in to Automatic") {
+		t.Fatalf("error %v", err)
 	}
 }

@@ -62,6 +62,14 @@ func clientName() string {
 	return n
 }
 
+// entraHelp is how a Microsoft Entra ID account logs in from here.
+const entraHelp = "Windows takes its password with Network Level Authentication only from computers joined to the same organization. " +
+	"Set Sign-in to Windows login screen (Edit session > RDP), turn off NLA on the host, and log in there as AzureAD\\user@domain."
+
+// errEntraNLA: NLA cannot take the password of an Entra ID account (no
+// PKU2U from a computer outside the tenant), so YACM does not try.
+var errEntraNLA = errors.New("the RDP server wants Network Level Authentication, which cannot take the password of a Microsoft Entra ID account from this computer. " + entraHelp)
+
 // connectRDP connects and logs in; a refused password is asked again.
 func (a *App) connectRDP(ctx context.Context, t *tab, node *store.Node, eff *store.Effective, timeout time.Duration) (*rdp.Client, string, error) {
 	ss := node.Session
@@ -86,6 +94,9 @@ func (a *App) connectRDP(ctx context.Context, t *tab, node *store.Node, eff *sto
 			if !nla {
 				// Without NLA an empty password brings the login screen.
 				return user, pass, nil
+			}
+			if rdp.EntraUser(user) {
+				return "", "", errEntraNLA
 			}
 			if user == "" {
 				u, _, err := p.Secret(ctx, sshconn.SecretRequest{Kind: "username", Title: "User name", Message: fmt.Sprintf("Windows user on %s (DOMAIN\\user or user@domain)", ss.Host)})
@@ -112,6 +123,7 @@ func (a *App) connectRDP(ctx context.Context, t *tab, node *store.Node, eff *sto
 			ClientName: clientName(), Clipboard: !opts.NoClipboard,
 			Certificate: func(cert *x509.Certificate) error { return a.checkCertificate(hctx, t, node, cert) },
 			Credentials: creds,
+			LogonScreen: opts.SignIn == "logon",
 		})
 		cancel()
 		if err == nil {
@@ -121,6 +133,9 @@ func (a *App) connectRDP(ctx context.Context, t *tab, node *store.Node, eff *sto
 			return c, via, nil
 		}
 		nc.Close()
+		if errors.Is(err, rdp.ErrAuth) && try >= 2 && strings.Contains(user, "@") {
+			err = fmt.Errorf("%w. If %s is a Microsoft Entra ID account: %s", err, user, entraHelp)
+		}
 		if !errors.Is(err, rdp.ErrAuth) || try >= 2 || ctx.Err() != nil {
 			return nil, "", err
 		}
