@@ -37,6 +37,7 @@
     for (const n of nodes) for (const name of n.session?.clusters || []) c[name] = (c[name] || 0) + 1;
     return c;
   };
+  const claudeDesktop = { found: true, files: ['C:\\Users\\ivan\\AppData\\Roaming\\Claude\\claude_desktop_config.json'], added: false, other: false, error: '', ...(cfg.claudeDesktop || {}) };
   const impl = {
     GetState: () => ({ nodes: structuredClone(nodes), settings: structuredClone(settings), clusters: clusters(), credentials: [], teamSnippets: cfg.teamSnippets || [], teamLibraries: [] }),
     GetVaultStatus: () => ({ exists: true, unlocked: !vault.locked, secrets: 0, dataDir: '/data' }),
@@ -66,6 +67,9 @@
     KnownHostEntries: () => [],
     NetBoxDefaults: () => ({ url: '', hasToken: false }),
     AIConnectorInfo: () => ({ command: '/opt/yacm/yacm', args: ['mcp'], running: !!settings.aiConnector, audit: '/data/mcp-audit.log' }),
+    ClaudeDesktopStatus: () => ({ ...claudeDesktop }),
+    AddToClaudeDesktop: () => Object.assign(claudeDesktop, { added: true, other: false }),
+    RemoveFromClaudeDesktop: () => Object.assign(claudeDesktop, { added: false, other: false }),
     NetBoxSyncInfo: id => { const g = nodes.find(n => n.id === id); return { groupName: g.name, link: g.netbox || null, sessions: nodes.filter(n => n.parentId === id && n.session).length, hasToken: true }; },
     NetBoxSyncPreview: () => cfg.syncPlan,
     NetBoxSync: req => { const g = nodes.find(n => n.id === req.groupId); g.netbox = { ...(g.netbox || {}), url: req.url, synced: '2026-12-03T10:00:00Z' }; return cfg.syncPlan; },
