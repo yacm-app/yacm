@@ -2265,7 +2265,14 @@ test("AI assistants: the connector setting, a group's access, approval and the t
   await page.click('#btn-settings');
   await page.getByRole('button', { name: 'Integrations', exact: true }).click();
   await expect(page.locator('.mcp-config')).toContainText('"command": "/opt/yacm/yacm"');
-  await page.getByText('Let AI assistants connect').click();
+  // Claude Desktop: YACM adds itself to its configuration, and takes itself out.
+  await expect(page.getByText('YACM is not in Claude Desktop’s configuration yet.')).toBeVisible();
+  await page.getByRole('button', { name: 'Add to Claude Desktop' }).click();
+  await expect(page.getByText('YACM is in Claude Desktop’s configuration.')).toBeVisible();
+  await page.getByRole('button', { name: 'Remove', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Add to Claude Desktop' })).toBeVisible();
+  expect((await calls(page, 'AddToClaudeDesktop')).length).toBe(1);
+  await page.getByRole('checkbox', { name: /Let AI assistants connect/ }).check();
   await page.getByRole('button', { name: 'Copy', exact: true }).click();
   expect(await page.evaluate(() => JSON.parse(window.__clipboard).mcpServers.yacm.args)).toEqual(['mcp']);
   await page.getByRole('button', { name: 'Save settings' }).click();

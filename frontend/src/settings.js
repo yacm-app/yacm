@@ -335,9 +335,10 @@ export async function openSettings(onApply, startTab) {
   const paintPM = async () => {
     const pm = await api.PasswordManagerStatus().catch(() => null);
     if (!pm) return;
-    pmStatus.replaceChildren(
+    // replaceChildren would write a null as the text "null".
+    pmStatus.replaceChildren(...[
       h('span', { text: `KeePass: ${pm.keepassUnlocked ? 'unlocked' : 'locked'} · Bitwarden: ${pm.bitwardenUnlocked ? 'unlocked' : 'locked'}. ` }),
-      (pm.keepassUnlocked || pm.bitwardenUnlocked) ? h('button', { type: 'button', class: 'btn small', text: 'Lock them', on: { click: async () => { await api.LockPasswordManagers(); paintPM(); } } }) : null);
+      (pm.keepassUnlocked || pm.bitwardenUnlocked) ? h('button', { type: 'button', class: 'btn small', text: 'Lock them', on: { click: async () => { await api.LockPasswordManagers(); paintPM(); } } }) : null].filter(Boolean));
   };
   const fileRow = (label, key, kind, placeholder) => {
     const inp = h('input', { type: 'text', value: st[key] || '', spellcheck: false, class: 'mono-input', placeholder, on: { input: e => (st[key] = e.target.value.trim()) } });
@@ -345,6 +346,26 @@ export async function openSettings(onApply, startTab) {
       h('button', { type: 'button', class: 'btn small', text: 'Browse', on: { click: async () => { const f = await api.ChooseFile(label, kind); if (f) { inp.value = f; st[key] = f; } } } })));
   };
   const mcpConfig = () => JSON.stringify({ mcpServers: { yacm: { command: mcpInfo.command, args: mcpInfo.args } } }, null, 2);
+  // Claude Desktop: YACM writes its entry into claude_desktop_config.json.
+  const cdRow = h('div', { class: 'with-btn', style: { alignItems: 'center', marginTop: '6px' } });
+  const paintCD = async cd => {
+    cd = cd || (await api.ClaudeDesktopStatus().catch(() => null));
+    if (!cd) return;
+    const change = async (fn, done) => {
+      try { paintCD(await fn()); toast(done); } catch (e) { toast(errMsg(e), 'error'); paintCD(); }
+    };
+    const text = !cd.found ? 'Claude Desktop is not installed for this user.'
+      : cd.error ? cd.error
+      : cd.added ? 'YACM is in Claude Desktop’s configuration.'
+      : cd.other ? 'Claude Desktop has a "yacm" entry with another command (an older YACM?).'
+      : 'YACM is not in Claude Desktop’s configuration yet.';
+    cdRow.replaceChildren(...[
+      h('span', { class: cd.added ? 'ok-text' : 'hint', style: { flex: '1' }, text, title: (cd.files || []).join('\n') }),
+      cd.found && !cd.added ? h('button', { type: 'button', class: 'btn small primary', text: cd.other ? 'Replace it' : 'Add to Claude Desktop',
+        on: { click: () => change(() => api.AddToClaudeDesktop(), `YACM is added. ${st.aiConnector ? 'Quit' : 'Turn on Let AI assistants connect and save the settings, then quit'} Claude Desktop (also from the tray or menu bar) and start it again.`) } }) : null,
+      cd.added || cd.other ? h('button', { type: 'button', class: 'btn small', text: 'Remove',
+        on: { click: () => change(() => api.RemoveFromClaudeDesktop(), 'YACM is removed from Claude Desktop. Start Claude Desktop again.') } }) : null].filter(Boolean));
+  };
   const integrations = () => [
     h('h3', { text: 'Password managers' }),
     h('p', { class: 'lead', text: 'Credential profiles can take their password from KeePass or Bitwarden instead of the YACM vault (Credential profiles > Password kept in). YACM only reads them, asks for the master password when a session first needs it, and locks them with the vault.' }),
@@ -357,7 +378,10 @@ export async function openSettings(onApply, startTab) {
     hint('Lets an AI assistant on this computer (Claude Desktop or another MCP client) use your sessions: list them, open one in a tab you can see, run show commands and read the output. It never sees passwords; secrets in the output are masked. Each group decides what the assistant may do there (Edit group > AI assistants): nothing (the default), show commands only, or other commands after you approve each one. Every action is written to the audit log.'),
     check('Let AI assistants connect', h('input', { type: 'checkbox', checked: !!st.aiConnector, on: { change: e => (st.aiConnector = e.target.checked) } }),
       'Only programs on this computer, through the command below. Nothing listens on the network.'),
-    h('p', { class: 'lead', style: { marginBottom: '0' }, text: 'Add this to the assistant’s MCP configuration. Claude Desktop: Settings > Developer > Edit Config shows the file claude_desktop_config.json; open it in a text editor, paste this in (if the file already has "mcpServers", add only the "yacm" entry to it), save, and quit and start Claude Desktop again.' }),
+    h('p', { class: 'lead', style: { marginBottom: '0' }, text: 'Claude Desktop: YACM adds itself to its configuration (claude_desktop_config.json; the file as it was is kept as claude_desktop_config.json.bak). Quit Claude Desktop first, also from the tray or menu bar, and start it again afterwards.' }),
+    cdRow,
+    (paintCD(), null),
+    h('p', { class: 'lead', style: { marginBottom: '0', marginTop: '10px' }, text: 'Other assistants: add this to their MCP configuration.' }),
     h('div', { class: 'with-btn', style: { alignItems: 'flex-start' } },
       h('div', { class: 'mcp-config', style: { flex: '1' }, text: mcpConfig() }),
       h('button', { type: 'button', class: 'btn small', text: 'Copy', on: { click: () => { runtime.copy(mcpConfig()); toast('Copied.'); } } })),

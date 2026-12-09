@@ -6,6 +6,7 @@ export interface Backend {
   AIOpened(a1: string, a2: string): Promise<void>;
   About(): Promise<Record<string, any>>;
   AddTeamLibrary(a1: string): Promise<any | null>;
+  AddToClaudeDesktop(): Promise<any>;
   AnswerPrompt(a1: string, a2: any): Promise<void>;
   BackupNow(): Promise<any | null>;
   Broadcast(a1: string[], a2: string): Promise<void>;
@@ -22,6 +23,7 @@ export interface Backend {
   ChooseSaveAs(a1: string, a2: string, a3: string): Promise<string>;
   ChooseSaveFile(a1: string, a2: string): Promise<string>;
   ChooseTeamFile(a1: string): Promise<string>;
+  ClaudeDesktopStatus(): Promise<any>;
   CloseTab(a1: string): Promise<void>;
   Connect(a1: any): Promise<string>;
   ConnectCluster(a1: string, a2: number, a3: number): Promise<string[]>;
@@ -121,6 +123,7 @@ export interface Backend {
   QuickUnlockVault(): Promise<void>;
   RecentSessions(): Promise<string[]>;
   ReloadTeamLibraries(): Promise<any[]>;
+  RemoveFromClaudeDesktop(): Promise<any>;
   RemoveKnownHost(a1: string): Promise<void>;
   RemoveTeamLibrary(a1: string): Promise<void>;
   RenameSession(a1: string, a2: string): Promise<void>;
