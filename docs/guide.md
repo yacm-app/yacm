@@ -33,7 +33,9 @@ Windows (encrypted for your user with DPAPI) or the Mac's keychain keeps the
 vault key on this computer, and Hello or Touch ID confirms each unlock; at
 start YACM asks by itself, after the auto-lock on a click. The master
 password keeps working. After a new master password, Hello or Touch ID needs
-the new password once on each computer.
+the new password once on each computer. If YACM closed while it waited for
+Hello or Touch ID, the next start does not ask by itself: type the master
+password, or click *Unlock with Windows Hello*.
 
 The welcome screen offers three ways in:
 

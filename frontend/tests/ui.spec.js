@@ -2217,6 +2217,17 @@ test('Windows Hello canceled: the button stays and the master password unlocks',
   expect(errors).toEqual([]);
 });
 
+test('Windows Hello not asked at start after YACM closed while waiting for it', async ({ page }) => {
+  const errors = await openLocked(page, { quick: 'interrupted' });
+  const lock = page.locator('.lock');
+  await expect(lock).toContainText('YACM closed while it waited for Windows Hello');
+  await expect(lock.getByRole('button', { name: 'Unlock with Windows Hello' })).toBeVisible();
+  expect((await calls(page, 'QuickUnlockVault')).length).toBe(0);
+  await lock.getByRole('button', { name: 'Unlock with Windows Hello' }).click();
+  await expect(lock).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
 test('a web session is set up and its page follows the tab', async ({ page }) => {
   let errors = await open(page);
   await page.locator('#tree').click({ button: 'right', position: { x: 60, y: 400 } });
