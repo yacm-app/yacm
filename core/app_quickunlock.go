@@ -77,10 +77,14 @@ func (a *App) EnableQuickUnlock() error {
 		return errors.New("unlock the vault first")
 	}
 	defer wipeBytes(key)
+	applog.Infof("vault: asking %s to confirm the user", s.Name())
 	if err := s.Verify("turn on unlocking YACM's vault with " + s.Name()); err != nil {
+		applog.Infof("vault: %s: %v", s.Name(), err)
 		return err
 	}
+	applog.Infof("vault: %s confirmed the user; keeping the key", s.Name())
 	if err := s.Save(a.vaultID(), key); err != nil {
+		applog.Warnf("vault: keeping the key with %s: %v", s.Name(), err)
 		return err
 	}
 	a.quick.stale.Store(false)
@@ -111,8 +115,10 @@ func (a *App) QuickUnlockVault() error {
 	if a.vault.Unlocked() {
 		return nil
 	}
+	applog.Infof("vault: asking %s to confirm the user", s.Name())
 	key, err := s.Load(a.vaultID(), "unlock YACM's vault")
 	if err != nil {
+		applog.Infof("vault: %s: %v", s.Name(), err)
 		if errors.Is(err, quickunlock.ErrCanceled) {
 			return errors.New("canceled: enter the master password, or try again")
 		}
