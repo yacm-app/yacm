@@ -218,6 +218,14 @@ const classUserConsentVerifier = "Windows.Security.Credentials.UI.UserConsentVer
 
 type iunknown struct{ vtbl *[64]uintptr }
 
+// call calls method i of the vtable. Callers pass the addresses of out
+// values as uintptr; uintptrescapes moves those values to the heap and
+// keeps them alive. Without it they stayed on the goroutine stack, which
+// Go may move (grow or shrink) between the conversion and the call:
+// Windows then wrote the result into freed stack memory, and YACM crashed
+// after Windows Hello confirmed the user.
+//
+//go:uintptrescapes
 func (u *iunknown) call(i int, args ...uintptr) uintptr {
 	r, _, _ := syscall.SyscallN(u.vtbl[i], append([]uintptr{uintptr(unsafe.Pointer(u))}, args...)...)
 	return r
