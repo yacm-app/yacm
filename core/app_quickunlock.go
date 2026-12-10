@@ -23,6 +23,8 @@ import (
 // newQuickUnlock is the system's key store; tests replace it.
 var newQuickUnlock = quickunlock.New
 
+func init() { quickunlock.Logf = applog.Infof }
+
 type quickState struct {
 	once  sync.Once
 	store quickunlock.Store

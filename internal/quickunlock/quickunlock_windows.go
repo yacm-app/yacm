@@ -77,13 +77,13 @@ func (h *hello) Load(id string, reason string) ([]byte, error) {
 func (h *hello) Available() (bool, string) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	v, err := winrt(func(statics *iunknown) (int32, error) {
+	v, err := winrt(false, func(statics *iunknown) (int32, error) {
 		op, err := statics.callObj(6) // CheckAvailabilityAsync
 		if err != nil {
 			return 0, err
 		}
 		defer op.release()
-		return wait(op, 10*time.Second)
+		return wait(op, 10*time.Second, nil, false)
 	})
 	if err != nil {
 		return false, err.Error()
@@ -103,11 +103,28 @@ func (h *hello) Available() (bool, string) {
 	return false, fmt.Sprintf("Windows Hello is not available (%d)", v)
 }
 
+// helloMode says how Windows Hello is asked; YACM_HELLO picks one while
+// the crash after the PIN is found:
+//   - "" or "window": over YACM's window, from a thread of our own in the
+//     multithreaded apartment;
+//   - "sta": over YACM's window, from a thread of our own in a
+//     single-threaded apartment with a message loop, as on a UI thread;
+//   - "plain": without a window (the dialog may open behind YACM).
+func helloMode() string {
+	switch m := os.Getenv("YACM_HELLO"); m {
+	case "sta", "plain":
+		return m
+	}
+	return "window"
+}
+
 // verify asks Windows Hello to confirm the user.
 func (h *hello) verify(reason string) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	v, err := winrt(func(statics *iunknown) (int32, error) {
+	mode := helloMode()
+	Logf("Windows Hello: asking (%s)", mode)
+	v, err := winrt(mode == "sta", func(statics *iunknown) (int32, error) {
 		msg, err := hstring(reason)
 		if err != nil {
 			return 0, err
@@ -115,26 +132,34 @@ func (h *hello) verify(reason string) error {
 		defer procWindowsDeleteString.Call(msg)
 		var op *iunknown
 		// Over the YACM window when there is one, so the dialog is in front.
-		if hwnd := mainWindow(); hwnd != 0 {
+		if hwnd := mainWindow(); hwnd != 0 && mode != "plain" {
 			var interop *iunknown
 			if statics.query(&iidUserConsentVerifierInterop, &interop) == nil {
 				defer interop.release()
 				var p unsafe.Pointer
 				hr := interop.call(6, hwnd, msg, uintptr(unsafe.Pointer(&iidAsyncVerification)), uintptr(unsafe.Pointer(&p)))
+				Logf("Windows Hello: dialog over window 0x%x: 0x%08x", hwnd, uint32(hr))
 				if hr == 0 && p != nil {
 					op = (*iunknown)(p)
 				}
 			}
 		}
+		var tick func()
 		if op == nil {
+			// The dialog may take the foreground, and is brought there.
+			procAllowSetForegroundWindow.Call(0xFFFFFFFF) // ASFW_ANY
 			var p unsafe.Pointer
 			if hr := statics.call(7, msg, uintptr(unsafe.Pointer(&p))); hr != 0 { // RequestVerificationAsync
 				return 0, fmt.Errorf("Windows Hello: 0x%08x", uint32(hr))
 			}
+			Logf("Windows Hello: dialog without a window")
 			op = (*iunknown)(p)
+			tick = frontDialog()
 		}
 		defer op.release()
-		return wait(op, 5*time.Minute)
+		v, err := wait(op, 5*time.Minute, tick, true)
+		Logf("Windows Hello: answered %d %v", v, err)
+		return v, err
 	})
 	if err != nil {
 		return err
@@ -201,11 +226,18 @@ var (
 	ole32                   = windows.NewLazySystemDLL("ole32.dll")
 	procCoIncrementMTAUsage = ole32.NewProc("CoIncrementMTAUsage")
 
-	user32                       = windows.NewLazySystemDLL("user32.dll")
-	procEnumWindows              = user32.NewProc("EnumWindows")
-	procIsWindowVisible          = user32.NewProc("IsWindowVisible")
-	procGetWindow                = user32.NewProc("GetWindow")
-	procGetWindowThreadProcessId = user32.NewProc("GetWindowThreadProcessId")
+	user32                        = windows.NewLazySystemDLL("user32.dll")
+	procEnumWindows               = user32.NewProc("EnumWindows")
+	procIsWindowVisible           = user32.NewProc("IsWindowVisible")
+	procGetWindow                 = user32.NewProc("GetWindow")
+	procGetWindowThreadProcessId  = user32.NewProc("GetWindowThreadProcessId")
+	procPeekMessageW              = user32.NewProc("PeekMessageW")
+	procTranslateMessage          = user32.NewProc("TranslateMessage")
+	procDispatchMessageW          = user32.NewProc("DispatchMessageW")
+	procMsgWaitForMultipleObjects = user32.NewProc("MsgWaitForMultipleObjects")
+	procFindWindowW               = user32.NewProc("FindWindowW")
+	procSetForegroundWindow       = user32.NewProc("SetForegroundWindow")
+	procAllowSetForegroundWindow  = user32.NewProc("AllowSetForegroundWindow")
 
 	// Windows.Security.Credentials.UI.IUserConsentVerifierStatics
 	iidUserConsentVerifierStatics = windows.GUID{Data1: 0xAF4F3F91, Data2: 0x564C, Data3: 0x4DDC, Data4: [8]byte{0xB8, 0xB5, 0x97, 0x34, 0x47, 0x62, 0x7C, 0x65}}
@@ -286,8 +318,9 @@ func keepMTA() bool {
 }
 
 // winrt runs f with the UserConsentVerifier statics on a thread of its own
-// in the multithreaded apartment.
-func winrt(f func(statics *iunknown) (int32, error)) (int32, error) {
+// in the multithreaded apartment, or with sta in a single-threaded one
+// whose messages wait (see pump) dispatches.
+func winrt(sta bool, f func(statics *iunknown) (int32, error)) (int32, error) {
 	type res struct {
 		v   int32
 		err error
@@ -297,11 +330,17 @@ func winrt(f func(statics *iunknown) (int32, error)) (int32, error) {
 		runtime.LockOSThread()
 		defer runtime.UnlockOSThread()
 		kept := keepMTA()
-		// RO_INIT_MULTITHREADED. S_FALSE: already so; RPC_E_CHANGED_MODE:
-		// the thread is in another apartment, which serves as well.
-		switch hr, _, _ := procRoInitialize.Call(1); uint32(hr) {
+		apartment := uintptr(1) // RO_INIT_MULTITHREADED
+		if sta {
+			apartment = 0
+			pumping = true
+			defer func() { pumping = false }()
+		}
+		// S_FALSE: already so; RPC_E_CHANGED_MODE: the thread is in another
+		// apartment, which serves as well.
+		switch hr, _, _ := procRoInitialize.Call(apartment); uint32(hr) {
 		case 0, 1:
-			if kept { // otherwise the thread stays in the MTA to keep it
+			if kept || sta { // otherwise the thread stays in the MTA to keep it
 				defer procRoUninitialize.Call()
 			}
 		case 0x80010106:
@@ -329,9 +368,64 @@ func winrt(f func(statics *iunknown) (int32, error)) (int32, error) {
 	return r.v, r.err
 }
 
+// pumping: the thread of the request is a single-threaded apartment, whose
+// messages wait dispatches. Only one request runs at a time (hello.mu).
+var pumping bool
+
+// pause waits d, dispatching the thread's messages when it has a loop.
+func pause(d time.Duration) {
+	if !pumping {
+		time.Sleep(d)
+		return
+	}
+	end := time.Now().Add(d)
+	var m winMsg
+	for {
+		for {
+			if r, _, _ := procPeekMessageW.Call(uintptr(unsafe.Pointer(&m)), 0, 0, 0, 1); r == 0 { // PM_REMOVE
+				break
+			}
+			procTranslateMessage.Call(uintptr(unsafe.Pointer(&m)))
+			procDispatchMessageW.Call(uintptr(unsafe.Pointer(&m)))
+		}
+		left := time.Until(end)
+		if left <= 0 {
+			return
+		}
+		procMsgWaitForMultipleObjects.Call(0, 0, 0, uintptr(left/time.Millisecond)+1, 0x04FF) // QS_ALLINPUT
+	}
+}
+
+type winMsg struct {
+	hwnd    uintptr
+	message uint32
+	wParam  uintptr
+	lParam  uintptr
+	time    uint32
+	x, y    int32
+	private uint32
+}
+
+// frontDialog returns a step that brings the Windows Hello dialog, opened
+// without a window, to the front once it is there.
+func frontDialog() func() {
+	done := false
+	cls, _ := windows.UTF16PtrFromString("Credential Dialog Xaml Host")
+	return func() {
+		if done {
+			return
+		}
+		if w, _, _ := procFindWindowW.Call(uintptr(unsafe.Pointer(cls)), 0); w != 0 {
+			procSetForegroundWindow.Call(w)
+			done = true
+			Logf("Windows Hello: dialog brought to the front")
+		}
+	}
+}
+
 // wait polls an IAsyncOperation of an enum until it is done and returns
-// the result.
-func wait(op *iunknown, most time.Duration) (int32, error) {
+// the result; tick, if any, runs at each poll, and logged logs the end.
+func wait(op *iunknown, most time.Duration, tick func(), logged bool) (int32, error) {
 	var info *iunknown
 	if err := op.query(&iidAsyncInfo, &info); err != nil {
 		return 0, err
@@ -341,6 +435,12 @@ func wait(op *iunknown, most time.Duration) (int32, error) {
 	for {
 		var status int32
 		info.call(7, uintptr(unsafe.Pointer(&status))) // get_Status
+		if tick != nil {
+			tick()
+		}
+		if logged && status != 0 {
+			Logf("Windows Hello: done (status %d)", status)
+		}
 		switch status {
 		case 1: // Completed
 			var v int32
@@ -359,7 +459,7 @@ func wait(op *iunknown, most time.Duration) (int32, error) {
 			info.call(9) // Cancel
 			return 0, errors.New("Windows Hello did not answer")
 		}
-		time.Sleep(50 * time.Millisecond)
+		pause(50 * time.Millisecond)
 	}
 }
 
