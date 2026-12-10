@@ -316,7 +316,12 @@ func (c *Client) handshake(ctx context.Context, cfg Config) error {
 // the logins on offer, of which YACM takes the VNC password or none. It
 // tells whether the login was "none".
 func (c *Client) tightAuth(ctx context.Context, cfg Config) (bool, error) {
-	caps := func() ([]uint32, error) {
+	// A capability: code, vendor (4 bytes) and signature (8 bytes).
+	type capability struct {
+		code      uint32
+		signature string // vendor and signature: "STDVVNCAUTH_"
+	}
+	caps := func() ([]capability, error) {
 		var n uint32
 		if err := c.read(&n); err != nil {
 			return nil, err
@@ -324,15 +329,22 @@ func (c *Client) tightAuth(ctx context.Context, cfg Config) (bool, error) {
 		if n > 64 {
 			return nil, fmt.Errorf("TightVNC: %d capabilities", n)
 		}
-		b, err := c.readBytes(int(n) * 16) // code, vendor, signature
+		b, err := c.readBytes(int(n) * 16)
 		if err != nil {
 			return nil, err
 		}
-		codes := make([]uint32, n)
-		for i := range codes {
-			codes[i] = binary.BigEndian.Uint32(b[i*16:])
+		list := make([]capability, n)
+		for i := range list {
+			list[i] = capability{binary.BigEndian.Uint32(b[i*16:]), string(b[i*16+4 : i*16+16])}
 		}
-		return codes, nil
+		return list, nil
+	}
+	show := func(list []capability) string {
+		var parts []string
+		for _, l := range list {
+			parts = append(parts, fmt.Sprintf("%d %q", l.code, l.signature))
+		}
+		return strings.Join(parts, ", ")
 	}
 	tunnels, err := caps()
 	if err != nil {
@@ -352,22 +364,30 @@ func (c *Client) tightAuth(ctx context.Context, cfg Config) (bool, error) {
 		c.Auth = "Tight, no password"
 		return true, nil
 	}
-	const tightNone, tightVNC = 1, 2
-	pick := uint32(0)
-	for _, want := range []uint32{tightVNC, tightNone} {
-		for _, l := range logins {
-			if l == want && pick == 0 {
-				pick = want
+	// The VNC password first, then none. A login is known by its standard
+	// code or by its signature, and the server's own code is sent back.
+	var pick *capability
+	for _, want := range []struct {
+		code uint32
+		sig  string
+	}{{2, "VNCAUTH_"}, {1, "NOAUTH__"}} {
+		for i := range logins {
+			if l := &logins[i]; pick == nil && (l.code == want.code || strings.HasSuffix(l.signature, want.sig)) {
+				pick = l
 			}
 		}
 	}
-	if pick == 0 {
-		return false, fmt.Errorf("the TightVNC server offers no login YACM knows (codes %v): set it to a VNC password", logins)
+	if pick == nil {
+		msg := fmt.Sprintf("the TightVNC server offers no login YACM knows (%s)", show(logins))
+		if len(tunnels) > 0 {
+			msg += fmt.Sprintf(", tunnels %s", show(tunnels))
+		}
+		return false, errors.New(msg + ": set it to a VNC password")
 	}
-	if err := c.write(binary.BigEndian.AppendUint32(nil, pick)); err != nil {
+	if err := c.write(binary.BigEndian.AppendUint32(nil, pick.code)); err != nil {
 		return false, err
 	}
-	if pick == tightNone {
+	if pick.code == 1 || strings.HasSuffix(pick.signature, "NOAUTH__") {
 		c.Auth = "Tight, no password"
 		return false, nil
 	}

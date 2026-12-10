@@ -42,6 +42,7 @@ type server struct {
 	cert     tls.Certificate
 	venPick  uint32
 	tight    []uint32 // Tight security type: logins offered (1 none, 2 VNC)
+	tightSig []string // their vendor and signature, if not the standard ones
 	tightGot uint32   // the login the client chose
 }
 
@@ -128,15 +129,19 @@ func (s *server) tightAuth() bool {
 		s.t.Errorf("tunnel %d", t)
 	}
 	s.send(uint32(len(s.tight)))
-	for _, l := range s.tight {
+	for i, l := range s.tight {
 		s.send(l)
-		s.nc.Write([]byte(map[uint32]string{1: "STDVNOAUTH__", 2: "STDVVNCAUTH_"}[l]))
+		sig := map[uint32]string{1: "STDVNOAUTH__", 2: "STDVVNCAUTH_"}[l]
+		if i < len(s.tightSig) {
+			sig = s.tightSig[i]
+		}
+		s.nc.Write([]byte(sig))
 	}
 	if len(s.tight) == 0 {
 		return true
 	}
 	s.tightGot = binary.BigEndian.Uint32(s.recv(4))
-	if s.tightGot != 2 {
+	if s.tightGot == 1 {
 		return true
 	}
 	challenge := []byte("0123456789abcdef")
@@ -371,6 +376,16 @@ func TestTightSecurity(t *testing.T) {
 	s = &server{version: "003.008", sec: []byte{secTight}, tight: []uint32{2}, password: "secret", w: 8, h: 8}
 	if _, err := pipe(t, s, Config{Credentials: pass("nope")}); !errors.Is(err, ErrAuth) {
 		t.Fatalf("wrong password: %v", err)
+	}
+	// A VNC password under a code of its own is known by its signature.
+	s = &server{version: "003.008", sec: []byte{secTight}, tight: []uint32{1133}, tightSig: []string{"TGHTVNCAUTH_"}, password: "secret", w: 8, h: 8}
+	if c, err = pipe(t, s, Config{Credentials: pass("secret")}); err != nil || s.tightGot != 1133 || c.Auth != "Tight, VNC password" {
+		t.Fatalf("own code: %v, login %d", err, s.tightGot)
+	}
+	// An unknown login is shown with its signature.
+	s = &server{version: "003.008", sec: []byte{secTight}, tight: []uint32{1133}, tightSig: []string{"XYZWSOMEAUTH"}, w: 8, h: 8}
+	if _, err = pipe(t, s, Config{}); err == nil || !strings.Contains(err.Error(), `1133 "XYZWSOMEAUTH"`) {
+		t.Fatalf("unknown login: %v", err)
 	}
 	for _, v := range []string{"003.008", "003.007"} {
 		s = &server{version: v, sec: []byte{secTight}, w: 8, h: 8}
