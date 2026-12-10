@@ -769,6 +769,9 @@ func (a *App) AIConnectorInfo() MCPInfo {
 	if p, err := filepath.EvalSymlinks(exe); err == nil {
 		exe = p
 	}
+	if p := storeAlias(); p != "" {
+		exe = p
+	}
 	a.mcpMu.Lock()
 	running := a.mcp != nil
 	a.mcpMu.Unlock()
