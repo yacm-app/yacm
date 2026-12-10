@@ -65,7 +65,9 @@ dependencies must be permissively licensed (`tools/licensecheck`).
   certificates, Fill login, SOCKS over jump hosts), `mcp.go` (the AI
   connector: socket, tools, approval, audit log) and `mcpbridge.go`
   (`yacm mcp`, the stdio side); `datadir*.go`,
-  `window*.go`, `idle.go` (anti-idle, prompt watcher, hostname rename),
+  `window*.go`, `nativecrash_windows*.go` (faults on threads outside Go,
+  with module and stack, into crash.log), `idle.go` (anti-idle, prompt
+  watcher, hostname rename),
   `teamlib.go` (team libraries), `reload.go` (reload watch), `recent.go`
   (sessions opened last); `apitypes_test.go` keeps
   `frontend/src/backend.d.ts` in step with the App methods
