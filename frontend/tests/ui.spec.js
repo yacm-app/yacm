@@ -2237,7 +2237,18 @@ test('a web session is set up and its page follows the tab', async ({ page }) =>
   await dlg.getByLabel('Connection type').selectOption('web');
   await expect(dlg.getByRole('button', { name: 'Jump hosts' })).toBeEnabled();
   await expect(dlg.getByRole('button', { name: 'Automation' })).toBeDisabled();
-  await dlg.locator('label.field', { hasText: 'Host' }).locator('input').fill('10.1.1.1');
+  // A whole address pasted into Host is split into its fields.
+  const hostIn = dlg.locator('label.field', { hasText: 'Host' }).locator('input');
+  await hostIn.fill('http://10.1.1.2:8080/ui/login?x=1');
+  await hostIn.blur();
+  await expect(hostIn).toHaveValue('10.1.1.2');
+  await expect(dlg.locator('label.field', { hasText: 'Port' }).locator('input')).toHaveValue('8080');
+  await expect(dlg.locator('.field', { hasText: 'Protocol' }).locator('select')).toHaveValue('http');
+  await expect(dlg.locator('label.field', { hasText: 'Path' }).locator('input')).toHaveValue('/ui/login?x=1');
+  await dlg.locator('.field', { hasText: 'Protocol' }).locator('select').selectOption('https');
+  await dlg.locator('label.field', { hasText: 'Port' }).locator('input').fill('443');
+  await dlg.locator('label.field', { hasText: 'Path' }).locator('input').fill('');
+  await hostIn.fill('10.1.1.1');
   const port = dlg.locator('label.field', { hasText: 'Port' }).locator('input');
   await expect(port).toHaveValue('443');
   await dlg.locator('.field', { hasText: 'Protocol' }).locator('select').selectOption('http');

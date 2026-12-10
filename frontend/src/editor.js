@@ -548,7 +548,7 @@ export async function editSession(node, parentId = '', startSection = '', multi 
       if (s.protocol === 'ipmi') out.push(...ipmiFields());
       if (s.protocol === 'vnc') out.push(...vncFields());
       if (s.protocol === 'rdp') out.push(...rdpFields());
-      if (s.protocol === 'web') out.push(...webFields(port));
+      if (s.protocol === 'web') out.push(...webFields(port, host));
       if (s.protocol === 'telnet') out.push(h('p', { class: 'warning', text: 'Telnet is not encrypted: the password and everything you type cross the network in clear text. Use it only on isolated lab or out-of-band networks.' }));
     }
     out.push(...keepOpenFields());
@@ -585,7 +585,7 @@ export async function editSession(node, parentId = '', startSection = '', multi 
   }
 
   // webFields: the settings of a web session.
-  function webFields(port) {
+  function webFields(port, host) {
     if (!s.web) s.web = {};
     const v = s.web;
     const scheme = h('select', { on: { change: e => {
@@ -595,6 +595,23 @@ export async function editSession(node, parentId = '', startSection = '', multi 
     } } }, h('option', { value: 'https', text: 'HTTPS' }), h('option', { value: 'http', text: 'HTTP (not encrypted)' }));
     scheme.value = v.scheme || 'https';
     const path = h('input', { type: 'text', value: v.path || '', spellcheck: false, placeholder: '/', on: { input: e => (v.path = e.target.value.trim()) } });
+    // A whole address pasted into Host is split into its fields.
+    host.addEventListener('change', () => {
+      const t = host.value.trim();
+      if (!t.includes('/')) return;
+      let u;
+      try { u = new URL(t.includes('://') ? t : 'https://' + t); } catch { return; }
+      if ((u.protocol !== 'http:' && u.protocol !== 'https:') || !u.hostname) return;
+      const http = u.protocol === 'http:';
+      v.scheme = http ? 'http' : '';
+      scheme.value = http ? 'http' : 'https';
+      s.host = u.hostname.replace(/^\[|\]$/g, '');
+      host.value = s.host;
+      s.port = u.port ? +u.port : http ? 80 : 443;
+      port.value = s.port;
+      const rest = u.pathname + u.search + u.hash;
+      if (rest !== '/') { v.path = rest; path.value = rest; }
+    });
     return [h('div', { class: 'grid2' }, field('Protocol', scheme), h('label', { class: 'field mono' }, h('span', { text: 'Path' }), path)),
       h('p', { class: 'hint', style: { color: 'var(--faint)' }, text: 'The device’s web page (a firewall, iDRAC or iLO, a controller, MikroTik WebFig) opens in a tab, with its own cookies for this session. Through jump hosts it goes through a proxy YACM runs over the last one. A certificate the computer does not trust is shown once for you to accept, like a host key. On Windows and macOS the page opens in the browser for now.' })];
   }

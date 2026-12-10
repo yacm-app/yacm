@@ -19,6 +19,12 @@ func TestWebURL(t *testing.T) {
 		{store.Session{Host: "fw.example.net", Port: 80, Web: &store.WebOptions{Scheme: "http", Path: "/webfig/"}}, "http://fw.example.net/webfig/"},
 		{store.Session{Host: "fe80::1", Port: 443}, "https://[fe80::1]"},
 		{store.Session{Host: "10.0.0.1"}, "https://10.0.0.1"},
+		// A whole address in Host.
+		{store.Session{Host: "https://fw.example.net/ui/login", Port: 443}, "https://fw.example.net/ui/login"},
+		{store.Session{Host: "http://10.0.0.1:8080/", Port: 443}, "http://10.0.0.1:8080/"},
+		{store.Session{Host: "https://fw.example.net/", Port: 8443, Web: &store.WebOptions{Path: "webfig"}}, "https://fw.example.net:8443/webfig"},
+		{store.Session{Host: "fw.example.net/ui?x=1", Port: 443}, "https://fw.example.net/ui?x=1"},
+		{store.Session{Host: "https://[fe80::1]/a", Port: 4443}, "https://[fe80::1]:4443/a"},
 	} {
 		if got := webURL(&c.ss); got != c.want {
 			t.Errorf("%+v: %q, want %q", c.ss, got, c.want)
