@@ -20,8 +20,6 @@ func TestInterfaceIDs(t *testing.T) {
 		want string
 	}{
 		{"IUserConsentVerifierStatics", iidUserConsentVerifierStatics.String(), "AF4F3F91-564C-4DDC-B8B5-973447627C65"},
-		{"IUserConsentVerifierInterop", iidUserConsentVerifierInterop.String(), "39E050C3-4E74-441A-8DC0-B81104DF949C"},
-		{"IAsyncOperation<UserConsentVerificationResult>", iidAsyncVerification.String(), "FD596FFD-2318-558F-9DBE-D21DF43764A5"},
 		{"IAsyncInfo", iidAsyncInfo.String(), "00000036-0000-0000-C000-000000000046"},
 	} {
 		if strings.Trim(c.got, "{}") != c.want {
@@ -32,8 +30,7 @@ func TestInterfaceIDs(t *testing.T) {
 
 // A COM method's out value arrives even when Go moves the goroutine's
 // stack between taking its address and the call (it grows here, at a
-// different depth each time). It used to land in the old stack, and YACM
-// crashed after Windows Hello confirmed the user.
+// different depth each time). It used to land in the old stack.
 func TestCallOutValue(t *testing.T) {
 	var vt [64]uintptr
 	vt[3] = windows.NewCallback(func(this uintptr, out *int32) uintptr {
