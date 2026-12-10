@@ -7,7 +7,8 @@
 
   YACM keeps its data where the zip version keeps it (%AppData%\YACM, or a
   folder the user chose outside AppData), so the two share sessions and the
-  vault, and an uninstall does not delete them. Only that one folder is taken
+  vault, and an uninstall does not delete them. Only that folder and Claude
+  Desktop's (where Add to Claude Desktop writes its configuration) are taken
   out of file system write virtualization (flexible virtualization, Windows 11
   and newer, which needs unvirtualizedResources); everything else, the
   registry included, stays virtualized. YACM only reads the registry (PuTTY
@@ -36,6 +37,7 @@
     <virtualization:FileSystemWriteVirtualization>
       <virtualization:ExcludedDirectories>
         <virtualization:ExcludedDirectory>$(KnownFolder:RoamingAppData)\YACM</virtualization:ExcludedDirectory>
+        <virtualization:ExcludedDirectory>$(KnownFolder:RoamingAppData)\Claude</virtualization:ExcludedDirectory>
       </virtualization:ExcludedDirectories>
     </virtualization:FileSystemWriteVirtualization>
   </Properties>

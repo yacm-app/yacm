@@ -11,6 +11,7 @@ import (
 	"runtime"
 
 	"github.com/wailsapp/wails/v2"
+	"github.com/wailsapp/wails/v2/pkg/logger"
 	"github.com/wailsapp/wails/v2/pkg/options"
 	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
 	"github.com/wailsapp/wails/v2/pkg/options/linux"
@@ -53,6 +54,7 @@ func Main(cfg Config) int {
 		fmt.Fprintln(os.Stderr, "log:", err)
 	}
 	defer applog.Close()
+	watchNativeCrashes(loc.Default)
 	applog.Infof("YACM %s starting on %s/%s; data folder %s (%s)", appVersion, runtime.GOOS, runtime.GOARCH, firstNonEmpty(loc.Dir, loc.Wanted, loc.Default), loc.Source)
 	if p := storePackage(); p != "" {
 		applog.Infof("installed from the Microsoft Store (%s)", p)
@@ -82,6 +84,8 @@ func Main(cfg Config) int {
 		OnDomReady:               app.domReady,
 		OnShutdown:               app.shutdown,
 		OnBeforeClose:            app.beforeClose,
+		Logger:                   wailsLog{},
+		LogLevelProduction:       logger.WARNING,
 		Bind:                     append([]any{app}, cfg.Bind...),
 		SingleInstanceLock:       &options.SingleInstanceLock{UniqueId: instanceID(lockDir), OnSecondInstanceLaunch: app.secondInstance},
 		EnableDefaultContextMenu: false,
@@ -102,3 +106,16 @@ func Main(cfg Config) int {
 	applog.Infof("YACM stopped")
 	return 0
 }
+
+// wailsLog puts Wails' own warnings and errors into yacm.log; by default
+// they go to standard output, which YACM on Windows does not have. Wails
+// says there, for one, why it closes YACM after WebView2 failed.
+type wailsLog struct{}
+
+func (wailsLog) Print(string)     {}
+func (wailsLog) Trace(string)     {}
+func (wailsLog) Debug(string)     {}
+func (wailsLog) Info(string)      {}
+func (wailsLog) Warning(m string) { applog.Warnf("wails: %s", m) }
+func (wailsLog) Error(m string)   { applog.Errorf("wails: %s", m) }
+func (wailsLog) Fatal(m string)   { applog.Errorf("wails: %s", m) }

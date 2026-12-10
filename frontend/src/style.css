@@ -287,7 +287,7 @@ option { background: var(--bg-raised); color: var(--text); }
 .grid3 { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 0 14px; }
 .grid-host { display: grid; grid-template-columns: 1fr 96px; gap: 0 14px; }
 .check { display: flex; gap: 8px; align-items: flex-start; margin: 6px 0 10px; }
-.check input { margin-top: 3px; accent-color: var(--accent); }
+.check input { margin-top: 3px; accent-color: var(--accent); width: auto; flex: none; padding: 0; } /* not the width of .field input */
 .check small { display: block; color: var(--faint); }
 .with-btn { display: flex; gap: 6px; }
 .with-btn input { flex: 1; }

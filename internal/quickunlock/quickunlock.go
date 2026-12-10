@@ -18,6 +18,9 @@ import (
 	"path/filepath"
 )
 
+// Logf writes the steps of a request to the log; YACM sets it.
+var Logf = func(format string, args ...any) {}
+
 // Errors.
 var (
 	ErrUnsupported = errors.New("not available on this system")

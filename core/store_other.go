@@ -7,3 +7,6 @@ package core
 
 // storePackage is "" outside Windows: only the Windows MSIX is a store package.
 func storePackage() string { return "" }
+
+// storeAlias is "" outside Windows.
+func storeAlias() string { return "" }
