@@ -83,7 +83,7 @@ func (h *hello) Available() (bool, string) {
 			return 0, err
 		}
 		defer op.release()
-		return wait(op, 10*time.Second)
+		return wait(op, 10*time.Second, nil)
 	})
 	if err != nil {
 		return false, err.Error()
@@ -104,6 +104,11 @@ func (h *hello) Available() (bool, string) {
 }
 
 // verify asks Windows Hello to confirm the user.
+//
+// The dialog is not tied to YACM's window (RequestVerificationForWindowAsync):
+// with it, YACM ended as soon as the dialog closed, PIN or Cancel, without
+// any trace (Windows 11, test builds 5 and 6). Asked without a window, the
+// dialog may open behind YACM, so it is brought to the front.
 func (h *hello) verify(reason string) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -113,28 +118,18 @@ func (h *hello) verify(reason string) error {
 			return 0, err
 		}
 		defer procWindowsDeleteString.Call(msg)
-		var op *iunknown
-		// Over the YACM window when there is one, so the dialog is in front.
-		if hwnd := mainWindow(); hwnd != 0 {
-			var interop *iunknown
-			if statics.query(&iidUserConsentVerifierInterop, &interop) == nil {
-				defer interop.release()
-				var p unsafe.Pointer
-				hr := interop.call(6, hwnd, msg, uintptr(unsafe.Pointer(&iidAsyncVerification)), uintptr(unsafe.Pointer(&p)))
-				if hr == 0 && p != nil {
-					op = (*iunknown)(p)
-				}
-			}
+		// YACM has the foreground and lets the dialog take it.
+		procAllowSetForegroundWindow.Call(0xFFFFFFFF) // ASFW_ANY
+		var p unsafe.Pointer
+		if hr := statics.call(7, msg, uintptr(unsafe.Pointer(&p))); hr != 0 || p == nil { // RequestVerificationAsync
+			return 0, fmt.Errorf("Windows Hello: 0x%08x", uint32(hr))
 		}
-		if op == nil {
-			var p unsafe.Pointer
-			if hr := statics.call(7, msg, uintptr(unsafe.Pointer(&p))); hr != 0 { // RequestVerificationAsync
-				return 0, fmt.Errorf("Windows Hello: 0x%08x", uint32(hr))
-			}
-			op = (*iunknown)(p)
-		}
+		op := (*iunknown)(p)
 		defer op.release()
-		return wait(op, 5*time.Minute)
+		Logf("Windows Hello: dialog open")
+		v, err := wait(op, 5*time.Minute, frontDialog())
+		Logf("Windows Hello: answered %d %v", v, err)
+		return v, err
 	})
 	if err != nil {
 		return err
@@ -198,18 +193,16 @@ var (
 	procWindowsCreateString    = combase.NewProc("WindowsCreateString")
 	procWindowsDeleteString    = combase.NewProc("WindowsDeleteString")
 
+	ole32                   = windows.NewLazySystemDLL("ole32.dll")
+	procCoIncrementMTAUsage = ole32.NewProc("CoIncrementMTAUsage")
+
 	user32                       = windows.NewLazySystemDLL("user32.dll")
-	procEnumWindows              = user32.NewProc("EnumWindows")
-	procIsWindowVisible          = user32.NewProc("IsWindowVisible")
-	procGetWindow                = user32.NewProc("GetWindow")
-	procGetWindowThreadProcessId = user32.NewProc("GetWindowThreadProcessId")
+	procFindWindowW              = user32.NewProc("FindWindowW")
+	procSetForegroundWindow      = user32.NewProc("SetForegroundWindow")
+	procAllowSetForegroundWindow = user32.NewProc("AllowSetForegroundWindow")
 
 	// Windows.Security.Credentials.UI.IUserConsentVerifierStatics
 	iidUserConsentVerifierStatics = windows.GUID{Data1: 0xAF4F3F91, Data2: 0x564C, Data3: 0x4DDC, Data4: [8]byte{0xB8, 0xB5, 0x97, 0x34, 0x47, 0x62, 0x7C, 0x65}}
-	// IUserConsentVerifierInterop (userconsentverifierinterop.h)
-	iidUserConsentVerifierInterop = windows.GUID{Data1: 0x39E050C3, Data2: 0x4E74, Data3: 0x441A, Data4: [8]byte{0x8D, 0xC0, 0xB8, 0x11, 0x04, 0xDF, 0x94, 0x9C}}
-	// IAsyncOperation<UserConsentVerificationResult>
-	iidAsyncVerification = windows.GUID{Data1: 0xFD596FFD, Data2: 0x2318, Data3: 0x558F, Data4: [8]byte{0x9D, 0xBE, 0xD2, 0x1D, 0xF4, 0x37, 0x64, 0xA5}}
 	// IAsyncInfo
 	iidAsyncInfo = windows.GUID{Data1: 0x00000036, Data2: 0x0000, Data3: 0x0000, Data4: [8]byte{0xC0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46}}
 )
@@ -218,6 +211,13 @@ const classUserConsentVerifier = "Windows.Security.Credentials.UI.UserConsentVer
 
 type iunknown struct{ vtbl *[64]uintptr }
 
+// call calls method i of the vtable. Callers pass the addresses of out
+// values as uintptr; uintptrescapes moves those values to the heap and
+// keeps them alive. Without it they stayed on the goroutine stack, which
+// Go may move (grow or shrink) between the conversion and the call:
+// Windows then wrote the result into freed stack memory.
+//
+//go:uintptrescapes
 func (u *iunknown) call(i int, args ...uintptr) uintptr {
 	r, _, _ := syscall.SyscallN(u.vtbl[i], append([]uintptr{uintptr(unsafe.Pointer(u))}, args...)...)
 	return r
@@ -255,6 +255,24 @@ func hstring(s string) (uintptr, error) {
 	return h, nil
 }
 
+var (
+	mtaOnce   sync.Once
+	mtaKept   bool
+	mtaCookie uintptr
+)
+
+// keepMTA keeps the multithreaded apartment for the life of the process.
+// Our thread is often its only member, and RoUninitialize would end it
+// while Windows may still be releasing parts of a finished request on
+// threads of its own.
+func keepMTA() bool {
+	mtaOnce.Do(func() {
+		hr, _, _ := procCoIncrementMTAUsage.Call(uintptr(unsafe.Pointer(&mtaCookie)))
+		mtaKept = hr == 0
+	})
+	return mtaKept
+}
+
 // winrt runs f with the UserConsentVerifier statics on a thread of its own
 // in the multithreaded apartment.
 func winrt(f func(statics *iunknown) (int32, error)) (int32, error) {
@@ -266,11 +284,14 @@ func winrt(f func(statics *iunknown) (int32, error)) (int32, error) {
 	go func() {
 		runtime.LockOSThread()
 		defer runtime.UnlockOSThread()
+		kept := keepMTA()
 		// RO_INIT_MULTITHREADED. S_FALSE: already so; RPC_E_CHANGED_MODE:
 		// the thread is in another apartment, which serves as well.
 		switch hr, _, _ := procRoInitialize.Call(1); uint32(hr) {
 		case 0, 1:
-			defer procRoUninitialize.Call()
+			if kept { // otherwise the thread stays in the MTA to keep it
+				defer procRoUninitialize.Call()
+			}
 		case 0x80010106:
 		default:
 			ch <- res{err: fmt.Errorf("Windows Hello is not available (RoInitialize 0x%08x)", uint32(hr))}
@@ -296,9 +317,26 @@ func winrt(f func(statics *iunknown) (int32, error)) (int32, error) {
 	return r.v, r.err
 }
 
+// frontDialog returns a step that brings the Windows Hello dialog, opened
+// without a window, to the front once it is there.
+func frontDialog() func() {
+	done := false
+	cls, _ := windows.UTF16PtrFromString("Credential Dialog Xaml Host")
+	return func() {
+		if done {
+			return
+		}
+		if w, _, _ := procFindWindowW.Call(uintptr(unsafe.Pointer(cls)), 0); w != 0 {
+			procSetForegroundWindow.Call(w)
+			done = true
+			Logf("Windows Hello: dialog brought to the front")
+		}
+	}
+}
+
 // wait polls an IAsyncOperation of an enum until it is done and returns
-// the result.
-func wait(op *iunknown, most time.Duration) (int32, error) {
+// the result; tick, if any, runs at each poll.
+func wait(op *iunknown, most time.Duration, tick func()) (int32, error) {
 	var info *iunknown
 	if err := op.query(&iidAsyncInfo, &info); err != nil {
 		return 0, err
@@ -308,6 +346,9 @@ func wait(op *iunknown, most time.Duration) (int32, error) {
 	for {
 		var status int32
 		info.call(7, uintptr(unsafe.Pointer(&status))) // get_Status
+		if tick != nil {
+			tick()
+		}
 		switch status {
 		case 1: // Completed
 			var v int32
@@ -328,37 +369,4 @@ func wait(op *iunknown, most time.Duration) (int32, error) {
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
-}
-
-var (
-	enumOnce sync.Once
-	enumCB   uintptr
-	enumMu   sync.Mutex
-	enumHit  uintptr
-)
-
-// mainWindow finds YACM's visible top-level window.
-func mainWindow() uintptr {
-	enumOnce.Do(func() {
-		enumCB = windows.NewCallback(func(hwnd, _ uintptr) uintptr {
-			var pid uint32
-			procGetWindowThreadProcessId.Call(hwnd, uintptr(unsafe.Pointer(&pid)))
-			if pid != uint32(os.Getpid()) {
-				return 1
-			}
-			if v, _, _ := procIsWindowVisible.Call(hwnd); v == 0 {
-				return 1
-			}
-			if owner, _, _ := procGetWindow.Call(hwnd, 4); owner != 0 { // GW_OWNER
-				return 1
-			}
-			enumHit = hwnd
-			return 0
-		})
-	})
-	enumMu.Lock()
-	defer enumMu.Unlock()
-	enumHit = 0
-	procEnumWindows.Call(enumCB, 0)
-	return enumHit
 }

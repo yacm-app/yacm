@@ -33,7 +33,9 @@ Windows (encrypted for your user with DPAPI) or the Mac's keychain keeps the
 vault key on this computer, and Hello or Touch ID confirms each unlock; at
 start YACM asks by itself, after the auto-lock on a click. The master
 password keeps working. After a new master password, Hello or Touch ID needs
-the new password once on each computer.
+the new password once on each computer. If YACM closed while it waited for
+Hello or Touch ID, the next start does not ask by itself: type the master
+password, or click *Unlock with Windows Hello*.
 
 The welcome screen offers three ways in:
 
@@ -232,9 +234,14 @@ Hovering shows each label.
   TLS (Windows XP and Server 2003).
 - **VNC remote desktops**: a session of type *VNC* opens the desktop of a
   server, a jump box or a lab VM in a tab, with YACM's own VNC client (no
-  viewer to install). It works with TigerVNC, TightVNC, x11vnc, RealVNC set
-  to *VNC password*, the VNC servers of hypervisors and macOS Screen Sharing
-  (which asks for the Mac's user name too). The port is 5900 plus the
+  viewer to install). It works with TigerVNC, TightVNC (also through its
+  own Tight login), UltraVNC and RealVNC set to a *VNC password*, x11vnc,
+  the VNC servers of hypervisors and macOS Screen Sharing (which asks for
+  the Mac's user name too). The new password login of TightVNC 4 (SRP-6a),
+  UltraVNC's encryption plugin and MS Logon speak only to their own
+  viewers: give TightVNC Server a traditional VNC password, turn the
+  UltraVNC ones off in its server settings and restart its service; YACM
+  says which one the server asks for. The port is 5900 plus the
   display number. The password is kept in the vault or asked for, and asked
   again if the server refuses it. The connection can go through SSH jump
   hosts (encrypted up to the jump host) or the outbound proxy. When the

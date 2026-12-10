@@ -4,6 +4,7 @@
 package core
 
 import (
+	"os"
 	"strings"
 	"testing"
 
@@ -14,12 +15,19 @@ type fakeQuick struct {
 	keys     map[string][]byte
 	confirm  error
 	verifies int
+	during   func() // runs while the user is asked
 }
 
 func (f *fakeQuick) Name() string              { return "Windows Hello" }
 func (f *fakeQuick) Available() (bool, string) { return true, "" }
 func (f *fakeQuick) Has(id string) bool        { _, ok := f.keys[id]; return ok }
-func (f *fakeQuick) Verify(string) error       { f.verifies++; return f.confirm }
+func (f *fakeQuick) Verify(string) error {
+	f.verifies++
+	if f.during != nil {
+		f.during()
+	}
+	return f.confirm
+}
 func (f *fakeQuick) Save(id string, key []byte) error {
 	f.keys[id] = append([]byte(nil), key...)
 	return nil
@@ -103,5 +111,39 @@ func TestQuickUnlock(t *testing.T) {
 
 	if err := a.DisableQuickUnlock(); err != nil || a.QuickUnlockStatus().Enabled {
 		t.Fatalf("disable: %v", err)
+	}
+}
+
+// A request YACM did not come back from (Windows Hello ended the process)
+// stops the next start from asking at once; an answer clears it.
+func TestQuickUnlockInterrupted(t *testing.T) {
+	fq := &fakeQuick{keys: map[string][]byte{}}
+	old := newQuickUnlock
+	newQuickUnlock = func(string) quickunlock.Store { return fq }
+	defer func() { newQuickUnlock = old }()
+
+	a := newTestApp(t)
+	marked := false
+	fq.during = func() { _, err := os.Stat(a.quickPending()); marked = err == nil }
+	if err := a.EnableQuickUnlock(); err != nil {
+		t.Fatal(err)
+	}
+	if !marked || a.QuickUnlockStatus().Interrupted {
+		t.Fatalf("mark while asking %v, after %v", marked, a.QuickUnlockStatus().Interrupted)
+	}
+	// YACM ended while asking.
+	if err := os.WriteFile(a.quickPending(), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if !a.QuickUnlockStatus().Interrupted {
+		t.Fatal("not reported")
+	}
+	a.LockVault()
+	fq.confirm = quickunlock.ErrCanceled
+	if err := a.QuickUnlockVault(); err == nil {
+		t.Fatal("unlocked")
+	}
+	if a.QuickUnlockStatus().Interrupted {
+		t.Fatal("an answer did not clear it")
 	}
 }

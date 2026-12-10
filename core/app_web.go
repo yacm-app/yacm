@@ -39,7 +39,28 @@ func webURL(ss *store.Session) string {
 		}
 		path = o.Path
 	}
-	host := ss.Host
+	host := strings.TrimSpace(ss.Host)
+	// A whole address in Host (typed, pasted or imported):
+	// "https://fw.example:8443/ui" or "fw.example/ui".
+	if strings.Contains(host, "/") {
+		raw := host
+		if !strings.Contains(raw, "://") {
+			raw = scheme + "://" + raw
+		}
+		if u, err := url.Parse(raw); err == nil && u.Hostname() != "" && (u.Scheme == "http" || u.Scheme == "https") {
+			if p := ss.Port; u.Port() == "" && p != 0 && !((u.Scheme == "https" && p == 443) || (u.Scheme == "http" && p == 80)) {
+				u.Host = net.JoinHostPort(u.Hostname(), strconv.Itoa(p))
+			}
+			if (u.Path == "" || u.Path == "/") && u.RawQuery == "" && path != "" {
+				u.Path = ""
+				if !strings.HasPrefix(path, "/") {
+					path = "/" + path
+				}
+				return u.String() + path
+			}
+			return u.String()
+		}
+	}
 	if strings.Contains(host, ":") && !strings.HasPrefix(host, "[") {
 		host = "[" + host + "]"
 	}

@@ -10,6 +10,7 @@ package core
 
 import (
 	"errors"
+	"os"
 	"path/filepath"
 	"sync"
 	"sync/atomic"
@@ -21,6 +22,8 @@ import (
 
 // newQuickUnlock is the system's key store; tests replace it.
 var newQuickUnlock = quickunlock.New
+
+func init() { quickunlock.Logf = applog.Infof }
 
 type quickState struct {
 	once  sync.Once
@@ -43,6 +46,26 @@ func (a *App) quickStore() quickunlock.Store {
 
 func (a *App) vaultID() string { return quickunlock.ID(filepath.Join(a.dataDir, "vault.json")) }
 
+// quickPending marks a request to Windows Hello or Touch ID that has not
+// come back. When YACM ended during one, the next start does not ask at
+// once, so the master password still gets in.
+func (a *App) quickPending() string {
+	dir := a.loc.Default
+	if dir == "" {
+		dir = a.dataDir
+	}
+	return filepath.Join(dir, "quick-unlock-pending")
+}
+
+// quickAsk runs a request to Windows Hello or Touch ID with the mark set.
+func (a *App) quickAsk(f func() error) error {
+	p := a.quickPending()
+	_ = os.WriteFile(p, nil, 0o600)
+	err := f()
+	_ = os.Remove(p)
+	return err
+}
+
 // QuickUnlockInfo tells the settings and the lock screen about Windows
 // Hello or Touch ID.
 type QuickUnlockInfo struct {
@@ -51,6 +74,8 @@ type QuickUnlockInfo struct {
 	Available bool   `json:"available"` // set up and usable now
 	Reason    string `json:"reason"`    // why not
 	Enabled   bool   `json:"enabled"`   // a key is kept for this vault
+	// Interrupted: YACM ended while it waited for the last answer.
+	Interrupted bool `json:"interrupted"`
 }
 
 // QuickUnlockStatus reports whether the vault can be unlocked with Windows
@@ -61,6 +86,9 @@ func (a *App) QuickUnlockStatus() QuickUnlockInfo {
 		return QuickUnlockInfo{}
 	}
 	info := QuickUnlockInfo{Supported: true, Name: s.Name(), Enabled: s.Has(a.vaultID())}
+	if _, err := os.Stat(a.quickPending()); err == nil {
+		info.Interrupted = true
+	}
 	info.Available, info.Reason = s.Available()
 	return info
 }
@@ -77,10 +105,14 @@ func (a *App) EnableQuickUnlock() error {
 		return errors.New("unlock the vault first")
 	}
 	defer wipeBytes(key)
-	if err := s.Verify("turn on unlocking YACM's vault with " + s.Name()); err != nil {
+	applog.Infof("vault: asking %s to confirm the user", s.Name())
+	if err := a.quickAsk(func() error { return s.Verify("turn on unlocking YACM's vault with " + s.Name()) }); err != nil {
+		applog.Infof("vault: %s: %v", s.Name(), err)
 		return err
 	}
+	applog.Infof("vault: %s confirmed the user; keeping the key", s.Name())
 	if err := s.Save(a.vaultID(), key); err != nil {
+		applog.Warnf("vault: keeping the key with %s: %v", s.Name(), err)
 		return err
 	}
 	a.quick.stale.Store(false)
@@ -111,8 +143,14 @@ func (a *App) QuickUnlockVault() error {
 	if a.vault.Unlocked() {
 		return nil
 	}
-	key, err := s.Load(a.vaultID(), "unlock YACM's vault")
+	applog.Infof("vault: asking %s to confirm the user", s.Name())
+	var key []byte
+	err := a.quickAsk(func() (err error) {
+		key, err = s.Load(a.vaultID(), "unlock YACM's vault")
+		return err
+	})
 	if err != nil {
+		applog.Infof("vault: %s: %v", s.Name(), err)
 		if errors.Is(err, quickunlock.ErrCanceled) {
 			return errors.New("canceled: enter the master password, or try again")
 		}

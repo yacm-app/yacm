@@ -605,8 +605,11 @@ export function lockScreen({ idle = false, guard = '', closeSessions = () => {} 
         if (!q?.enabled || !q.available || !el.isConnected) return;
         quick.textContent = `Unlock with ${q.name}`;
         quick.hidden = false;
+        // YACM closed while it waited for the last answer: no asking at
+        // once, or it could close again before the password is typed.
+        if (q.interrupted) err.textContent = `YACM closed while it waited for ${q.name}. Enter the master password, or try ${q.name} again.`;
         // At start it asks at once; after the auto-lock, on a click.
-        if (!idle && !guard) quickUnlock();
+        else if (!idle && !guard) quickUnlock();
       }).catch(() => {});
     }
     const submit = async () => {
