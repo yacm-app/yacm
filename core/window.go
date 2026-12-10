@@ -65,6 +65,7 @@ func (a *App) saveWindowState(ws *windowState) {
 // calls used here wait for that thread, so the work runs in a goroutine.
 func (a *App) domReady(ctx context.Context) {
 	applog.Infof("window: the page is ready")
+	watchNativeCrashes("") // again, in case WebView2 set a filter of its own
 	go func() {
 		defer func() {
 			wruntime.WindowShow(ctx)
