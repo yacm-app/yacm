@@ -378,6 +378,12 @@ func (c *Client) tightAuth(ctx context.Context, cfg Config) (bool, error) {
 		}
 	}
 	if pick == nil {
+		for _, l := range logins {
+			// TightVNC 4's password login (SRP-6a, closed and not published).
+			if strings.HasSuffix(l.signature, "SRP6DUAL") {
+				return false, errors.New("the TightVNC server asks for the new password login of TightVNC 4 (SRP-6a), which only TightVNC Viewer speaks: give TightVNC Server a traditional VNC password")
+			}
+		}
 		msg := fmt.Sprintf("the TightVNC server offers no login YACM knows (%s)", show(logins))
 		if len(tunnels) > 0 {
 			msg += fmt.Sprintf(", tunnels %s", show(tunnels))

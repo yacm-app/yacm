@@ -387,6 +387,11 @@ func TestTightSecurity(t *testing.T) {
 	if _, err = pipe(t, s, Config{}); err == nil || !strings.Contains(err.Error(), `1133 "XYZWSOMEAUTH"`) {
 		t.Fatalf("unknown login: %v", err)
 	}
+	// TightVNC 4's own password login.
+	s = &server{version: "003.008", sec: []byte{secTight}, tight: []uint32{1133}, tightSig: []string{"TGHTSRP6DUAL"}, w: 8, h: 8}
+	if _, err = pipe(t, s, Config{}); err == nil || !strings.Contains(err.Error(), "TightVNC 4 (SRP-6a)") {
+		t.Fatalf("TightVNC 4: %v", err)
+	}
 	for _, v := range []string{"003.008", "003.007"} {
 		s = &server{version: v, sec: []byte{secTight}, w: 8, h: 8}
 		c, err = pipe(t, s, Config{})
