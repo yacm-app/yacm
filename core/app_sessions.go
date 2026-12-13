@@ -83,6 +83,8 @@ type ConnectRequest struct {
 	ApproveBefore bool `json:"approveBefore"`
 	// Quick connect (unsaved): "ssh://user@host:port", "telnet://host", "serial://COM3?baud=9600"
 	Quick string `json:"quick"`
+	// Agent starts an AI agent ("claude", "codex" …) in a local tab.
+	Agent string `json:"agent,omitempty"`
 	// Ticket is the change/ticket number for {ticket} in the log file name
 	// (a reconnect keeps the one given before).
 	Ticket string `json:"ticket"`
@@ -157,6 +159,10 @@ func (a *App) Connect(req ConnectRequest) (string, error) {
 			if fresh, err := a.store.Get(node.ID); err == nil {
 				node = fresh
 			}
+		}
+	} else if req.Agent != "" {
+		if node, err = a.agentNode(req.Agent); err != nil {
+			return "", err
 		}
 	} else if req.Quick != "" {
 		node, err = parseQuick(req.Quick)

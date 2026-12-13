@@ -804,3 +804,8 @@ table.rules.tunnels input[type=number] { width: 100%; }
 .ai-mchip { display: inline-flex; align-items: center; gap: 4px; font-family: var(--mono); font-size: 12.5px; border: 1px solid var(--line); border-radius: 999px; padding: 1px 4px 1px 9px; background: var(--bg-panel); }
 .ai-mchip button { border: 0; background: none; color: var(--muted); cursor: pointer; padding: 0 3px; font-size: 14px; line-height: 1; }
 .ai-mchip button:hover { color: var(--danger); }
+.ai-agents { display: flex; flex-direction: column; gap: 6px; }
+.ai-agent { display: grid; grid-template-columns: 150px 78px minmax(0, 1fr) auto 52px; gap: 8px; align-items: center; }
+.ai-agent .pill { text-align: center; }
+.ai-agent input { background-color: var(--bg-input); border: 1px solid var(--line); border-radius: var(--radius-s); padding: 4px 8px; min-width: 0; font-size: 12.5px; }
+.ai-agent-get { font-size: 13px; }

@@ -2439,3 +2439,51 @@ test('AI chat: providers in Settings, ask beside the tab, switch the model, appr
   await expect(page.locator('#ai-panel')).toBeHidden();
   expect(errors).toEqual([]);
 });
+
+test('AI agent: Claude Code opens beside the session, with the AI connector, and follows the session in focus', async ({ page }) => {
+  const errors = await open(page);
+  const [tabId] = await connectTabs(page, ['core-sw1']);
+  await expect.poll(async () => (await calls(page, 'AIFocus')).map(c => c.args[0])).toEqual([tabId]);
+  await page.evaluate(id => window.__emit('tab:data', { tabId: id, data: btoa('core-sw1#show clock\r\n*10:00:00 UTC\r\ncore-sw1#') }), tabId);
+
+  // Not installed: the menu says so and starting it explains where to get it.
+  await page.locator('.tab', { hasText: 'core-sw1' }).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Open an AI agent beside' }).hover();
+  await page.getByRole('menuitem', { name: /Codex/ }).click();
+  await expect(page.getByText('Codex is not installed')).toBeVisible();
+
+  // Claude Code: the connector is off, so YACM asks to turn it on.
+  await page.locator('.tab', { hasText: 'core-sw1' }).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Open an AI agent beside' }).hover();
+  await page.getByRole('menuitem', { name: /Claude Code/ }).click();
+  await page.getByRole('button', { name: 'Turn on and start' }).click();
+  await expect.poll(async () => (await calls(page, 'Connect')).length).toBe(2);
+  expect((await calls(page, 'SaveSettings')).at(-1).args[0].aiConnector).toBe(true);
+  const agentCall = (await calls(page, 'Connect')).at(-1).args[0];
+  expect(agentCall).toMatchObject({ agent: 'claude', nodeId: '', quick: '' });
+  await expect(page.locator('#terms')).toHaveClass(/split/);
+  await expect(page.locator('.tab', { hasText: 'Claude Code' })).toBeVisible();
+  // The agent's tab is not the session in focus; the session stays it.
+  expect((await calls(page, 'AIFocus')).map(c => c.args[0])).toEqual([tabId]);
+  // current_session asks for the screen of the session.
+  await page.evaluate(id => window.__emit('ai:screen', { id: 'q1', tabId: id }), tabId);
+  await expect.poll(async () => (await calls(page, 'AIScreen')).length).toBe(1);
+  const [qid, screen] = (await calls(page, 'AIScreen'))[0].args;
+  expect(qid).toBe('q1');
+  expect(screen).toContain('*10:00:00 UTC');
+  // The agent's tab menu has no agent entries of its own.
+  await page.locator('.tab', { hasText: 'Claude Code' }).click({ button: 'right' });
+  await expect(page.getByRole('menuitem', { name: 'Open an AI agent beside' })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+
+  // Settings: where each agent is.
+  await page.click('#btn-settings');
+  await page.getByRole('button', { name: 'Integrations', exact: true }).click();
+  const rows = page.locator('.ai-agent');
+  await expect(rows.nth(0)).toContainText('found');
+  await expect(rows.nth(1).locator('.pill')).toHaveText('not found');
+  await rows.nth(1).getByRole('textbox', { name: 'Where Codex is' }).fill('/opt/codex/bin/codex');
+  await page.getByRole('button', { name: 'Save settings' }).click();
+  expect((await calls(page, 'SaveSettings')).at(-1).args[0].aiAgentPaths).toEqual({ codex: '/opt/codex/bin/codex' });
+  expect(errors).toEqual([]);
+});

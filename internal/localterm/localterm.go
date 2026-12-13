@@ -35,6 +35,9 @@ type Options struct {
 	Container string // kubectl: container in the pod
 	Context   string // docker or kubectl context
 	Command   string // docker/kubectl: program in the container, "" = sh
+	// Args go after a program given by its full path (KindShell); YACM
+	// sets them for AI agents, they are never stored.
+	Args []string
 }
 
 // Shells are the shells offered by name; a path to another one works too.
@@ -63,6 +66,14 @@ func Validate(o Options) error {
 	case KindShell:
 		if o.Shell != "" && Shells[o.Shell] == "" && !filepath.IsAbs(o.Shell) {
 			return fmt.Errorf("shell %q: choose one from the list or give the full path to the program", o.Shell)
+		}
+		if len(o.Args) > 0 && !filepath.IsAbs(o.Shell) {
+			return errors.New("arguments need the full path to the program")
+		}
+		for _, a := range o.Args {
+			if strings.ContainsAny(a, "\x00\r\n") {
+				return errors.New("an argument holds a control character")
+			}
 		}
 	case KindDocker, KindKubectl:
 		if !safeArg(o.Target) {
@@ -116,7 +127,7 @@ func Argv(o Options) ([]string, error) {
 		}
 		return append(append(argv, "--"), inner...), nil
 	}
-	return shellArgv(o.Shell), nil
+	return append(shellArgv(o.Shell), o.Args...), nil
 }
 
 // shellArgv is the command line of a local shell.

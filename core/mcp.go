@@ -148,7 +148,7 @@ func (a *App) serveMCP(s *mcpServer, c net.Conn) {
 	}
 }
 
-const mcpInstructions = "YACM is a connection manager for network devices. Use list_sessions to find a device, open_session to connect to it (YACM logs in; you never see passwords), then run_command for show commands and read_output for what the device printed. You work with one session at a time. Commands that change something are refused or need the user's approval in YACM, depending on the session's group."
+const mcpInstructions = "YACM is a connection manager for network devices. When the user works in YACM beside you, current_session connects you to the session they look at. Otherwise use list_sessions to find a device and open_session to connect to it (YACM logs in; you never see passwords). Then run_command runs show commands and read_output shows what the device printed. You work with one session at a time. Commands that change something are refused or need the user's approval in YACM, depending on the session's group."
 
 // mcpTools runs the tools for one connected assistant.
 type mcpTools struct {
@@ -171,6 +171,10 @@ func schema(props string, required ...string) json.RawMessage {
 
 func (h *mcpTools) Tools() []mcp.Tool {
 	return []mcp.Tool{
+		{Name: "current_session", Title: "The session the user looks at",
+			Description: "Connects to the session the user is looking at in YACM (the terminal tab beside an agent, or the active tab) and returns its name, host, access and what its screen shows. Use it first when the user asks about \"this\" device or session.",
+			InputSchema: schema(``),
+			Annotations: &mcp.Annotations{ReadOnly: true}},
 		{Name: "list_sessions", Title: "List sessions",
 			Description: "Lists the saved sessions the assistant may use: id, folder path, name, host, connection type and access (read: show commands only; approve: other commands after the user approves them).",
 			InputSchema: schema(`"filter":{"type":"string","description":"Only sessions whose name, folder or host contains this text"}`),
@@ -217,6 +221,8 @@ func (h *mcpTools) Call(ctx context.Context, c mcp.Client, name string, args jso
 		}
 	}
 	switch name {
+	case "current_session":
+		return h.current(ctx)
 	case "list_sessions":
 		return h.list(p.Filter)
 	case "open_session":
@@ -303,6 +309,56 @@ func (h *mcpTools) list(filter string) (string, bool) {
 	}
 	b, _ := json.MarshalIndent(out, "", " ")
 	return string(b), false
+}
+
+// current binds the assistant to the tab the user looks at, as open does
+// with a tab already open, and returns its screen.
+func (h *mcpTools) current(ctx context.Context) (string, bool) {
+	h.a.mcpMu.Lock()
+	id := h.a.aiFocus
+	h.a.mcpMu.Unlock()
+	t, err := h.a.getTab(id)
+	if err != nil {
+		h.audit("current_session", "", "", "refused", "no session tab")
+		return "The user is not looking at a session tab in YACM. Ask which device, or use list_sessions.", true
+	}
+	t.mu.Lock()
+	node, state := t.node, t.state
+	t.mu.Unlock()
+	var pick *aiSessionInfo
+	for _, s := range h.sessions() {
+		if node != nil && s.ID == node.ID {
+			pick = &s
+			break
+		}
+	}
+	if pick == nil {
+		name := "this tab"
+		if node != nil {
+			name = node.Name
+		}
+		h.audit("current_session", name, "", "refused", "not open to AI assistants")
+		return fmt.Sprintf("The user looks at %s, which AI assistants may not use: its group gives them no access (in YACM: Edit group > AI assistants may run), or it is not a saved SSH, telnet, serial or IPMI session. Tell the user.", name), true
+	}
+	if state != "connected" {
+		return fmt.Sprintf("%s is not connected: ask the user to reconnect its tab.", pick.Path), true
+	}
+	h.unbindLocked()
+	h.tab, h.access = t, pick.Access
+	h.tap = newAITap()
+	if screen, err := h.a.askUI(ctx, "ai:screen", map[string]string{"tabId": t.id}, 3*time.Second); err == nil {
+		h.tap.seed(screen)
+	}
+	t.mu.Lock()
+	t.ai = h.tap
+	t.mu.Unlock()
+	h.a.emit("ai:session", map[string]any{"tabId": t.id, "client": h.client, "on": true})
+	h.audit("current_session", pick.Path, "", "done", "")
+	host := ""
+	if pick.Host != "" {
+		host = ", host " + pick.Host
+	}
+	return fmt.Sprintf("Working in the tab of %s (%s%s, access: %s), which the user looks at. What the tab shows:\n%s", pick.Path, pick.Protocol, host, pick.Access, h.tap.text(80)), false
 }
 
 func (h *mcpTools) open(ctx context.Context, which string) (string, bool) {
@@ -700,6 +756,16 @@ func (a *App) connectedTab(nodeID string) *tab {
 
 // askUIOpen has the UI open a session in a new tab and returns the tab id.
 func (a *App) askUIOpen(ctx context.Context, nodeID string) (string, error) {
+	tabID, err := a.askUI(ctx, "ai:open", map[string]string{"nodeId": nodeID}, 30*time.Second)
+	if err == nil && tabID == "" {
+		err = errors.New("the session was not opened")
+	}
+	return tabID, err
+}
+
+// askUI sends the UI an event with an id and waits for its answer
+// (AIOpened, AIScreen).
+func (a *App) askUI(ctx context.Context, event string, data map[string]string, most time.Duration) (string, error) {
 	id := store.NewID()
 	ch := make(chan string, 1)
 	a.mcpMu.Lock()
@@ -713,18 +779,27 @@ func (a *App) askUIOpen(ctx context.Context, nodeID string) (string, error) {
 		delete(a.mcpOpens, id)
 		a.mcpMu.Unlock()
 	}()
-	a.emit("ai:open", map[string]string{"id": id, "nodeId": nodeID})
+	data["id"] = id
+	a.emit(event, data)
 	select {
-	case tabID := <-ch:
-		if tabID == "" {
-			return "", errors.New("the session was not opened")
-		}
-		return tabID, nil
+	case answer := <-ch:
+		return answer, nil
 	case <-ctx.Done():
 		return "", ctx.Err()
-	case <-time.After(30 * time.Second):
+	case <-time.After(most):
 		return "", errors.New("YACM's window did not answer")
 	}
+}
+
+// AIScreen is the UI's answer to "ai:screen": what a tab shows.
+func (a *App) AIScreen(id, text string) { a.AIOpened(id, text) }
+
+// AIFocus is the UI saying which terminal tab the user looks at: the one
+// current_session uses. An agent's own tab does not count.
+func (a *App) AIFocus(tabID string) {
+	a.mcpMu.Lock()
+	a.aiFocus = tabID
+	a.mcpMu.Unlock()
 }
 
 // AIOpened is the UI saying which tab it opened for an assistant ("" if

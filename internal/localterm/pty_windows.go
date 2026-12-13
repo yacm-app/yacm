@@ -8,6 +8,8 @@ package localterm
 import (
 	"fmt"
 	"os"
+	"path/filepath"
+	"strings"
 	"sync"
 	"unicode/utf16"
 	"unsafe"
@@ -64,7 +66,11 @@ func startPTY(argv []string, dir string, env []string, cols, rows int) (pty, err
 	}
 	si := windows.StartupInfoEx{ProcThreadAttributeList: attrs.List()}
 	si.Cb = uint32(unsafe.Sizeof(si))
-	cmdline, err := windows.UTF16PtrFromString(windows.ComposeCommandLine(argv))
+	line, err := commandLine(argv)
+	if err != nil {
+		return fail(err)
+	}
+	cmdline, err := windows.UTF16PtrFromString(line)
 	if err != nil {
 		return fail(err)
 	}
@@ -89,6 +95,28 @@ func startPTY(argv []string, dir string, env []string, cols, rows int) (pty, err
 		p.closeConsole()
 	}()
 	return p, nil
+}
+
+// commandLine is argv as one Windows command line. A .cmd or .bat program
+// (what npm installs) runs through cmd.exe, which reads the line again:
+// arguments with characters cmd.exe treats specially are refused rather
+// than passed on changed.
+func commandLine(argv []string) (string, error) {
+	line := windows.ComposeCommandLine(argv)
+	ext := strings.ToLower(filepath.Ext(argv[0]))
+	if ext != ".cmd" && ext != ".bat" {
+		return line, nil
+	}
+	for _, a := range argv {
+		if strings.ContainsAny(a, "%!^&|<>\"") {
+			return "", fmt.Errorf("%q cannot be passed to %s safely", a, filepath.Base(argv[0]))
+		}
+	}
+	comspec := os.Getenv("ComSpec")
+	if comspec == "" {
+		comspec = `C:\Windows\System32\cmd.exe`
+	}
+	return windows.EscapeArg(comspec) + ` /d /s /c "` + line + `"`, nil
 }
 
 // envBlock is a Windows environment block: NAME=value\0…\0\0.

@@ -340,6 +340,9 @@ type LocalOptions struct {
 	Context   string `json:"context,omitempty"`   // docker or kubectl context
 	// Command runs in the container; "" = sh.
 	Command string `json:"command,omitempty"`
+	// Args follow a program given by its path: only AI agent tabs have
+	// them, never stored.
+	Args []string `json:"-"`
 
 	// Extra keeps members written by a newer YACM (see internal/jsonx).
 	Extra jsonx.Unknown `json:"-"`
@@ -577,6 +580,9 @@ type Settings struct {
 	AIProviders    []AIProvider `json:"aiProviders,omitempty"`
 	AIChatProvider string       `json:"aiChatProvider,omitempty"`
 	AIChatModel    string       `json:"aiChatModel,omitempty"`
+	// AIAgentPaths are where AI agent programs are, by agent ("claude",
+	// "codex" …), when YACM does not find them by itself.
+	AIAgentPaths map[string]string `json:"aiAgentPaths,omitempty"`
 	// HostnameRename: when the device prompt shows a hostname different
 	// from the session name: "ask" (default), "always" rename, or "off".
 	HostnameRename string `json:"hostnameRename,omitempty"`

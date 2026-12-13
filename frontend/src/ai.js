@@ -7,7 +7,7 @@
 // assistants read, anything else after a click on Run here.
 import { api, on, state, saveSettings, runtime } from './api.js';
 import { h, toast, errMsg, KEY, contextMenu, confirmDialog } from './ui.js';
-import { aiHooks, tabById, tabName, activate, activeTerminal } from './terms.js';
+import { aiHooks, tabById, tabName, activate, activeTerminal, openAgent } from './terms.js';
 import { openSettings } from './settings.js';
 
 const W_DEFAULT = 420;
@@ -23,6 +23,9 @@ const chats = new Map();
 /** @type {{ providers: Provider[], keys: Record<string, boolean>, provider: string, model: string, ready: boolean, vaultLocked: boolean } | null} */
 let info = null;
 let shownId = null;
+let focusId = null; // the session tab the user looks at last (AIFocus)
+/** @type {{ id: string, name: string, path: string, install: string }[]} */
+let agents = [];
 let width = W_DEFAULT;
 /** @type {HTMLElement} */ let panel;
 /** @type {HTMLElement} */ let log;
@@ -32,6 +35,9 @@ let width = W_DEFAULT;
 /** @type {HTMLElement} */ let foot;
 
 const icon = d => h('span', { html: `<svg viewBox="0 0 16 16" aria-hidden="true">${d}</svg>` }).firstElementChild;
+
+// isAgent: an AI agent's own tab (openAgent).
+const isAgent = t => !!(t?.agent || t?.node?.agent);
 
 function chatFor(id) {
   let c = chats.get(id);
@@ -59,6 +65,9 @@ export function initAI() {
   const head = h('div', { class: 'ai-head' },
     h('div', { class: 'ai-heading' }, h('strong', { text: 'AI chat' }), sub),
     h('button', { class: 'layout-btn', title: 'New chat', 'aria-label': 'New chat', on: { click: newChat } }, icon('<path d="M8 3v10M3 8h10"/>')),
+    h('button', { class: 'layout-btn', title: 'Open an AI agent beside the session (Claude Code, Codex …)', 'aria-label': 'Open an AI agent', 'aria-haspopup': 'menu',
+      on: { click: e => { const r = /** @type {HTMLElement} */ (e.currentTarget).getBoundingClientRect(); contextMenu(r.left, r.bottom + 2, agentItems(shownId)); } } },
+    icon('<rect x="1.5" y="2.5" width="13" height="11" rx="1.5"/><path d="M4 6l2 2-2 2M8 10.5h4"/>')),
     h('button', { class: 'layout-btn', title: 'AI chat settings', 'aria-label': 'AI chat settings', on: { click: setup } }, icon('<circle cx="8" cy="8" r="2.2"/><path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4"/>')),
     h('button', { class: 'layout-btn', title: `Close (${KEY.ai})`, 'aria-label': 'Close the AI chat', on: { click: () => setOpen(false) } }, icon('<path d="M4 4l8 8M12 4l-8 8"/>')));
   log = h('div', { class: 'ai-log', role: 'log', 'aria-live': 'polite' });
@@ -86,8 +95,27 @@ export function initAI() {
     input.focus();
     input.setSelectionRange(input.value.length, input.value.length);
   };
-  aiHooks.active = id => { if (!panel.hidden) show(id); };
-  aiHooks.closed = id => { chats.delete(id); if (shownId === id) show(null); };
+  aiHooks.active = id => {
+    const t = id ? tabById(id) : null;
+    // An agent's own tab is not what the agent should work on: the
+    // session beside it stays the one in focus.
+    if (t && t.kind === 'terminal' && !isAgent(t) && id !== focusId) {
+      focusId = id;
+      api.AIFocus(id).catch(() => {});
+    }
+    if (!panel.hidden) show(id);
+  };
+  aiHooks.agentItems = agentItems;
+  refreshAgents();
+  on('ai:screen', ({ id, tabId }) => {
+    const t = tabById(tabId);
+    api.AIScreen(id, t?.term ? screenText(t) : '').catch(() => {});
+  });
+  aiHooks.closed = id => {
+    chats.delete(id);
+    if (focusId === id) focusId = null;
+    if (shownId === id) show(null);
+  };
   aiHooks.key = () => {
     if (panel.hidden) { setOpen(true); input.focus(); } else if (!panel.contains(document.activeElement)) input.focus(); else setOpen(false);
   };
@@ -120,6 +148,51 @@ function paintFoot() {
   sendBtn.classList.toggle('primary', !busy);
   sendBtn.disabled = !shownId;
   input.disabled = !shownId;
+}
+
+export async function refreshAgents() {
+  agents = await api.AIAgents().catch(() => []) || [];
+}
+
+// agentItems are the menu entries that start an AI agent beside tab id.
+function agentItems(id) {
+  const t = id ? tabById(id) : null;
+  return [
+    ...(agents.length ? agents : [{ id: 'claude', name: 'Claude Code', path: '' }]).map(g => ({
+      label: g.name, key: g.path ? '' : 'not found',
+      title: g.path || 'Not found: install it, or set where it is in Settings > Integrations > AI agents',
+      action: () => startAgent(g.id, id), disabled: !t,
+    })),
+    '-',
+    { label: 'AI agents in Settings…', action: () => openSettings(() => refreshAgents(), 'integrations') },
+  ];
+}
+
+// startAgent checks the agent and the session, turns on the AI connector
+// if the user agrees, and opens the agent beside the tab.
+async function startAgent(agent, besideId) {
+  let chk;
+  try {
+    chk = await api.AIAgentCheck(agent, besideId);
+  } catch (e) {
+    toast(errMsg(e), 'error', 10000);
+    return;
+  }
+  if (!chk.connector) {
+    const ok = await confirmDialog({
+      title: `Start ${chk.name}?`,
+      message: 'AI agents work on your sessions through YACM\'s AI connector (Settings > Integrations > AI assistants), which is off. It listens only on this computer. Turn it on?',
+      ok: 'Turn on and start',
+    });
+    if (!ok) return;
+    try { await saveSettings({ aiConnector: true }); } catch (e) { toast(errMsg(e), 'error'); return; }
+  }
+  if (chk.session && chk.access === 'none') {
+    toast(`The group of ${chk.session} gives AI assistants no access, so ${chk.name} cannot work in it: Edit group > AI assistants may run.`, 'info', 10000);
+  } else if (chk.session && !chk.access) {
+    toast(`${chk.name} works on saved SSH, telnet, serial and IPMI sessions; ${chk.session} is not one.`, 'info', 8000);
+  }
+  await openAgent(agent, chk.name, besideId);
 }
 
 // modelMenu lists the models of every provider set up; the choice holds
@@ -160,7 +233,11 @@ function pick(c, p, model) {
 
 // show puts the conversation of a tab in the panel (null: no terminal tab).
 function show(id) {
-  const t = id ? tabById(id) : null;
+  let t = id ? tabById(id) : null;
+  if (isAgent(t)) { // an agent's tab: the chat of the session beside it
+    id = focusId;
+    t = id ? tabById(id) : null;
+  }
   if (t && t.kind !== 'terminal') id = null;
   if (shownId && shownId !== id && chats.has(shownId)) chatFor(shownId).draft = input.value;
   const changed = shownId !== id;

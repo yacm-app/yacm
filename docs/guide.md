@@ -508,6 +508,29 @@ and right click > **Ask AI about the selection** to ask about that part.
   keys masked as in session logs. Passwords themselves are never sent. Every
   command goes into `mcp-audit.log`, marked `YACM chat`.
 
+## AI agents beside a session
+
+An AI agent that runs in a terminal (Claude Code, Codex, Gemini CLI, GitHub
+Copilot CLI or Grok Build) can work beside a session: right click the
+session's tab > **Open an AI agent beside**, or the agent button in the AI
+chat. The session stays on the left and the agent opens in a tab on the
+right, in split view.
+
+- Install the agent yourself and sign in to it with your own account or
+  subscription (Claude Pro or Max, ChatGPT, Google, Copilot, SuperGrok); YACM
+  never sees that sign-in. **Settings > Integrations > AI agents** shows
+  which agents YACM found and takes the path of one it did not find.
+- The agent works on devices only through YACM's AI connector (below), which
+  YACM offers to turn on: **current_session** connects it to the session you
+  look at, with what its screen shows, and the group's rules, your approval
+  of other commands and the audit log apply as for any assistant. When you
+  show another session in the left pane, that one becomes the agent's
+  current session.
+- YACM starts the agent in a folder of its own (`ai-agent` in the data
+  folder) with its instructions (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`) and
+  YACM's MCP server set up for it; the agent may ask once whether to trust
+  that folder.
+
 ## AI assistants (MCP)
 
 An AI assistant on this computer, such as Claude Desktop or another program

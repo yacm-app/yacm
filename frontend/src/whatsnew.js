@@ -10,6 +10,7 @@ export const WHATS_NEW = [
   {
     version: '1.3.0',
     items: [
+      ['AI agents beside a session', 'Right click a tab > Open an AI agent beside: Claude Code, Codex, Gemini CLI, GitHub Copilot CLI or Grok Build opens next to the session, signed in with your own subscription, and works on the session you look at through YACM\'s AI connector, with the group\'s rules and your approval.'],
       ['AI chat beside the terminal', 'Ctrl+Shift+I (Cmd+I on a Mac) opens a chat next to the tab, as in VS Code: the AI sees what the session shows, runs show commands where the group lets it, and asks before anything else, with Run in the chat. Your own API keys for Anthropic (Claude), OpenAI and servers with the OpenAI API (GitHub Models, Azure OpenAI, Ollama …), kept in the vault, and a switch between their models below the message: Settings > Integrations > AI chat.'],
       ['AI assistants (MCP)', 'Claude Desktop and other MCP assistants can open your sessions in a tab you see, run show commands and read the output, without ever seeing a password. Each group decides: nothing (the default), show commands only, or other commands after you approve them. Every action goes into an audit log. Settings > Integrations, where Add to Claude Desktop sets it up.'],
       ['Windows Hello and Touch ID', 'The vault can open with Windows Hello or Touch ID instead of typing the master password: Settings > Security. The key stays on this computer, encrypted by Windows or in the Mac\'s keychain; the master password keeps working.'],

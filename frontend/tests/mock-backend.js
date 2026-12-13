@@ -78,6 +78,14 @@
         provider: first?.id || '', model: def ? settings.aiChatModel : first?.models[0] || '' };
     },
     AIChatSaveKey: (id, key) => { aiKeys[id] = !!key; },
+    AIAgents: () => [
+      { id: 'claude', name: 'Claude Code', path: '/usr/local/bin/claude', custom: '', install: 'https://code.claude.com/docs/en/setup' },
+      { id: 'codex', name: 'Codex', path: '', custom: '', install: 'https://developers.openai.com/codex/cli' },
+    ],
+    AIAgentCheck: id => {
+      if (id === 'codex') throw new Error('Codex is not installed (https://developers.openai.com/codex/cli), or set where it is in Settings > Integrations > AI agents');
+      return { name: 'Claude Code', connector: !!settings.aiConnector, access: 'read', session: 'core-sw1' };
+    },
     AIChatModels: () => cfg.aiModels || ['claude-alpha', 'claude-beta'],
     AIChatInsert: (id, text) => cfg.aiInsert || { sent: text.split('\n').filter(l => l.trim()).length, left: 0, question: '', timeout: false },
     AddToClaudeDesktop: () => Object.assign(claudeDesktop, { added: true, other: false }),

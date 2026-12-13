@@ -66,7 +66,9 @@ dependencies must be permissively licensed (`tools/licensecheck`).
   connector: socket, tools, approval, audit log) and `mcpbridge.go`
   (`yacm mcp`, the stdio side), `app_aichat.go` (the AI chat beside a tab:
   the user's API key in the vault, tool loop, Run/Skip in the chat, the same
-  audit log); `datadir*.go`,
+  audit log), `app_agents.go` (AI agents such as Claude Code in a local
+  tab beside a session: finding the program, the `ai-agent` folder with
+  instructions and MCP set-up, `current_session` follows `AIFocus`); `datadir*.go`,
   `window*.go`, `nativecrash_windows*.go` (faults on threads outside Go,
   with module and stack, into crash.log), `idle.go` (anti-idle, prompt
   watcher, hostname rename),

@@ -119,6 +119,7 @@ class Tab {
     /** @type {Record<string, number>} */ this.alertLast = {};
     /** @type {any[]} */ this.tunnels = []; // tunnel statuses (tab:tunnels)
     /** @type {string} */ this.quick = ''; // quick connect spec
+    /** @type {string} */ this.agent = ''; // an AI agent's tab: which agent (openAgent)
     this.instance = 1; // (2), (3) … for the same session open more than once
     this.activity = false; // new output while the tab was not on screen
     this.noActivity = false; // not marked for this tab (from its menu)
@@ -590,7 +591,8 @@ export const paneOpeners = {};
 // aiHooks connect the AI chat (ai.js) without an import cycle: open(id,
 // quote) shows the chat for a tab, active(id) follows the tab on screen,
 // closed(id) forgets a tab, key() is Ctrl+Shift+I / Cmd+I.
-/** @type {{ open?: (id: string, quote?: string) => void, active?: (id: string|null) => void, closed?: (id: string) => void, key?: () => void }} */
+// agentItems(id) are the menu entries that start an AI agent beside tab id.
+/** @type {{ open?: (id: string, quote?: string) => void, active?: (id: string|null) => void, closed?: (id: string) => void, key?: () => void, agentItems?: (id: string) => any[] }} */
 export const aiHooks = {};
 
 // ---------- public API ----------
@@ -866,6 +868,30 @@ export async function openQuick(spec, { after } = {}) {
   }
 }
 
+// openAgent starts an AI agent (Claude Code, Codex …) in a local tab beside
+// a terminal tab: the session on the left, the agent on the right. YACM
+// gives the agent its MCP connector; current_session is the session the
+// user looks at.
+export async function openAgent(agent, name, besideId) {
+  if (tabs.has(besideId)) activate(besideId);
+  if (view.layout === '1' && active) setLayout('2v', true);
+  if (view.layout !== '1') {
+    const free = view.panes.indexOf(null);
+    const other = view.panes.findIndex(id => id !== active);
+    view.focus = free >= 0 ? free : other >= 0 ? other : view.focus;
+  }
+  const node = { id: `agent-${agent}`, name, agent, session: { protocol: 'local', local: { kind: 'shell' } } };
+  const t = addTab(crypto.randomUUID(), node, besideId);
+  t.agent = agent;
+  t.fitAndResize();
+  try {
+    await api.Connect({ nodeId: '', tabId: t.id, cols: t.term.cols, rows: t.term.rows, approveBefore: false, quick: '', agent });
+  } catch (e) {
+    closeTab(t.id);
+    toast(errMsg(e), 'error', 9000);
+  }
+}
+
 // cloneSession opens a second connection to the device of a tab, right
 // after it. It logs in again (a password that is asked for is asked again).
 export async function cloneSession(id) {
@@ -873,6 +899,7 @@ export async function cloneSession(id) {
   if (!t) return;
   if (t.node.session?.protocol === 'serial') { toast('A serial port can be open in one tab only.'); return; }
   if (t.quick) return openQuick(t.quick, { after: id });
+  if (t.agent) return openAgent(t.agent, t.node.name, id);
   if (!state.byId.has(t.node.id)) { toast('This session no longer exists.'); return; }
   return openSession(t.node.id, { after: id });
 }
@@ -1374,7 +1401,8 @@ function renderTabbar() {
       contextMenu(e.clientX, e.clientY, [
         { label: 'Clone session', action: () => cloneSession(id), disabled: serial || isNewerType(t.node), title: serial ? 'A serial port can be open in one tab only' : 'A second connection to the same device' },
         { label: 'Files and tunnels', items: fileItems(t) },
-        { label: 'Ask AI about this session', key: KEY.ai, action: () => aiHooks.open?.(id) },
+        t.agent ? null : { label: 'Ask AI about this session', key: KEY.ai, action: () => aiHooks.open?.(id) },
+        t.agent || !aiHooks.agentItems ? null : { label: 'Open an AI agent beside', items: aiHooks.agentItems(id) },
         breakItem(t),
         '-',
         { label: 'Reconnect', action: () => reconnect(id), disabled: t.state === 'connected' || t.state === 'connecting' },

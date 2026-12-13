@@ -102,6 +102,8 @@ export async function openSettings(onApply, startTab) {
   const netbox = await api.NetBoxDefaults().catch(() => ({}));
   const mcpInfo = (await api.AIConnectorInfo().catch(() => null)) || { command: 'yacm', args: ['mcp'], audit: '' };
   const aiInfo = (await api.AIChatInfo().catch(() => null)) || { keys: {}, vaultLocked: false };
+  /** @type {{ id: string, name: string, path: string, custom: string, install: string }[]} */
+  const agentInfo = (await api.AIAgents().catch(() => null)) || [];
   const hint = text => h('p', { class: 'lead', text });
 
   // ---- Appearance ----
@@ -448,11 +450,28 @@ export async function openSettings(onApply, startTab) {
   const aiAdd = h('div', { class: 'ai-prov-add' }, h('span', { text: 'Add a provider:' }),
     ...['anthropic', 'openai', 'compatible'].map(k => h('button', { type: 'button', class: 'btn small', text: KIND_NAMES[k], on: { click: () => addProvider(k) } })));
 
+  // AI agents in a terminal tab: where each program is.
+  st.aiAgentPaths = { ...(st.aiAgentPaths || {}) };
+  const agentRows = agentInfo.map(g => {
+    const inp = h('input', { type: 'text', value: g.custom || '', spellcheck: false, class: 'mono-input', 'aria-label': `Where ${g.name} is`,
+      placeholder: g.path && !g.custom ? g.path : 'Not found: install it, or give the path to the program',
+      on: { input: e => { const v = e.target.value.trim(); if (v) st.aiAgentPaths[g.id] = v; else delete st.aiAgentPaths[g.id]; } } });
+    return h('div', { class: 'ai-agent' },
+      h('span', { class: 'ai-agent-name', text: g.name }),
+      h('span', { class: g.path ? 'pill ok' : 'pill', text: g.path ? 'found' : 'not found' }),
+      inp,
+      h('button', { type: 'button', class: 'btn small', text: 'Browse', on: { click: async () => { const f = await api.ChooseFile(`${g.name} program`, ''); if (f) { inp.value = f; st.aiAgentPaths[g.id] = f; } } } }),
+      h('a', { href: '#', class: 'ai-agent-get', text: g.path ? 'Website' : 'Get it', title: g.install, on: { click: e => { e.preventDefault(); runtime.openURL(g.install); } } }));
+  });
+
   const integrations = () => [
     h('h3', { text: 'AI chat' }),
     hint(`A chat beside the terminal (${KEY.ai}, or the tab menu > Ask AI about this session). The AI sees what the tab shows and runs commands there: show commands at once where the group lets AI assistants read (Edit group > AI assistants), any other command only after you click Run in the chat. It uses your own API keys, as many providers as you like; you switch between their models in the chat. Use goes to each provider's API account. What the session prints goes to the provider, with passwords and keys masked. Every command is written to the audit log.`),
     aiList,
     aiAdd,
+    h('h3', { text: 'AI agents', style: { marginTop: '18px' } }),
+    hint('Claude Code, Codex, Gemini CLI, GitHub Copilot CLI or Grok Build in a tab beside the session (right click a tab > Open an AI agent beside, or the agent button in the AI chat). Install the agent and sign in to it with your own subscription; YACM never sees that sign-in. The agent works through the AI connector below, under the same rules: the group\'s AI access, your approval of other commands, the audit log. It starts in a folder of its own (ai-agent in the data folder): it may ask once whether to trust it.'),
+    h('div', { class: 'ai-agents' }, ...agentRows),
     h('h3', { text: 'Password managers', style: { marginTop: '18px' } }),
     h('p', { class: 'lead', text: 'Credential profiles can take their password from KeePass or Bitwarden instead of the YACM vault (Credential profiles > Password kept in). YACM only reads them, asks for the master password when a session first needs it, and locks them with the vault.' }),
     fileRow('KeePass database (.kdbx)', 'keepassFile', 'kdbx', 'C:\\Users\\you\\Documents\\network.kdbx'),

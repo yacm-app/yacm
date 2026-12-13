@@ -108,6 +108,7 @@ type App struct {
 	mcpMu    sync.Mutex
 	mcp      *mcpServer             // the AI connector (nil: off; mcp.go)
 	mcpOpens map[string]chan string // tabs the UI opens for an assistant
+	aiFocus  string                 // the terminal tab the user looks at (current_session)
 
 	loc          dataLocation // where the data folder is (see datadir.go)
 	locMu        sync.Mutex

@@ -131,7 +131,8 @@ keys masked, to that provider only while the user chats in that tab.
   receive passwords or keys, and send configuration commands only after the
   user approves them.
   The AI chat writes its commands to the same log, marked `YACM chat` with
-  the provider and model.
+  the provider and model. AI agents started beside a session (Claude Code,
+  Codex and others) use the AI connector and so the same rules and log.
 
 ### Application security
 
