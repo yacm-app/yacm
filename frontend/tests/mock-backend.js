@@ -37,6 +37,7 @@
     for (const n of nodes) for (const name of n.session?.clusters || []) c[name] = (c[name] || 0) + 1;
     return c;
   };
+  const aiKeys = { ...(cfg.aiKeys || {}) };
   const claudeDesktop = { found: true, files: ['C:\\Users\\ivan\\AppData\\Roaming\\Claude\\claude_desktop_config.json'], added: false, other: false, error: '', ...(cfg.claudeDesktop || {}) };
   const impl = {
     GetState: () => ({ nodes: structuredClone(nodes), settings: structuredClone(settings), clusters: clusters(), credentials: [], teamSnippets: cfg.teamSnippets || [], teamLibraries: [] }),
@@ -68,6 +69,13 @@
     NetBoxDefaults: () => ({ url: '', hasToken: false }),
     AIConnectorInfo: () => ({ command: '/opt/yacm/yacm', args: ['mcp'], running: !!settings.aiConnector, audit: '/data/mcp-audit.log' }),
     ClaudeDesktopStatus: () => ({ ...claudeDesktop }),
+    AIChatInfo: () => {
+      const p = settings.aiChatProvider || '';
+      return { provider: p, model: settings.aiChatModel || '', url: settings.aiChatURL || '', keys: { ...aiKeys }, hasKey: !!aiKeys[p], vaultLocked: false,
+        ready: !!(p && settings.aiChatModel && (aiKeys[p] || p === 'compatible')) };
+    },
+    AIChatSaveKey: (p, key) => { aiKeys[p] = !!key; },
+    AIChatModels: () => cfg.aiModels || ['claude-alpha', 'claude-beta'],
     AddToClaudeDesktop: () => Object.assign(claudeDesktop, { added: true, other: false }),
     RemoveFromClaudeDesktop: () => Object.assign(claudeDesktop, { added: false, other: false }),
     NetBoxSyncInfo: id => { const g = nodes.find(n => n.id === id); return { groupName: g.name, link: g.netbox || null, sessions: nodes.filter(n => n.parentId === id && n.session).length, hasToken: true }; },

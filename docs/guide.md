@@ -469,6 +469,36 @@ Hovering shows each label.
   `show configuration` (IOS, NX-OS, ASA, Junos, EOS) are written as `*****`
   in the log; the terminal shows them as they are.
 
+## AI chat
+
+A chat beside the terminal, like the chat in VS Code: the AI sees what the
+tab shows, runs commands in it and explains what it finds. Open it with
+**Ctrl+Shift+I** (**Cmd+I** on a Mac), the chat button next to the tabs, or
+the tab menu > **Ask AI about this session**; select output in the terminal
+and right click > **Ask AI about the selection** to ask about that part.
+
+- Set it up in **Settings > Integrations > AI chat**: the provider
+  (**Anthropic**, **OpenAI**, or an **OpenAI-compatible server** such as
+  GitHub Models, Azure OpenAI, OpenRouter, Ollama or LM Studio), your API key
+  and the model (**Load models** lists what the key may use). The key is kept
+  in the vault. You use your own API account and the provider bills you for
+  it; a claude.ai or ChatGPT subscription does not include API use.
+- Each tab has its own conversation; **New chat** starts over. When you ask
+  the first question, the chat takes what the tab shows and its recent
+  scrollback, and follows the output from then on.
+- Commands: show commands (as for AI assistants below) run at once in groups
+  where **Edit group > AI assistants may run** allows at least show
+  commands. Every other command, and every command in other groups, appears
+  in the chat with **Run** and **Skip** and is sent only when you click
+  **Run**. Pagers are answered by themselves; a command ends when the prompt
+  comes back.
+- A code block in an answer has **Copy** and **Insert**: Insert puts one
+  command at the prompt (you press Enter); several lines are pasted after you
+  confirm, and each line runs.
+- What the session prints goes to the provider you chose, with passwords and
+  keys masked as in session logs. Passwords themselves are never sent. Every
+  command goes into `mcp-audit.log`, marked `YACM chat`.
+
 ## AI assistants (MCP)
 
 An AI assistant on this computer, such as Claude Desktop or another program

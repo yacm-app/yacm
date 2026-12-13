@@ -558,6 +558,12 @@ type Settings struct {
 	// AIConnector lets AI assistants connect through "yacm mcp" (the MCP
 	// connector). Off by default.
 	AIConnector bool `json:"aiConnector,omitempty"`
+	// The AI chat beside a tab: provider (anthropic, openai, compatible),
+	// model, and the server's address for compatible (or to replace the
+	// provider's own). The API key is in the vault.
+	AIChatProvider string `json:"aiChatProvider,omitempty"`
+	AIChatModel    string `json:"aiChatModel,omitempty"`
+	AIChatURL      string `json:"aiChatURL,omitempty"`
 	// HostnameRename: when the device prompt shows a hostname different
 	// from the session name: "ask" (default), "always" rename, or "off".
 	HostnameRename string `json:"hostnameRename,omitempty"`
@@ -605,6 +611,7 @@ type Settings struct {
 	LockSessions string `json:"lockSessions,omitempty"`
 
 	SidebarWidth   int             `json:"sidebarWidth,omitempty"`
+	AIChatWidth    int             `json:"aiChatWidth,omitempty"`   // the AI chat beside the tabs
 	SidebarHidden  bool            `json:"sidebarHidden,omitempty"` // session list folded away (the Sessions icon)
 	PasteDelay     int             `json:"pasteDelay"`              // ms between lines of a multi-line paste
 	Highlight      bool            `json:"highlight"`

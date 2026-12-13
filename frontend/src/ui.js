@@ -450,10 +450,10 @@ export const IS_MAC = /Mac|iPhone|iPad/i.test(navigator.platform || navigator.us
 
 export const KEY = IS_MAC ? {
   copy: '⌘C', paste: '⌘V', close: '⌘W', find: '⌘F', broadcast: '⌘B', reconnect: '⌘R',
-  palette: '⌘K', switcher: '⌘O', brk: '⌘.', zoomIn: '⌘+', zoomOut: '⌘−', zoomReset: '⌘0', wheel: '⌘+wheel', newSession: '⌘N',
+  palette: '⌘K', switcher: '⌘O', brk: '⌘.', zoomIn: '⌘+', zoomOut: '⌘−', zoomReset: '⌘0', wheel: '⌘+wheel', newSession: '⌘N', ai: '⌘I',
 } : {
   copy: 'Ctrl+Shift+C', paste: 'Ctrl+Shift+V', close: 'Ctrl+Shift+W', find: 'Ctrl+Shift+F', broadcast: 'Ctrl+Shift+B', reconnect: 'Ctrl+Shift+R',
-  palette: 'Ctrl+Shift+Space', switcher: 'Ctrl+Shift+O', brk: 'Ctrl+Break', zoomIn: 'Ctrl+Shift++', zoomOut: 'Ctrl+Shift+−', zoomReset: 'Ctrl+Shift+0', wheel: 'Ctrl+wheel', newSession: 'Ctrl+Shift+N',
+  palette: 'Ctrl+Shift+Space', switcher: 'Ctrl+Shift+O', brk: 'Ctrl+Break', zoomIn: 'Ctrl+Shift++', zoomOut: 'Ctrl+Shift+−', zoomReset: 'Ctrl+Shift+0', wheel: 'Ctrl+wheel', newSession: 'Ctrl+Shift+N', ai: 'Ctrl+Shift+I',
 };
 
 // shortcut returns the key of an app shortcut ('c', 'v', 'w', '+', '-', '0',

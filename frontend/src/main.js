@@ -14,6 +14,7 @@ import { initPrompts } from './prompts.js';
 import { initFiles, openFiles } from './files.js';
 import { initServers } from './servers.js';
 import { initActivity } from './activity.js';
+import { initAI } from './ai.js';
 import { editSession, editGroup, editSessions } from './editor.js';
 import { openSettings, lockScreen } from './settings.js';
 import { importMenu, exportDialog, importSource, netboxSyncDialog } from './transfer.js';
@@ -143,6 +144,7 @@ async function boot() {
 
   initPrompts();
   initTerms();
+  initAI();
   initTreeZoom();
   initFiles();
   initServers();

@@ -282,7 +282,7 @@ class Tab {
       if (sk) {
         if (sk === 'c') { if (t.hasSelection()) runtime.copy(t.getSelection()); return false; }
         if (sk === 'v') { this.nativePasteUntil = Date.now() + 500; this.pasteFromClipboard(); return false; }
-        if (['f', 'w', 'n', 'b', 'r', 'o', 'palette', '+', '-', '0', 'prevtab', 'nexttab'].includes(sk)) return false; // app shortcuts
+        if (['f', 'w', 'n', 'b', 'r', 'o', 'i', 'palette', '+', '-', '0', 'prevtab', 'nexttab'].includes(sk)) return false; // app shortcuts
         if (e.metaKey) return false; // other Cmd keys never go to the device
       }
       if (paneMoveKey(e)) return false; // handled by globalKeys
@@ -305,6 +305,7 @@ class Tab {
         { label: 'Send saved command…', key: KEY.palette, action: () => { focusTab(this.id); openPalette(); }, disabled: this.state !== 'connected' },
         { label: 'Save as command…', action: () => editLibrary(null, { add: sel }), disabled: !sel.trim() },
         { label: 'Highlight this', action: () => this.addAdhoc(sel.split('\n')[0].slice(0, 200)), disabled: !sel.trim() },
+        { label: sel.trim() ? 'Ask AI about the selection' : 'Ask AI about this session', key: KEY.ai, action: () => aiHooks.open?.(this.id, sel.trim() ? sel : '') },
         '-',
         breakItem(this),
         '-',
@@ -585,6 +586,12 @@ const isSession = t => isTerm(t) || t?.kind === 'vnc' || t?.kind === 'rdp' || t?
 // (vnc.js adds itself).
 /** @type {Record<string, (node: any, opts: { after?: string, approve?: boolean }) => Promise<string>>} */
 export const paneOpeners = {};
+
+// aiHooks connect the AI chat (ai.js) without an import cycle: open(id,
+// quote) shows the chat for a tab, active(id) follows the tab on screen,
+// closed(id) forgets a tab, key() is Ctrl+Shift+I / Cmd+I.
+/** @type {{ open?: (id: string, quote?: string) => void, active?: (id: string|null) => void, closed?: (id: string) => void, key?: () => void }} */
+export const aiHooks = {};
 
 // ---------- public API ----------
 
@@ -924,7 +931,7 @@ export async function reconnect(id) {
 export function closeTab(id) {
   const t = tabs.get(id);
   if (!t) return;
-  if (isTerm(t)) api.CloseTab(id).catch(() => {});
+  if (isTerm(t)) { api.CloseTab(id).catch(() => {}); aiHooks.closed?.(id); }
   t.dispose();
   tabs.delete(id);
   broadcast.ids.delete(id);
@@ -1249,6 +1256,7 @@ function applyView() {
   renderTabbar();
   renderStatus();
   requestAnimationFrame(fitVisible);
+  aiHooks.active?.(active);
 }
 
 export function hasTabs() { return tabs.size > 0; }
@@ -1366,6 +1374,7 @@ function renderTabbar() {
       contextMenu(e.clientX, e.clientY, [
         { label: 'Clone session', action: () => cloneSession(id), disabled: serial || isNewerType(t.node), title: serial ? 'A serial port can be open in one tab only' : 'A second connection to the same device' },
         { label: 'Files and tunnels', items: fileItems(t) },
+        { label: 'Ask AI about this session', key: KEY.ai, action: () => aiHooks.open?.(id) },
         breakItem(t),
         '-',
         { label: 'Reconnect', action: () => reconnect(id), disabled: t.state === 'connected' || t.state === 'connecting' },
@@ -1762,6 +1771,7 @@ function globalKeys(e) {
     if (sk === 'f' && t) { e.preventDefault(); find(t); }
     if (sk === 'b' && t) { e.preventDefault(); toggleBroadcast(); }
     if (sk === 'r' && cur) { e.preventDefault(); reconnect(cur.id); }
+    if (sk === 'i') { e.preventDefault(); aiHooks.key?.(); }
     if (sk === 'palette' && t) { e.preventDefault(); openPalette(); }
     if (sk === '+' && t) { e.preventDefault(); t.zoom(1); }
     if (sk === '-' && t) { e.preventDefault(); t.zoom(-1); }

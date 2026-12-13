@@ -10,6 +10,7 @@ export const WHATS_NEW = [
   {
     version: '1.3.0',
     items: [
+      ['AI chat beside the terminal', 'Ctrl+Shift+I (Cmd+I on a Mac) opens a chat next to the tab, as in VS Code: the AI sees what the session shows, runs show commands where the group lets it, and asks before anything else, with Run in the chat. Your own API key for Anthropic (Claude), OpenAI or a server with the OpenAI API (GitHub Models, Azure OpenAI, Ollama …), kept in the vault: Settings > Integrations > AI chat.'],
       ['AI assistants (MCP)', 'Claude Desktop and other MCP assistants can open your sessions in a tab you see, run show commands and read the output, without ever seeing a password. Each group decides: nothing (the default), show commands only, or other commands after you approve them. Every action goes into an audit log. Settings > Integrations, where Add to Claude Desktop sets it up.'],
       ['Windows Hello and Touch ID', 'The vault can open with Windows Hello or Touch ID instead of typing the master password: Settings > Security. The key stays on this computer, encrypted by Windows or in the Mac\'s keychain; the master password keeps working.'],
       ['Web pages in a tab', 'A session of type Web page opens the web page of a device (a firewall, iDRAC, a controller) in a tab, with its own cookies, through jump hosts if needed, and Fill login from the vault. On Linux for now; Windows and macOS open the browser.'],

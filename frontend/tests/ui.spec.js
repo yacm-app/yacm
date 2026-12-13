@@ -2340,3 +2340,64 @@ test("AI assistants: the connector setting, a group's access, approval and the t
   await expect(page.locator('.tab .ai-badge')).toHaveCount(0);
   expect(errors).toEqual([]);
 });
+
+test('AI chat: set up in Settings, ask beside the tab, approve a command, insert a command', async ({ page }) => {
+  const errors = await open(page);
+  // Not set up: the panel offers the settings.
+  const [tabId] = await connectTabs(page, ['core-sw1']);
+  await page.click('#btn-ai');
+  await expect(page.locator('#ai-panel')).toBeVisible();
+  await expect(page.locator('#ai-panel .ai-sub')).toHaveText('core-sw1');
+  await page.locator('#ai-panel').getByRole('button', { name: 'Set up', exact: true }).click();
+  const dlg = page.locator('.dialog, dialog').filter({ hasText: 'AI chat' }).first();
+  await dlg.getByRole('combobox', { name: 'AI provider' }).selectOption('anthropic');
+  await dlg.getByRole('textbox', { name: 'API key' }).fill('sk-ant-test');
+  await dlg.getByRole('button', { name: 'Save key' }).click();
+  await expect(dlg.getByText('API key stored in the vault')).toBeVisible();
+  expect((await calls(page, 'AIChatSaveKey')).at(-1).args).toEqual(['anthropic', 'sk-ant-test']);
+  await dlg.getByRole('button', { name: 'Load models' }).click();
+  await dlg.getByRole('combobox', { name: 'Models' }).selectOption('claude-beta');
+  await expect(dlg.getByRole('textbox', { name: 'Model' })).toHaveValue('claude-beta');
+  await page.getByRole('button', { name: 'Save settings' }).click();
+  const st = (await calls(page, 'SaveSettings')).at(-1).args[0];
+  expect([st.aiChatProvider, st.aiChatModel]).toEqual(['anthropic', 'claude-beta']);
+
+  // Ask: the screen goes with the first question.
+  await expect(page.locator('#ai-panel .ai-model')).toHaveText('Anthropic · claude-beta');
+  await page.locator('#ai-panel textarea').fill('Why is Gi0/1 down?');
+  await page.locator('#ai-panel textarea').press('Enter');
+  await expect.poll(async () => (await calls(page, 'AIChatSend')).length).toBe(1);
+  expect((await calls(page, 'AIChatOpen'))[0].args[0]).toBe(tabId);
+  expect((await calls(page, 'AIChatSend'))[0].args).toEqual([tabId, 'Why is Gi0/1 down?']);
+  await expect(page.locator('#ai-panel .ai-msg.user')).toHaveText('Why is Gi0/1 down?');
+  await expect(page.locator('#ai-panel').getByRole('button', { name: 'Stop' })).toBeVisible();
+
+  const emit = ev => page.evaluate(e => window.__emit('aichat', e), { tabId, ...ev });
+  await emit({ kind: 'tool', callId: 'c1', name: 'run_command', status: 'running', commands: ['show interfaces Gi0/1'] });
+  await emit({ kind: 'tool', callId: 'c1', name: 'run_command', status: 'done', commands: ['show interfaces Gi0/1'] });
+  await expect(page.locator('#ai-panel .ai-tool')).toContainText('Ran show interfaces Gi0/1');
+  await emit({ kind: 'approve', callId: 'c2', commands: ['interface Gi0/1', 'no shutdown'] });
+  const ask = page.locator('#ai-panel .ai-ask');
+  await expect(ask).toContainText('Run these 2 commands on core-sw1?');
+  await ask.getByRole('button', { name: 'Run' }).click();
+  expect((await calls(page, 'AIChatApprove')).at(-1).args).toEqual([tabId, 'c2', true]);
+  await emit({ kind: 'text', text: 'The port was **shut down**. ' });
+  await emit({ kind: 'text', text: 'To save it:\n\n```\nwrite memory\n```\n' });
+  await emit({ kind: 'done' });
+  const bot = page.locator('#ai-panel .ai-msg.bot');
+  await expect(bot.locator('strong')).toHaveText('shut down');
+  await expect(bot.locator('.ai-code pre')).toHaveText('write memory');
+  await expect(page.locator('#ai-panel').getByRole('button', { name: 'Send' })).toBeVisible();
+  // Insert puts the command at the prompt (no Enter).
+  await bot.getByRole('button', { name: 'Insert' }).click();
+  await expect.poll(async () => (await calls(page, 'Write')).map(c => c.args[1]).join('')).toContain('write memory');
+  expect((await calls(page, 'Write')).map(c => c.args[1]).join('')).not.toContain('\r');
+
+  // New chat starts over; the shortcut closes the panel from inside it.
+  await page.locator('#ai-panel').getByRole('button', { name: 'New chat' }).click();
+  expect((await calls(page, 'AIChatReset')).length).toBe(1);
+  await expect(page.locator('#ai-panel .ai-msg')).toHaveCount(0);
+  await page.locator('#ai-panel textarea').press('Control+Shift+I');
+  await expect(page.locator('#ai-panel')).toBeHidden();
+  expect(errors).toEqual([]);
+});

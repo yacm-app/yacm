@@ -64,7 +64,9 @@ dependencies must be permissively licensed (`tools/licensecheck`).
   `app_rdp.go`, `app_web.go` (web tabs: the page over the tab, TLS
   certificates, Fill login, SOCKS over jump hosts), `mcp.go` (the AI
   connector: socket, tools, approval, audit log) and `mcpbridge.go`
-  (`yacm mcp`, the stdio side); `datadir*.go`,
+  (`yacm mcp`, the stdio side), `app_aichat.go` (the AI chat beside a tab:
+  the user's API key in the vault, tool loop, Run/Skip in the chat, the same
+  audit log); `datadir*.go`,
   `window*.go`, `nativecrash_windows*.go` (faults on threads outside Go,
   with module and stack, into crash.log), `idle.go` (anti-idle, prompt
   watcher, hostname rename),
@@ -86,6 +88,8 @@ dependencies must be permissively licensed (`tools/licensecheck`).
   `internal/importer` (SecureCRT, MobaXterm, mRemoteNG, PuTTY, Xshell, Ásbrú,
   ssh config, CSV/XLSX); `internal/exchange` (.yacm export/import);
   `internal/mcp` (MCP server over stdio framing, both protocol eras);
+  `internal/aichat` (streaming chat with tools: Anthropic Messages and the
+  OpenAI chat completions API, which OpenAI-compatible servers speak);
   `internal/netbox`; `internal/team`; `internal/ppk`; `internal/jsonx`
   (keeps JSON members a type does not know); `internal/xfer` (SFTP, SCP
   client and server handler, Cisco `dir` / `show file systems` parsing, MD5
@@ -109,7 +113,8 @@ dependencies must be permissively licensed (`tools/licensecheck`).
   Send/Get file, transfers), `servers.js` (file servers and the device
   command helper), `tunnels.js` (Tunnels dialog), `desktop.js` (VNC and RDP
   tabs), `web.js` (web tabs: toolbar, placing the page, hiding it under
-  dialogs), `activity.js` (the bar on
+  dialogs), `ai.js` (the AI chat panel, Ctrl+Shift+I; terms.js reaches it
+  through `aiHooks`), `activity.js` (the bar on
   the left edge; new tools add an icon with `addActivity`), `picker.js`
   (session picker with search). UI names differ from the
   stored members: Tags = `clusters`, Saved commands = `macros`, Type to many

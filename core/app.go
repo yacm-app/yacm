@@ -65,6 +65,7 @@ type tab struct {
 	onward  *onwardWatch
 	pending *expect.Engine
 	ai      *aiTap // an AI assistant works with this tab (mcp.go)
+	chat    *aiTap // the AI chat beside the tab (app_aichat.go)
 }
 
 // App is bound to the frontend.
@@ -80,6 +81,7 @@ type App struct {
 	store *store.Store
 	vault *vault.Vault
 	quick quickState // Windows Hello / Touch ID (app_quickunlock.go)
+	chats chatState  // the AI chat of each tab (app_aichat.go)
 	kh    *sshconn.KnownHosts
 
 	tabsMu sync.Mutex

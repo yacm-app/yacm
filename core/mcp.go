@@ -499,23 +499,7 @@ func (h *mcpTools) read(n int) (string, bool) {
 
 // audit writes one line to mcp-audit.log.
 func (h *mcpTools) audit(tool, session, detail, decision, note string) {
-	rec := map[string]any{"time": time.Now().UTC().Format(time.RFC3339), "client": h.client, "tool": tool, "decision": decision}
-	if session != "" {
-		rec["session"] = session
-	}
-	if detail != "" {
-		rec["command"] = detail
-	}
-	if note != "" {
-		rec["note"] = note
-	}
-	b, _ := json.Marshal(rec)
-	f, err := os.OpenFile(filepath.Join(h.a.mcpDir(), mcpAudit), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
-	if err != nil {
-		return
-	}
-	defer f.Close()
-	_, _ = f.Write(append(b, '\n'))
+	aiAudit(h.a, h.client, tool, session, detail, decision, note)
 }
 
 // ---- The tab side ----
@@ -583,6 +567,32 @@ func (p *aiTap) feed(b []byte) {
 
 // anyKeyRe is a pager that does not draw dashes.
 var anyKeyRe = regexp.MustCompile(`(?i)(press any key to continue|--\s*more\s*--|lines \d+-\d+)[^\n]{0,20}$`)
+
+// seed puts what the tab already shows (plain text) before what comes.
+func (p *aiTap) seed(text string) {
+	if strings.TrimSpace(text) == "" {
+		return
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	lines := strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n")
+	for len(lines) > 0 && strings.TrimSpace(lines[len(lines)-1]) == "" {
+		lines = lines[:len(lines)-1]
+	}
+	if len(lines) > aiKeepLines {
+		lines = lines[len(lines)-aiKeepLines:]
+	}
+	for i := range lines {
+		lines[i] = strings.TrimRight(lines[i], " \t")
+	}
+	// The last line is the prompt the device is waiting at.
+	if n := len(lines); n > 0 {
+		p.line = append(p.line[:0], lines[n-1]...)
+		lines = lines[:n-1]
+	}
+	p.lines = append(lines, p.lines...)
+	p.cur = len(p.lines)
+}
 
 // reset starts the output of a new command.
 func (p *aiTap) reset() {

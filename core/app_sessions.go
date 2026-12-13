@@ -193,6 +193,7 @@ func (a *App) Connect(req ConnectRequest) (string, error) {
 	}
 	a.tabs[t.id] = t
 	a.tabsMu.Unlock()
+	t.chat = a.chatTap(t.id)
 	go a.run(ctx, t, req.ApproveBefore)
 	return t.id, nil
 }
@@ -494,7 +495,7 @@ func (a *App) run(ctx context.Context, t *tab, approveBefore bool) {
 				a.emit("tab:data", map[string]string{"tabId": t.id, "data": base64.StdEncoding.EncodeToString(chunk)})
 			}
 			t.mu.Lock()
-			eng, lf, ai := t.engine, t.logF, t.ai
+			eng, lf, ai, ch := t.engine, t.logF, t.ai, t.chat
 			t.watch.output(chunk, time.Now())
 			var plain []byte
 			if lf != nil {
@@ -515,6 +516,9 @@ func (a *App) run(ctx context.Context, t *tab, approveBefore bool) {
 			}
 			if ai != nil {
 				ai.feed(chunk)
+			}
+			if ch != nil {
+				ch.feed(chunk)
 			}
 		}
 		if rerr != nil {
@@ -1041,6 +1045,7 @@ func (a *App) CloseTab(tabID string) {
 	}
 	t.stopWaiting()
 	a.closeConn(t, false)
+	a.chatClosed(tabID)
 	a.tabsMu.Lock()
 	delete(a.tabs, tabID)
 	a.tabsMu.Unlock()
