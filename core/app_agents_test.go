@@ -73,7 +73,7 @@ func TestAgentTab(t *testing.T) {
 		t.Fatalf("missing agent: %v", err)
 	}
 	fake := filepath.Join(bin, "claude")
-	if err := os.WriteFile(fake, []byte("#!/bin/sh\necho \"ARGS $* PWD $(pwd)\"\nsleep 5\n"), 0o755); err != nil {
+	if err := os.WriteFile(fake, []byte("#!/bin/sh\necho \"ARGS $* PWD $(pwd)\"\n/bin/sleep 5\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	if got := a.AIAgents(); got[0].ID != "claude" || got[0].Path != fake || got[1].Path != "" {
@@ -111,7 +111,12 @@ func TestAgentTab(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer a.CloseTab(id)
-	want := "ARGS --mcp-config " + filepath.Join(a.dataDir, "ai-agent", "claude-mcp.json") + " --model sonnet PWD " + filepath.Join(a.dataDir, "ai-agent")
+	// pwd prints the real folder (on macOS /var is a link to /private/var).
+	cwd, err := filepath.EvalSymlinks(filepath.Join(a.dataDir, "ai-agent"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "ARGS --mcp-config " + filepath.Join(a.dataDir, "ai-agent", "claude-mcp.json") + " --model sonnet PWD " + cwd
 	deadline := time.Now().Add(10 * time.Second)
 	for {
 		mu.Lock()

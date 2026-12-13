@@ -49,7 +49,12 @@ let width = W_DEFAULT;
 /** @type {HTMLElement} */ let dataLine;
 /** @type {HTMLButtonElement} */ let newBtn;
 
-const icon = d => h('span', { html: `<svg viewBox="0 0 16 16" aria-hidden="true">${d}</svg>` }).firstElementChild;
+// icon draws one of the panel's buttons from fixed SVG paths.
+const icon = d => {
+  const box = document.createElement('span');
+  box.innerHTML = `<svg viewBox="0 0 16 16" aria-hidden="true">${d}</svg>`;
+  return box.firstElementChild;
+};
 
 // isAgent: an AI agent's own tab (Open as tab, or Clone of one).
 const isAgent = t => !!(t?.agent || t?.node?.agent);
