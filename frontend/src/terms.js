@@ -25,7 +25,18 @@ const LAYOUTS = {
   '2h': [[0, 0, 1, .5], [0, .5, 1, .5]],
   '4': [[0, 0, .5, .5], [.5, 0, .5, .5], [0, .5, .5, .5], [.5, .5, .5, .5]],
 };
-const view = { layout: '1', panes: [null], focus: 0 };
+const view = { layout: '1', panes: [null], focus: 0, x: .5, y: .5 };
+
+// paneRects are the panes of the layout with the dividers where the user
+// dragged them (view.x between left and right, view.y between top and
+// bottom).
+function paneRects(layout) {
+  const { x, y } = view;
+  if (layout === '2v') return [[0, 0, x, 1], [x, 0, 1 - x, 1]];
+  if (layout === '2h') return [[0, 0, 1, y], [0, y, 1, 1 - y]];
+  if (layout === '4') return [[0, 0, x, y], [x, 0, 1 - x, y], [0, y, x, 1 - y], [x, y, 1 - x, 1 - y]];
+  return LAYOUTS[layout];
+}
 
 // Pane names per layout, for "Move to" and the keyboard.
 const PANE_NAMES = {
@@ -1216,7 +1227,7 @@ function applyView() {
   const split = view.layout !== '1';
   box.classList.toggle('split', split);
   box.querySelectorAll('.pane-empty').forEach(p => p.remove());
-  const rects = LAYOUTS[view.layout];
+  const rects = paneRects(view.layout);
   const gap = split ? 3 : 0;
   const place = (el, [x, y, w, hgt]) => {
     if (!split) { el.style.left = el.style.top = el.style.width = el.style.height = ''; return; }
@@ -1231,7 +1242,10 @@ function applyView() {
     t.el.classList.toggle('focused', split && tid === active);
     if (i >= 0) place(t.el, rects[i]);
   }
+  box.querySelectorAll('.pane-divider').forEach(d => d.remove());
   if (split) {
+    if (view.layout === '2v' || view.layout === '4') box.append(divider('x'));
+    if (view.layout === '2h' || view.layout === '4') box.append(divider('y'));
     view.panes.forEach((id, i) => {
       if (id) return;
       const ph = h('div', { class: `pane-empty${i === view.focus ? ' focused' : ''}`, text: 'Click a tab above or drag it here' });
@@ -1249,6 +1263,68 @@ function applyView() {
   renderTabbar();
   renderStatus();
   requestAnimationFrame(fitVisible);
+}
+
+// divider is the bar between panes in split view: drag it (or use the
+// arrow keys) to give one side more room; a double click puts it back in
+// the middle.
+function divider(axis) {
+  const box = /** @type {HTMLElement} */ (document.getElementById('terms'));
+  const vertical = axis === 'x';
+  const d = h('div', { class: `pane-divider ${vertical ? 'vertical' : 'horizontal'}`, role: 'separator', tabindex: 0,
+    'aria-orientation': vertical ? 'vertical' : 'horizontal', 'aria-label': vertical ? 'Resize the left and right panes' : 'Resize the top and bottom panes',
+    title: 'Drag to resize. Double-click to reset.' });
+  const place = () => { d.style[vertical ? 'left' : 'top'] = `calc(${view[axis] * 100}% - 3px)`; };
+  let frame = 0;
+  const set = v => {
+    view[axis] = Math.min(.85, Math.max(.15, v));
+    place();
+    applyPanes();
+    cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(fitVisible);
+  };
+  d.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    d.setPointerCapture(e.pointerId);
+    d.classList.add('dragging');
+    document.body.classList.add(vertical ? 'resizing' : 'resizing-rows');
+    const r = box.getBoundingClientRect();
+    const move = ev => set(vertical ? (ev.clientX - r.left) / r.width : (ev.clientY - r.top) / r.height);
+    const up = () => {
+      d.removeEventListener('pointermove', move);
+      d.classList.remove('dragging');
+      document.body.classList.remove('resizing', 'resizing-rows');
+      requestAnimationFrame(fitVisible);
+    };
+    d.addEventListener('pointermove', move);
+    d.addEventListener('pointerup', up, { once: true });
+    d.addEventListener('pointercancel', up, { once: true });
+  });
+  d.addEventListener('dblclick', () => set(.5));
+  d.addEventListener('keydown', e => {
+    const step = { ArrowLeft: -.02, ArrowUp: -.02, ArrowRight: .02, ArrowDown: .02 }[e.key];
+    if (step === undefined || (vertical ? /Up|Down/ : /Left|Right/).test(e.key)) return;
+    e.preventDefault();
+    set(view[axis] + step);
+  });
+  place();
+  return d;
+}
+
+// applyPanes moves the panes to the dividers without redrawing the rest.
+function applyPanes() {
+  const rects = paneRects(view.layout);
+  const gap = 3;
+  const place = (el, [x, y, w, hgt]) => {
+    el.style.left = `calc(${x * 100}% + ${x ? gap : 0}px)`;
+    el.style.top = `calc(${y * 100}% + ${y ? gap : 0}px)`;
+    el.style.width = `calc(${w * 100}% - ${x ? gap : 0}px - ${x + w < 1 ? gap : 0}px)`;
+    el.style.height = `calc(${hgt * 100}% - ${y ? gap : 0}px - ${y + hgt < 1 ? gap : 0}px)`;
+  };
+  view.panes.forEach((id, i) => { const t = id && tabs.get(id); if (t) place(t.el, rects[i]); });
+  const empties = document.querySelectorAll('#terms .pane-empty');
+  let k = 0;
+  view.panes.forEach((id, i) => { if (!id && empties[k]) { place(/** @type {HTMLElement} */ (empties[k]), rects[i]); k++; } });
 }
 
 export function hasTabs() { return tabs.size > 0; }

@@ -522,6 +522,37 @@ test('terminal colours: session, group and Settings default with the apply quest
   expect(errors).toEqual([]);
 });
 
+test('split panes: the divider resizes them and a double click resets it', async ({ page }) => {
+  const errors = await open(page);
+  await connectTabs(page, ['core-sw1', 'core-sw2']);
+  await page.click('.layout-btn[data-layout="2v"]');
+  const widths = () => page.evaluate(() => [...document.querySelectorAll('.term:not([hidden])')]
+    .sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left).map(t => Math.round(t.getBoundingClientRect().width)));
+  const div = page.locator('.pane-divider.vertical');
+  await expect(div).toHaveCount(1);
+  const [l0, r0] = await widths();
+  expect(Math.abs(l0 - r0)).toBeLessThan(4);
+  const box = await div.boundingBox();
+  const terms = await page.locator('#terms').boundingBox();
+  await page.mouse.move(box.x + 3, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(terms.x + terms.width * 0.3, box.y + box.height / 2, { steps: 5 });
+  await page.mouse.up();
+  const [l1, r1] = await widths();
+  expect(l1).toBeLessThan(r1 - 100);
+  // The keyboard moves it too; a double click puts it back in the middle.
+  await div.focus();
+  await page.keyboard.press('ArrowRight');
+  expect((await widths())[0]).toBeGreaterThan(l1);
+  await div.dblclick();
+  const [l2, r2] = await widths();
+  expect(Math.abs(l2 - r2)).toBeLessThan(4);
+  // One pane: no divider.
+  await page.click('.layout-btn[data-layout="1"]');
+  await expect(div).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
 test('sessions move and swap between split panes', async ({ page }) => {
   const errors = await open(page);
   await connectTabs(page, ['core-sw1', 'core-sw2', 'old-router']);
