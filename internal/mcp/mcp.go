@@ -206,13 +206,13 @@ func (s *session) handle(ctx context.Context, line []byte) error {
 		return s.reply(req.ID, map[string]any{})
 	}
 	if req.Method == "server/discover" {
-		return s.reply(req.ID, map[string]any{
+		return s.reply(req.ID, cacheHints(map[string]any{
 			"resultType":        "complete",
 			"supportedVersions": allVersions(),
 			"capabilities":      map[string]any{"tools": map[string]any{}},
 			"_meta":             map[string]any{metaServer: map[string]string{"name": s.info.Name, "version": s.info.Version}},
 			"instructions":      s.info.Instructions,
-		})
+		}))
 	}
 	if !modern && s.legacy == "" {
 		return s.fail(req.ID, codeInvalid, "send initialize first, or the protocol version in _meta", map[string]any{"supported": allVersions()})
@@ -225,7 +225,11 @@ func (s *session) handle(ctx context.Context, line []byte) error {
 	}
 	switch req.Method {
 	case "tools/list":
-		return s.reply(req.ID, result(map[string]any{"tools": s.h.Tools()}))
+		m := result(map[string]any{"tools": s.h.Tools()})
+		if modern {
+			m = cacheHints(m)
+		}
+		return s.reply(req.ID, m)
 	case "tools/call":
 		known := false
 		for _, t := range s.h.Tools() {
@@ -247,4 +251,14 @@ func (s *session) handle(ctx context.Context, line []byte) error {
 		return s.reply(req.ID, result(map[string]any{key: []any{}}))
 	}
 	return s.fail(req.ID, codeNoMethod, "method not found: "+req.Method, nil)
+}
+
+// cacheHints adds the caching fields that 2026-07-28 requires on complete
+// results of server/discover and the list methods: clients such as Codex
+// refuse a discover result without them. ttlMs 0: always fetch again (the
+// tools depend on the running YACM); private: not for shared caches.
+func cacheHints(m map[string]any) map[string]any {
+	m["ttlMs"] = 0
+	m["cacheScope"] = "private"
+	return m
 }
