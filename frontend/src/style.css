@@ -656,6 +656,27 @@ ul.summary { margin: 4px 0 10px; padding-left: 20px; }
 .srv-ev.done .s { color: var(--ok); }
 .srv-ev.error .s { color: var(--danger); white-space: normal; }
 .dialog.wide > .servers, .dialog.wide > .files-dialog { padding: 12px 20px; overflow: auto; flex: 1; min-height: 0; }
+/* The File servers tab: room between the parts, servers as cards side by side. */
+.term.servers-tab { overflow: auto; background: var(--bg); }
+.term.servers-tab:focus { outline: none; }
+.servers-page { max-width: 1180px; padding: 22px 32px 40px; box-sizing: border-box; }
+.servers-page .srv-intro h2 { margin: 0 0 4px; font-size: 18px; }
+.servers-page .srv-intro .hint { margin: 0; max-width: 820px; }
+.servers-page .srv-section { margin-top: 26px; }
+.servers-page .srv-section > h3 { margin: 0 0 4px; font-size: 15px; }
+.servers-page .srv-section > .hint { margin: 0 0 10px; }
+.servers-page .srv-opts { gap: 10px 24px; margin: 10px 0 0; }
+.servers-page .srv-opts .field { min-width: 280px; flex: 1; align-self: flex-start; }
+.servers-page .tun-list > .hint { margin: 0; }
+.servers-page .srv-rows { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 12px; }
+.servers-page .srv-row { grid-template-columns: 1fr auto; grid-template-areas: "name port" "info info"; gap: 10px 14px; padding: 14px 16px; }
+.servers-page .srv-row .srv-name { grid-area: name; font-size: 15px; }
+.servers-page .srv-row .srv-port { grid-area: port; }
+.servers-page .srv-row .srv-info { grid-area: info; }
+.servers-page .srv-helper { border: 1px solid var(--line-soft); border-radius: var(--radius-m); padding: 14px 16px; background: var(--bg-input); }
+.servers-page .srv-helper-opts { gap: 10px 18px; margin-bottom: 12px; }
+.servers-page .srv-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 0 28px; }
+.servers-page .srv-log { max-height: 320px; }
 
 /* ---- Tunnels ---- */
 .tun-list { display: flex; flex-direction: column; gap: 6px; }

@@ -349,8 +349,10 @@ Hovering shows each label.
   example `show tech-support` into `tech-support_<hostname>_<date>.txt`. A
   list of common commands per vendor (Cisco, Arista, Juniper, Huawei, Linux)
   fills it in; the terminal shows one line saying where the output went.
-- **File servers** (the server icon on the left edge): TFTP, HTTP and
-  SCP/SFTP servers on this computer for devices that copy by themselves
+- **File servers** (the server icon on the left edge, or right click a tab
+  > File servers…; they open in a tab of their own, so the session stays in
+  reach while you build the command): TFTP, HTTP and SCP/SFTP servers on
+  this computer for devices that copy by themselves
   (`copy tftp:`, `copy http:`, `copy scp:`, `copy sftp:`; SFTP runs on the
   SCP server, with the same port and login), on one shared folder (by
   default its own, *YACM file servers* in Downloads, never Downloads or the
@@ -394,7 +396,7 @@ Hovering shows each label.
   (`-D`, a SOCKS5, SOCKS4a and HTTP proxy), started when the session
   connects, with traffic and errors in *Tunnels* in the status bar, and
   tunnels for one connection only. Local tunnels listen on 127.0.0.1 unless
-  you allow other computers. *File servers and tunnels* on the left edge
+  you allow other computers. The *File servers* tab (left edge)
   lists the tunnels of all sessions, with Stop and Go to tab.
 - **Outbound proxy**: reach the device, or its first SSH jump host, through
   a company SOCKS5 or HTTP proxy, for SSH and telnet sessions, with its login

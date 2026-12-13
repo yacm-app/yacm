@@ -488,7 +488,7 @@ test('secure defaults: export asks for the master password, file servers share t
   await expect(dlg).toContainText('Enter your master password to export passwords.');
   await page.keyboard.press('Escape');
   await page.click('#btn-servers');
-  const srv = page.getByRole('dialog', { name: 'File servers and tunnels' });
+  const srv = page.locator('.term.servers-tab');
   await expect(srv.getByLabel('HTTP lists the folder')).not.toBeChecked();
   await expect(srv.getByPlaceholder('Folder the devices copy from and to')).toHaveValue('/home/ivan/Downloads/YACM file servers');
   expect(errors).toEqual([]);
@@ -869,7 +869,7 @@ test('a telnet session keeps its own outbound proxy when saved', async ({ page }
   expect(errors).toEqual([]);
 });
 
-test('the file servers dialog starts a server and builds the device command', async ({ page }) => {
+test('the File servers tab starts a server and builds the device command', async ({ page }) => {
   const errors = await open(page);
   await page.click('#btn-servers');
   await page.locator('.srv-row', { hasText: 'SCP' }).locator('input.switch').check();
@@ -1024,13 +1024,14 @@ test('File servers lists the tunnels of all sessions and stops them', async ({ p
   await expect(page.locator('#btn-servers')).toHaveAttribute('data-tip', /1 tunnel running/);
   await expect(page.locator('#btn-servers')).toHaveClass(/live/);
   await page.click('#btn-servers');
-  const dlg = page.getByRole('dialog', { name: 'File servers and tunnels' });
+  const dlg = page.locator('.term.servers-tab');
   const row = dlg.locator('.tun-row', { hasText: 'core-sw1' });
   await expect(row).toContainText('127.0.0.1:8443 → 10.0.0.1:443');
   await row.getByRole('button', { name: 'Stop' }).click();
   expect((await calls(page, 'TunnelStop')).at(-1).args).toEqual([tabId, 't1']);
   await row.getByRole('button', { name: 'Go to tab' }).click();
-  await expect(dlg).toHaveCount(0);
+  await expect(dlg).toBeHidden();
+  await expect(page.locator('.tab.active')).toContainText('core-sw1');
   expect(errors).toEqual([]);
 });
 
@@ -1116,7 +1117,7 @@ test('File servers types into the session in front, and the device check is not 
   const errors = await open(page);
   await connectTabs(page, ['core-sw1']);
   await page.click('#btn-servers');
-  const dlg = page.getByRole('dialog', { name: 'File servers and tunnels' });
+  const dlg = page.locator('.term.servers-tab');
   const type = dlg.getByRole('button', { name: 'Type into core-sw1' });
   await expect(type).toBeEnabled();
   await expect(dlg.getByLabel('Session to type into')).toHaveValue(/.+/);
@@ -1128,6 +1129,14 @@ test('File servers types into the session in front, and the device check is not 
   await expect(page.locator('#toasts')).not.toContainText('stopped');
   await page.click('#btn-servers');
   await expect(page.locator('.srv-ev.checked')).toContainText('stopped by the device');
+  // One tab for all servers: the button brings it back to the front.
+  await expect(page.locator('.term.servers-tab')).toHaveCount(1);
+  await expect(page.locator('.tab', { hasText: 'File servers' })).toHaveCount(1);
+  await expect(page.locator('.tab.active')).toContainText('File servers');
+  // Closing the tab leaves the servers running.
+  await page.locator('.tab', { hasText: 'File servers' }).getByRole('button', { name: 'Close tab' }).click();
+  await expect(page.locator('.term.servers-tab')).toHaveCount(0);
+  expect(await calls(page, 'FileServerStop')).toEqual([]);
   expect(errors).toEqual([]);
 });
 
@@ -2002,7 +2011,7 @@ test('the FTP server runs with a login and the command carries it', async ({ pag
   const errors = await open(page);
   await connectTabs(page, ['core-sw1']);
   await page.click('#btn-servers');
-  const dlg = page.getByRole('dialog', { name: 'File servers and tunnels' });
+  const dlg = page.locator('.term.servers-tab');
   const row = dlg.locator('.srv-row').last();
   await expect(row).toContainText('Not encrypted');
   await dlg.getByLabel('FTP data ports').fill('50000-50010');
