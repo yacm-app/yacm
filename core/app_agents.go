@@ -86,6 +86,7 @@ func agentByID(id string) (aiAgent, bool) {
 // cmd.exe treats specially).
 const agentRules = "You run inside YACM, a connection manager for network engineers, in a tab beside the session the user works on. " +
 	"Work on the network devices only through the YACM tools (MCP server yacm). Start with current_session: it connects you to the session the user looks at. " +
+	"Your tool list may show these tools with a prefix (mcp__yacm__current_session); in Codex they are on the tools object inside exec, listed in ALL_TOOLS. Look there before saying they are missing. " +
 	"Then run_command runs commands there and read_output shows what the tab printed. " +
 	"Show commands run at once where the group allows it; YACM asks the user before any other command. " +
 	"Never ask for passwords: YACM logs in and masks secrets. Do not use your own shell, SSH or files to reach the devices. " +

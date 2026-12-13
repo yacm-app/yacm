@@ -268,6 +268,15 @@ export function textFieldMenus(clip) {
   document.addEventListener('contextmenu', e => {
     if (e.defaultPrevented) return;
     const el = /** @type {HTMLInputElement | HTMLTextAreaElement} */ (/** @type {Element} */ (e.target).closest?.('input, textarea'));
+    // Selected text elsewhere (a dialog, a list, the AI chat) gets Copy.
+    if (!el && !(/** @type {Element} */ (e.target).closest?.('.xterm'))) {
+      const sel = String(window.getSelection() || '');
+      if (sel.trim()) {
+        e.preventDefault();
+        contextMenu(e.clientX, e.clientY, [{ label: 'Copy', action: () => clip.copy(sel) }]);
+      }
+      return;
+    }
     if (!el || el.closest('.xterm') || (el instanceof HTMLInputElement && !TEXT_TYPES.has(el.type))) return;
     e.preventDefault();
     let start = null, end = null;

@@ -2419,6 +2419,18 @@ test('AI chat: providers in Settings, ask beside the tab, switch the model, appr
   await expect(bot.locator('strong')).toHaveText('shut down');
   await expect(bot.locator('.ai-code pre')).toHaveText(['write memory', 'show interfaces status\nshow interfaces counters errors']);
   await expect(page.locator('#ai-panel').getByRole('button', { name: 'Send', exact: true })).toBeVisible();
+  // Right click copies a code block, the message, or the selected text.
+  await bot.locator('.ai-code pre').nth(1).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Copy code' }).click();
+  expect(await page.evaluate(() => window.__clipboard)).toBe('show interfaces status\nshow interfaces counters errors');
+  await bot.locator('strong').click({ button: 'right' });
+  await expect(page.getByRole('menuitem', { name: 'Copy', exact: true })).toBeDisabled();
+  await page.getByRole('menuitem', { name: 'Copy message' }).click();
+  expect(await page.evaluate(() => window.__clipboard)).toContain('The port was shut down.');
+  await bot.locator('strong').dblclick();
+  await bot.locator('strong').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Copy', exact: true }).click();
+  expect(await page.evaluate(() => window.__clipboard)).toMatch(/shut|down/);
   // Insert puts one command at the prompt (no Enter) …
   await bot.locator('.ai-code').nth(0).getByRole('button', { name: 'Insert' }).click();
   await expect.poll(async () => (await calls(page, 'Write')).map(c => c.args[1]).join('')).toContain('write memory');

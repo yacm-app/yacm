@@ -81,6 +81,21 @@ export function initAI() {
     h('button', { class: 'layout-btn', title: 'AI settings', 'aria-label': 'AI settings', on: { click: setup } }, icon('<circle cx="8" cy="8" r="2.2"/><path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4"/>')),
     h('button', { class: 'layout-btn', title: `Close (${KEY.ai})`, 'aria-label': 'Close the AI panel', on: { click: () => setOpen(false) } }, icon('<path d="M4 4l8 8M12 4l-8 8"/>')));
   log = h('div', { class: 'ai-log', role: 'log', 'aria-live': 'polite' });
+  // Right click: copy the selected text, or the whole message.
+  log.addEventListener('contextmenu', e => {
+    const at = /** @type {Element} */ (e.target);
+    const msg = /** @type {HTMLElement | null} */ (at.closest?.('.ai-msg'));
+    const code = /** @type {HTMLElement | null} */ (at.closest?.('.ai-code, pre'));
+    const pre = code?.matches('pre') ? code : code?.querySelector('pre');
+    const sel = String(window.getSelection() || '');
+    if (!msg && !pre && !sel.trim()) return;
+    e.preventDefault();
+    contextMenu(e.clientX, e.clientY, [
+      { label: 'Copy', action: () => runtime.copy(sel), disabled: !sel.trim() },
+      ...(pre ? [{ label: 'Copy code', action: () => runtime.copy(pre.textContent || '') }] : []),
+      ...(msg ? [{ label: 'Copy message', action: () => runtime.copy(msg.innerText.trim()) }] : []),
+    ]);
+  });
   input = /** @type {HTMLTextAreaElement} */ (h('textarea', { rows: 3, spellcheck: true, 'aria-label': 'Message to the AI', placeholder: 'Ask about this session. Enter sends, Shift+Enter starts a new line.' }));
   input.addEventListener('keydown', e => {
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); }
