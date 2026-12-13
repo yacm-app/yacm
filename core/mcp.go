@@ -148,7 +148,7 @@ func (a *App) serveMCP(s *mcpServer, c net.Conn) {
 	}
 }
 
-const mcpInstructions = "YACM is a connection manager for network devices. When the user works in YACM beside you, current_session connects you to the session they look at. Otherwise use list_sessions to find a device and open_session to connect to it (YACM logs in; you never see passwords). Then run_command runs show commands and read_output shows what the device printed. You work with one session at a time. Commands that change something are refused or need the user's approval in YACM, depending on the session's group."
+const mcpInstructions = "YACM is a connection manager for network devices. For questions about YACM itself (how to set something up, why something does not work), call yacm_help, which searches YACM's own guide. When the user works in YACM beside you, current_session connects you to the session they look at. Otherwise use list_sessions to find a device and open_session to connect to it (YACM logs in; you never see passwords). Then run_command runs show commands and read_output shows what the device printed. You work with one session at a time. Commands that change something are refused or need the user's approval in YACM, depending on the session's group."
 
 // mcpTools runs the tools for one connected assistant.
 type mcpTools struct {
@@ -195,6 +195,7 @@ func (h *mcpTools) Tools() []mcp.Tool {
 			Description: "Stops working with the open session. The tab stays open in YACM for the user.",
 			InputSchema: schema(``),
 			Annotations: &mcp.Annotations{ReadOnly: true}},
+		yacmHelpTool,
 	}
 }
 
@@ -204,6 +205,10 @@ func (h *mcpTools) Call(ctx context.Context, c mcp.Client, name string, args jso
 	h.client = c.Name
 	if h.client == "" {
 		h.client = "AI assistant"
+	}
+	if name == "yacm_help" {
+		// The guide is the same for everyone and touches no session.
+		return yacmHelp(args)
 	}
 	if !h.a.store.Settings().AIConnector {
 		return "The AI connector is off in YACM (Settings > AI).", true

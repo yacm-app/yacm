@@ -52,6 +52,11 @@ func runMCPBridge() int {
 
 func (b *mcpBridge) Tools() []mcp.Tool { return (&mcpTools{}).Tools() }
 
+// The guide's documents, read by the bridge itself.
+func (b *mcpBridge) Resources() []mcp.Resource { return helpResources() }
+
+func (b *mcpBridge) ReadResource(uri string) (string, bool) { return readHelpResource(uri) }
+
 func (b *mcpBridge) close() {
 	if b.conn != nil {
 		b.conn.Close()
@@ -81,6 +86,10 @@ func (b *mcpBridge) dial() error {
 }
 
 func (b *mcpBridge) Call(ctx context.Context, c mcp.Client, name string, args json.RawMessage) (string, bool) {
+	if name == "yacm_help" {
+		// Answered here, so it also helps when YACM is not running.
+		return yacmHelp(args)
+	}
 	for try := 0; try < 2; try++ {
 		if b.conn == nil {
 			if err := b.dial(); err != nil {

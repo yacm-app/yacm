@@ -33,6 +33,21 @@ type Tool struct {
 	Annotations *Annotations    `json:"annotations,omitempty"`
 }
 
+// Resource is a document the server offers to read (resources/list).
+type Resource struct {
+	URI         string `json:"uri"`
+	Name        string `json:"name"`
+	Title       string `json:"title,omitempty"`
+	Description string `json:"description,omitempty"`
+	MimeType    string `json:"mimeType,omitempty"`
+}
+
+// Resources is a Handler that also offers documents to read.
+type Resources interface {
+	Resources() []Resource
+	ReadResource(uri string) (text string, ok bool)
+}
+
 // Annotations are hints about a tool for the client.
 type Annotations struct {
 	ReadOnly    bool `json:"readOnlyHint"`
@@ -86,6 +101,7 @@ const (
 	codeNoMethod    = -32601
 	codeParams      = -32602
 	codeUnsupported = -32022 // UnsupportedProtocolVersionError (2026-07-28)
+	codeNotFound    = -32002 // resource not found
 )
 
 const (
@@ -168,6 +184,7 @@ func (s *session) handle(ctx context.Context, line []byte) error {
 		ClientInfo      Client                     `json:"clientInfo"`
 		Name            string                     `json:"name"`
 		Arguments       json.RawMessage            `json:"arguments"`
+		URI             string                     `json:"uri"`
 	}
 	if len(req.Params) > 0 {
 		if err := json.Unmarshal(req.Params, &p); err != nil {
@@ -183,7 +200,7 @@ func (s *session) handle(ctx context.Context, line []byte) error {
 		s.legacy, s.client = v, p.ClientInfo
 		return s.reply(req.ID, map[string]any{
 			"protocolVersion": v,
-			"capabilities":    map[string]any{"tools": map[string]any{}},
+			"capabilities":    s.capabilities(),
 			"serverInfo":      map[string]string{"name": s.info.Name, "version": s.info.Version},
 			"instructions":    s.info.Instructions,
 		})
@@ -209,7 +226,7 @@ func (s *session) handle(ctx context.Context, line []byte) error {
 		return s.reply(req.ID, cacheHints(map[string]any{
 			"resultType":        "complete",
 			"supportedVersions": allVersions(),
-			"capabilities":      map[string]any{"tools": map[string]any{}},
+			"capabilities":      s.capabilities(),
 			"_meta":             map[string]any{metaServer: map[string]string{"name": s.info.Name, "version": s.info.Version}},
 			"instructions":      s.info.Instructions,
 		}))
@@ -243,14 +260,58 @@ func (s *session) handle(ctx context.Context, line []byte) error {
 			"content": []map[string]string{{"type": "text", "text": text}},
 			"isError": isErr,
 		}))
-	case "resources/list", "prompts/list":
-		key := "resources"
+	case "resources/list":
+		list := []Resource{}
+		if rh, ok := s.h.(Resources); ok {
+			list = append(list, rh.Resources()...)
+		}
+		m := result(map[string]any{"resources": list})
+		if modern {
+			m = cacheHints(m)
+		}
+		return s.reply(req.ID, m)
+	case "resources/read":
+		rh, ok := s.h.(Resources)
+		var text string
+		if ok {
+			text, ok = rh.ReadResource(p.URI)
+		}
+		if !ok {
+			return s.fail(req.ID, codeNotFound, "Resource not found", map[string]any{"uri": p.URI})
+		}
+		mime := "text/plain"
+		for _, r := range rh.Resources() {
+			if r.URI == p.URI && r.MimeType != "" {
+				mime = r.MimeType
+			}
+		}
+		m := result(map[string]any{"contents": []map[string]string{{"uri": p.URI, "mimeType": mime, "text": text}}})
+		if modern {
+			m = cacheHints(m)
+		}
+		return s.reply(req.ID, m)
+	case "resources/templates/list", "prompts/list":
+		key := "resourceTemplates"
 		if req.Method == "prompts/list" {
 			key = "prompts"
 		}
-		return s.reply(req.ID, result(map[string]any{key: []any{}}))
+		m := result(map[string]any{key: []any{}})
+		if modern {
+			m = cacheHints(m)
+		}
+		return s.reply(req.ID, m)
 	}
 	return s.fail(req.ID, codeNoMethod, "method not found: "+req.Method, nil)
+}
+
+// capabilities are what the server offers: tools, and resources when the
+// handler has documents.
+func (s *session) capabilities() map[string]any {
+	c := map[string]any{"tools": map[string]any{}}
+	if _, ok := s.h.(Resources); ok {
+		c["resources"] = map[string]any{}
+	}
+	return c
 }
 
 // cacheHints adds the caching fields that 2026-07-28 requires on complete

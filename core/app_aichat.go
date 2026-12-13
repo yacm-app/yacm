@@ -326,6 +326,7 @@ var chatTools = []aichat.Tool{
 		Schema: schema(`"command":{"type":"string","description":"The command; several lines run one after the other"},"timeout_seconds":{"type":"integer","description":"How long to wait for each command (default 30, at most 300)"}`, "command")},
 	{Name: "read_output", Description: "Returns the last lines this tab printed (what the user sees and what came after), secrets masked.",
 		Schema: schema(`"lines":{"type":"integer","description":"How many lines (default 100, at most 2000)"}`)},
+	{Name: yacmHelpTool.Name, Description: yacmHelpDescription, Schema: yacmHelpTool.InputSchema},
 }
 
 func (a *App) chatSystem(t *tab, access string) string {
@@ -358,6 +359,7 @@ func (a *App) chatSystem(t *tab, access string) string {
 		b.WriteString("Every command, show commands too, waits for the user's approval, so ask for what you need in one call (several lines).\n")
 	}
 	b.WriteString("Use read_output to see what the tab printed before you start. Never ask for passwords: YACM logs in and masks secrets as *****. Before a command that changes the device, say what it does and why; prefer the smallest change. Answer briefly, in the user's language, with commands in code blocks.\n")
+	b.WriteString("For questions about YACM itself (where an option is, how to set something up, why YACM does something), call yacm_help: it searches YACM's own guide. Do not guess about YACM.\n")
 	fmt.Fprintf(&b, "Today is %s.", time.Now().Format("2 January 2006"))
 	return b.String()
 }
@@ -506,6 +508,9 @@ func (a *App) chatTool(ctx context.Context, t *tab, c *chat, gen int, access, wh
 		return c.tap.text(n), false
 	case "run_command":
 		return a.chatRunCommand(ctx, t, c, gen, access, who, b.ID, p.Command, p.Timeout)
+	case "yacm_help":
+		a.chatSay(c, gen, t.id, "tool", map[string]any{"callId": b.ID, "name": "yacm_help", "status": "done"})
+		return yacmHelp(b.Input)
 	}
 	return "unknown tool " + b.Name, true
 }

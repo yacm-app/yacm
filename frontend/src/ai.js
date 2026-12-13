@@ -384,6 +384,9 @@ function tool(it) {
   if (it.name === 'read_output') {
     return h('div', { class: 'ai-tool' }, h('span', { class: 'ai-tool-dot done' }), h('span', { text: `Read the tab (${it.detail || 'output'})` }));
   }
+  if (it.name === 'yacm_help') {
+    return h('div', { class: 'ai-tool' }, h('span', { class: 'ai-tool-dot done' }), h('span', { text: 'Looked in the YACM guide' }));
+  }
   if (it.status === 'ask') {
     const answer = run => { api.AIChatApprove(shownId, it.callId, run); it.status = run ? 'running' : 'skipped'; repaint(it); };
     const t = tabById(shownId);

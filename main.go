@@ -16,6 +16,11 @@ import (
 //go:embed all:frontend/dist
 var assets embed.FS
 
+// The user guide, for the yacm_help tool of the AI connector and chat.
+//
+//go:embed docs/guide.md docs/import-export.md docs/security-compliance.md
+var docs embed.FS
+
 // The window icon: GTK drops icons larger than about 256 pixels.
 //
 //go:embed build/appicon-256.png
@@ -26,5 +31,9 @@ func main() {
 	if err != nil {
 		panic(err)
 	}
-	os.Exit(core.Main(core.Config{Assets: dist, Icon: icon}))
+	guide, err := fs.Sub(docs, "docs")
+	if err != nil {
+		panic(err)
+	}
+	os.Exit(core.Main(core.Config{Assets: dist, Icon: icon, Docs: guide}))
 }

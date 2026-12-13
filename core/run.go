@@ -33,10 +33,15 @@ type Config struct {
 	// window icons): the window icon on Linux and the
 	// icon of the menu entry YACM keeps for itself there.
 	Icon []byte
+	// Docs are the user guide's Markdown files (docs/guide.md …), which the
+	// yacm_help tool searches. Without them the tool says the guide is
+	// missing.
+	Docs fs.FS
 }
 
 // Main runs YACM: data folder, log, the window. It returns the exit code.
 func Main(cfg Config) int {
+	setHelpDocs(cfg.Docs)
 	if len(os.Args) > 1 && os.Args[1] == fileserver.BindHelperArg {
 		// Linux: opens a port below 1024 for the YACM that started it.
 		return fileserver.BindHelper(os.Args[2:])

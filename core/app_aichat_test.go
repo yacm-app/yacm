@@ -168,6 +168,9 @@ func TestAIChat(t *testing.T) {
 	if !strings.Contains(reqs[0], `"system":"You are the AI assistant inside YACM`) || !strings.Contains(reqs[0], "Core") {
 		t.Fatalf("system prompt: %s", reqs[0])
 	}
+	if !strings.Contains(reqs[0], `"name":"yacm_help"`) || !strings.Contains(reqs[0], "call yacm_help") {
+		t.Fatalf("yacm_help not offered: %s", reqs[0])
+	}
 	var kinds []string
 	for _, e := range events {
 		k := e["kind"].(string)

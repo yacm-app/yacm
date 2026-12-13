@@ -518,6 +518,9 @@ part.
 - What the session prints goes to the provider you chose, with passwords and
   keys masked as in session logs. Passwords themselves are never sent. Every
   command goes into `mcp-audit.log`, marked `YACM chat`.
+- **Questions about YACM.** Ask the chat how to set something up in YACM or
+  why YACM does something: it looks it up in this guide, which is built into
+  YACM (*Looked in the YACM guide* in the chat).
 
 ## AI agents beside a session
 
@@ -538,7 +541,8 @@ programs for the command line, not the desktop apps of the same companies.
   look at, with what its screen shows, and the group's rules, your approval
   of other commands and the audit log apply as for any assistant. When you
   show another session in the left pane, that one becomes the agent's
-  current session.
+  current session. The agent can also look things up in this guide
+  (**yacm_help**, below), so it can help with YACM itself.
 - YACM starts the agent in a folder of its own (`ai-agent` in the data
   folder) with its instructions (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`) and
   YACM's MCP server set up for it; the agent may ask once whether to trust
@@ -580,6 +584,12 @@ by YACM.
   `mcp-audit.log` in the data folder, one JSON line each, in UTC.
 - SSH, telnet, serial and IPMI sessions only; local terminals, RDP and VNC
   are not offered.
+- **yacm_help** searches this guide, built into YACM in the version you
+  run, so an assistant can answer questions about YACM itself: where an
+  option is, how to set something up, why something does not work. It
+  touches no session and works even when YACM is not running or the AI
+  connector is off. The guide, the import and export guide and the security
+  document are also offered as MCP resources (`yacm://docs/guide`).
 
 ## Team libraries
 

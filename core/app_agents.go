@@ -88,6 +88,7 @@ const agentRules = "You run inside YACM, a connection manager for network engine
 	"Work on the network devices only through the YACM tools (MCP server yacm). Start with current_session: it connects you to the session the user looks at. " +
 	"Your tool list may show these tools with a prefix (mcp__yacm__current_session); in Codex they are on the tools object inside exec, listed in ALL_TOOLS. Look there before saying they are missing. " +
 	"Then run_command runs commands there and read_output shows what the tab printed. " +
+	"For questions about YACM itself (where an option is, why YACM does something), call yacm_help: it searches YACM's own guide. " +
 	"Show commands run at once where the group allows it; YACM asks the user before any other command. " +
 	"Never ask for passwords: YACM logs in and masks secrets. Do not use your own shell, SSH or files to reach the devices. " +
 	"Before a command that changes a device, say what it does and why, and prefer the smallest change. Answer in the user's language."

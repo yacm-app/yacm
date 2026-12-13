@@ -50,7 +50,10 @@ dependencies must be permissively licensed (`tools/licensecheck`).
   calls `core.Main`; the program is package `core` (importable, so other
   builds can start it with their own `main` and `core.Config`):
   `core/run.go` (data folder, log, Wails options), `core/version.go`
-  (`appVersion`). The methods bound to the frontend
+  (`appVersion`). `main.go` also embeds `docs/guide.md`,
+  `docs/import-export.md` and `docs/security-compliance.md` as
+  `Config.Docs` for `yacm_help` (`core/help.go`; `core/help_test.go` checks
+  the list). The methods bound to the frontend
   (`window.go.core.App`) live in `core/app*.go`: `app.go` (App, startup, lifecycle),
   `app_vault.go`, `app_tree.go` (sessions, profiles, settings),
   `app_quickunlock.go` (Windows Hello / Touch ID unlock),
@@ -92,7 +95,8 @@ dependencies must be permissively licensed (`tools/licensecheck`).
   `internal/mcp` (MCP server over stdio framing, both protocol eras);
   `internal/aichat` (streaming chat with tools: Anthropic Messages and the
   OpenAI chat completions API, which OpenAI-compatible servers speak);
-  `internal/netbox`; `internal/team`; `internal/ppk`; `internal/jsonx`
+  `internal/helpdocs` (searches the guide by section and list item for
+  `yacm_help`); `internal/netbox`; `internal/team`; `internal/ppk`; `internal/jsonx`
   (keeps JSON members a type does not know); `internal/xfer` (SFTP, SCP
   client and server handler, Cisco `dir` / `show file systems` parsing, MD5
   check); `internal/fileserver` (TFTP, HTTP, SCP servers and a TFTP client);

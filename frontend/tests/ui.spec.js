@@ -2407,6 +2407,8 @@ test('AI chat: providers in Settings, ask beside the tab, switch the model, appr
   await emit({ kind: 'tool', callId: 'c1', name: 'run_command', status: 'running', commands: ['show interfaces Gi0/1'] });
   await emit({ kind: 'tool', callId: 'c1', name: 'run_command', status: 'done', commands: ['show interfaces Gi0/1'] });
   await expect(page.locator('#ai-panel .ai-tool')).toContainText('Ran show interfaces Gi0/1');
+  await emit({ kind: 'tool', callId: 'h1', name: 'yacm_help', status: 'done' });
+  await expect(page.locator('#ai-panel .ai-tool').nth(1)).toHaveText('Looked in the YACM guide');
   await emit({ kind: 'approve', callId: 'c2', commands: ['interface Gi0/1', 'no shutdown'] });
   const ask = page.locator('#ai-panel .ai-ask');
   await expect(ask).toContainText('Run these 2 commands on core-sw1?');
