@@ -145,6 +145,9 @@ class Tab {
       theme: xtermTheme(termTheme[state.settings.theme === 'light' ? 'light' : 'dark'], node),
       rightClickSelectsWord: false,
       macOptionIsMeta: true,
+      // A program that takes the mouse (Codex, mc, htop) gets clicks and
+      // drags; Shift+drag (Option+drag on a Mac) still selects here.
+      macOptionClickForcesSelection: true,
       convertEol: false,
       // Links a device sends (OSC 8) open like the addresses in the text:
       // only http(s), only with Ctrl/Cmd-click, in the browser. The link
@@ -306,9 +309,12 @@ class Tab {
       e.preventDefault();
       const sel = t.hasSelection() ? t.getSelection() : '';
       if (!sel && state.settings.rightClick === 'paste') { this.pasteFromClipboard(); return; }
+      // Copy: while the program takes the mouse, its own selection is not
+      // YACM's; the menu says how to select here.
+      const copyKey = !sel && t.modes.mouseTrackingMode !== 'none' ? (IS_MAC ? 'Option+drag selects' : 'Shift+drag selects') : KEY.copy;
       if (this.hosted) {
         contextMenu(e.clientX, e.clientY, [
-          { label: 'Copy', key: KEY.copy, action: () => runtime.copy(sel), disabled: !sel },
+          { label: 'Copy', key: copyKey, action: () => runtime.copy(sel), disabled: !sel },
           { label: 'Paste', key: KEY.paste, action: () => this.pasteFromClipboard(), disabled: this.state !== 'connected' },
           '-',
           { label: 'Select all', action: () => t.selectAll() },
@@ -317,7 +323,7 @@ class Tab {
         return;
       }
       contextMenu(e.clientX, e.clientY, [
-        { label: 'Copy', key: KEY.copy, action: () => runtime.copy(sel), disabled: !sel },
+        { label: 'Copy', key: copyKey, action: () => runtime.copy(sel), disabled: !sel },
         { label: 'Paste', key: KEY.paste, action: () => this.pasteFromClipboard(), disabled: this.state !== 'connected' },
         { label: 'Copy and paste', action: () => { runtime.copy(sel); this.paste(sel); }, disabled: !sel || this.state !== 'connected' },
         '-',

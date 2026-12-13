@@ -438,7 +438,9 @@ Hovering shows each label.
 - **Safe pasting**: a confirmation before pasting more than one line, an
   optional pause between pasted lines for slow consoles (globally and per
   session), and a right-click menu with Copy, Paste and *Copy and paste*. Right
-  click can also paste at once (Settings > Terminal).
+  click can also paste at once (Settings > Terminal). A program that takes the
+  mouse (an AI agent such as Codex, `mc`, `htop`) selects text itself; to
+  select for YACM's Copy, hold Shift while dragging (Option on a Mac).
 - **Break**: *Send break* in the tab and terminal menus and Ctrl+Break (⌘. on
   a Mac) send a serial line break, telnet BRK or SSH break request (for
   ROMMON and password recovery, also through console servers).

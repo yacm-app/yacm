@@ -2541,6 +2541,25 @@ test('AI agent: Claude Code runs in the AI panel, with the AI connector, follows
   expect(qid).toBe('q1');
   expect(screen).toContain('*10:00:00 UTC');
 
+  // A program that takes the mouse: Copy says how to select for YACM.
+  await page.evaluate(id => window.__emit('tab:data', { tabId: id, data: btoa('\x1b[?1000h\x1b[?1006h') }), agentId);
+  await term.click({ button: 'right' });
+  const copyItem = page.getByRole('menuitem', { name: /^Copy/ }).first();
+  await expect(copyItem).toBeDisabled();
+  await expect(copyItem.locator('kbd')).toHaveText('Shift+drag selects');
+  await page.keyboard.press('Escape');
+  // Shift+drag selects for YACM, and Copy copies it.
+  const scr = await term.locator('.xterm-screen').boundingBox();
+  await page.keyboard.down('Shift');
+  await page.mouse.move(scr.x + 2, scr.y + 5);
+  await page.mouse.down();
+  await page.mouse.move(scr.x + 120, scr.y + 5, { steps: 5 });
+  await page.mouse.up();
+  await page.keyboard.up('Shift');
+  await term.click({ button: 'right', position: { x: 40, y: 5 } });
+  await page.getByRole('menuitem', { name: /^Copy/ }).first().click();
+  expect(await page.evaluate(() => window.__clipboard)).toContain('Claude');
+
   // When its program ends: Restart starts it again.
   await page.evaluate(id => window.__emit('tab:status', { tabId: id, state: 'closed', message: 'the program ended' }), agentId);
   await expect(panel.locator('.ai-agent-pick')).toHaveText('Claude Code ended');
