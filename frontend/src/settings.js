@@ -536,12 +536,14 @@ const logoSVG = () => {
 };
 
 // Lock / first-run screen. Resolves when the user is through. idle: shown by
-// the auto-lock. guard: what it means for open sessions (Settings >
+// the auto-lock. ask: Windows Hello / Touch ID is asked at once (at start,
+// or when the user clicked to unlock), not after locking. guard: what it
+// means for open sessions (Settings >
 // Security): '' they stay usable without the password, 'require' only the
 // master password goes on, 'close' going on without it closes them
 // (closeSessions). Nothing behind the screen takes keys while it is shown.
-/** @param {{ idle?: boolean, guard?: string, closeSessions?: () => void }} [opts] */
-export function lockScreen({ idle = false, guard = '', closeSessions = () => {} } = {}) {
+/** @param {{ idle?: boolean, ask?: boolean, guard?: string, closeSessions?: () => void }} [opts] */
+export function lockScreen({ idle = false, ask = false, guard = '', closeSessions = () => {} } = {}) {
   return new Promise(resolve => {
     const creating = !state.vault.exists;
     if (creating) guard = '';
@@ -608,8 +610,9 @@ export function lockScreen({ idle = false, guard = '', closeSessions = () => {} 
         // YACM closed while it waited for the last answer: no asking at
         // once, or it could close again before the password is typed.
         if (q.interrupted) err.textContent = `YACM closed while it waited for ${q.name}. Enter the master password, or try ${q.name} again.`;
-        // At start it asks at once; after the auto-lock, on a click.
-        else if (!idle && !guard) quickUnlock();
+        // At start, or after a click on the lock to unlock, it asks at
+        // once; after locking (by hand or after inactivity), on a click.
+        else if (ask && !idle && !guard) quickUnlock();
       }).catch(() => {});
     }
     const submit = async () => {
