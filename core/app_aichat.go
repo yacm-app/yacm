@@ -197,7 +197,7 @@ func (a *App) aiClient(p store.AIProvider, key string) (*aichat.Client, error) {
 		if !a.vault.Unlocked() {
 			return nil, errors.New("unlock the vault: the API key is kept in it")
 		}
-		return nil, fmt.Errorf("%s has no API key: add it in Settings > Integrations > AI chat", providerName(p))
+		return nil, fmt.Errorf("%s has no API key: add it in Settings > AI", providerName(p))
 	}
 	return aichat.New(aichat.Config{Kind: p.Kind, URL: p.URL, Key: key}, aiHTTP)
 }
@@ -372,7 +372,7 @@ func (a *App) AIChatSend(tabID, text, providerID, model string) error {
 	}
 	p, model, ok := a.aiChoice(providerID, model)
 	if !ok {
-		return errors.New("set up the AI chat first: Settings > Integrations > AI chat")
+		return errors.New("set up the AI chat first: Settings > AI")
 	}
 	client, err := a.aiClient(p, "")
 	if err != nil {

@@ -2,7 +2,7 @@
 // Copyright (C) 2026 The YACM Authors. Additional terms under GPLv3 section 7: see NOTICE.md.
 
 import { api, state, reload, colorOf, effectiveLogin, effectiveJump, teamLibOf, isNewerType, runtime } from './api.js';
-import { h, contextMenu, confirmDialog, toast, errMsg, portGlyph, plural, IS_MAC, fitMiddle, localLabel } from './ui.js';
+import { h, contextMenu, confirmDialog, toast, errMsg, portGlyph, plural, IS_MAC, fitMiddle, localLabel, KEY } from './ui.js';
 import { looksLikeAddress } from './switcher.js';
 import { showSidebar } from './activity.js';
 import { SORT_LABELS, ownSort, sortOf, inheritedSort } from './foldersort.js';
@@ -575,7 +575,7 @@ function bindRow(row, n) {
       { label: 'Delete group', danger: true, action: () => remove(n) },
     ] : [
       { label: 'Connect', key: 'Enter', action: () => hooks.connect(n.id) },
-      { label: 'Browse files', action: () => hooks.openFiles(n.id), disabled: n.session?.protocol !== 'ssh', title: n.session?.protocol === 'ssh' ? 'Copy files to and from the device (SFTP or SCP, through its jump hosts)' : 'Needs an SSH session' },
+      { label: 'Open beside', items: besideItems(n) },
       '-',
       { label: isFavorite(n.id) ? 'Remove from favourites' : 'Add to favourites', action: () => toggleFavorite(n.id) },
       { label: 'Copy address', action: () => copyAddresses([n.id]), title: 'user@host (and :port) for a ticket or a chat' },
@@ -679,13 +679,26 @@ async function freezeOrder(id) {
   await walk(id);
 }
 
+// besideItems are the tab menu's Open beside for a session in the tree:
+// Files, its tunnels (while it is open) and the AI panel (connecting it
+// first if needed).
+function besideItems(n) {
+  const ssh = n.session?.protocol === 'ssh';
+  const open = hooks.terminalOf?.(n.id);
+  return [
+    { label: 'Files', action: () => hooks.openFiles(n.id), disabled: !ssh, title: ssh ? 'This computer and the device side by side (SFTP or SCP, through its jump hosts)' : 'Needs an SSH session' },
+    { label: 'Tunnels…', action: () => hooks.openTunnels(n.id), disabled: !ssh || !open, title: !ssh ? 'Needs an SSH session' : open ? 'Port forwards through this connection' : 'Connect first' },
+    { label: 'AI', key: KEY.ai, action: () => hooks.openAI(n.id), title: 'The AI panel beside the session: a chat about it, or an agent' },
+  ];
+}
+
 // libraryMenu: team library nodes can be used and copied, not changed.
 function libraryMenu(n) {
   const lib = teamLibOf(n);
   const root = !n.parentId;
   return [
     n.isGroup ? { label: `Connect all (${countSessions(n.id)})`, action: () => hooks.connectGroup(n.id), disabled: !countSessions(n.id) } : { label: 'Connect', key: 'Enter', action: () => hooks.connect(n.id) },
-    n.isGroup ? null : { label: 'Browse files', action: () => hooks.openFiles(n.id), disabled: n.session?.protocol !== 'ssh' },
+    n.isGroup ? null : { label: 'Open beside', items: besideItems(n) },
     n.isGroup ? null : '-',
     n.isGroup ? null : { label: isFavorite(n.id) ? 'Remove from favourites' : 'Add to favourites', action: () => toggleFavorite(n.id) },
     n.isGroup ? null : { label: 'Copy address', action: () => copyAddresses([n.id]) },

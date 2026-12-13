@@ -60,7 +60,7 @@ test('Ctrl+click selects several sessions for editing together', async ({ page }
 test('settings are organised in tabs and save the reopen option', async ({ page }) => {
   const errors = await open(page);
   await page.click('#btn-settings');
-  const names = ['General', 'Appearance', 'Terminal', 'Connections', 'Highlighting', 'Session logs', 'Security', 'Data and backups', 'Team libraries', 'Integrations', 'About'];
+  const names = ['General', 'Appearance', 'Terminal', 'Connections', 'Highlighting', 'Session logs', 'Security', 'Data and backups', 'Team libraries', 'AI', 'Integrations', 'About'];
   await expect(page.getByRole('dialog', { name: 'Settings' }).locator('.editor > nav button')).toHaveText(names);
   // General opens first: starting YACM and session names.
   await page.getByText('Reopen the sessions that were open when YACM closed').click();
@@ -417,7 +417,7 @@ test('the tab menu offers Clone session instead of font sizes', async ({ page })
   // The tab menu: files in one submenu, Send break, no Disconnect in the status bar.
   await page.locator('.tab', { hasText: 'core-sw2' }).click({ button: 'right' });
   await expect(page.locator('.menu').first()).toContainText('Send break');
-  await page.locator('.menu').first().getByText('Files and tunnels').hover();
+  await page.locator('.menu').first().getByText('Copy files').hover();
   await expect(page.locator('.menu.submenu')).toContainText('Get file…');
   await expect(page.locator('.menu.submenu')).toContainText('File servers…');
   await page.locator('.menu.submenu').getByText('Get file…').hover();
@@ -767,7 +767,8 @@ test('favourites show at the top of the tree and of Go to session', async ({ pag
 test('the file browser lists both sides and sends a file with an MD5 check', async ({ page }) => {
   const errors = await open(page);
   await page.locator('#tree .row.session', { hasText: 'core-sw1' }).click({ button: 'right' });
-  await page.getByRole('menuitem', { name: 'Browse files' }).click();
+  await page.getByRole('menuitem', { name: 'Open beside' }).hover();
+  await page.getByRole('menuitem', { name: 'Files', exact: true }).click();
   const tab = page.locator('.term.files-tab');
   await expect(tab.locator('.files-pane.remote .row')).toHaveCount(3);
   await expect(tab.locator('.files-pane.local .row')).toHaveCount(1);
@@ -782,7 +783,8 @@ test('the file browser lists both sides and sends a file with an MD5 check', asy
   await expect(tab.locator('.xfer.done')).toContainText('done, MD5 OK');
   // Telnet sessions cannot open it.
   await page.locator('#tree .row.session', { hasText: 'old-router' }).click({ button: 'right' });
-  await expect(page.getByRole('menuitem', { name: 'Browse files' })).toBeDisabled();
+  await page.getByRole('menuitem', { name: 'Open beside' }).hover();
+  await expect(page.getByRole('menuitem', { name: 'Files', exact: true })).toBeDisabled();
   expect(errors).toEqual([]);
 });
 
@@ -792,7 +794,8 @@ test('the file browser copies folders, resumes, and offers sudo where writing is
     { name: 'notes.txt', path: '/srv/notes.txt', size: 120, dir: false, mod: '2026-10-20T09:12:33Z' },
   ] } });
   await page.locator('#tree .row.session', { hasText: 'core-sw1' }).click({ button: 'right' });
-  await page.getByRole('menuitem', { name: 'Browse files' }).click();
+  await page.getByRole('menuitem', { name: 'Open beside' }).hover();
+  await page.getByRole('menuitem', { name: 'Files', exact: true }).click();
   const tab = page.locator('.term.files-tab');
   await expect(tab.locator('.files-pane.remote .row')).toHaveCount(2);
   // A folder from the device.
@@ -1066,8 +1069,8 @@ test('Break: the status bar of a serial console, the menus and Ctrl+Break for al
 test('the bar on the left: icons with labels, the session list folds away and back', async ({ page }) => {
   const errors = await open(page);
   const bar = page.locator('#activity');
-  await expect(bar.locator('.act-btn')).toHaveCount(6);
-  for (const label of ['Sessions', 'Saved commands', 'Credential profiles', 'File servers and tunnels', 'Settings', 'Lock']) {
+  await expect(bar.locator('.act-btn')).toHaveCount(7);
+  for (const label of ['Sessions', 'Saved commands', 'Credential profiles', 'File servers and tunnels', 'AI (Ctrl+Shift+I)', 'Settings', 'Lock']) {
     await expect(bar.getByRole('button', { name: label, exact: true })).toBeVisible();
   }
   await bar.getByRole('button', { name: 'Settings', exact: true }).click();
@@ -1210,7 +1213,8 @@ test('Page Up and Page Down scroll the terminal, except in full-screen programs'
 test('file names with spaces go to a device with underscores', async ({ page }) => {
   const errors = await open(page, { local: [{ name: 'cbr copy.txt', path: '/home/ivan/Downloads/cbr copy.txt', size: 732, dir: false, mod: '2026-11-03T12:00:00Z' }] });
   await page.locator('#tree .row.session', { hasText: 'core-sw1' }).click({ button: 'right' });
-  await page.getByRole('menuitem', { name: 'Browse files' }).click();
+  await page.getByRole('menuitem', { name: 'Open beside' }).hover();
+  await page.getByRole('menuitem', { name: 'Files', exact: true }).click();
   const tab = page.locator('.term.files-tab');
   await tab.locator('.files-pane.local .row', { hasText: 'cbr copy.txt' }).dblclick();
   const dlg = page.getByRole('dialog', { name: 'Spaces in file names' });
@@ -2295,7 +2299,8 @@ test('a web session is set up and its page follows the tab', async ({ page }) =>
 test("AI assistants: the connector setting, a group's access, approval and the tab badge", async ({ page }) => {
   const errors = await open(page);
   await page.click('#btn-settings');
-  await page.getByRole('button', { name: 'Integrations', exact: true }).click();
+  await page.getByRole('button', { name: 'AI', exact: true }).click();
+  await expect(page.locator('.ai-notice')).toContainText('What goes to an AI service');
   await expect(page.locator('.mcp-config')).toContainText('"command": "/opt/yacm/yacm"');
   // Claude Desktop: YACM adds itself to its configuration, and takes itself out.
   await expect(page.getByText('YACM is not in Claude Desktop’s configuration yet.')).toBeVisible();
@@ -2384,9 +2389,15 @@ test('AI chat: providers in Settings, ask beside the tab, switch the model, appr
   // Ask: the screen goes with the first question, to the first model.
   const model = page.locator('#ai-panel .ai-model');
   await expect(model).toHaveText('Anthropic · claude-alpha ▾');
+  await expect(page.locator('#ai-panel .ai-data')).toHaveText('Goes to Anthropic through your API key. Passwords and keys YACM knows are masked.');
   await page.locator('#ai-panel textarea').fill('Why is Gi0/1 down?');
   await page.locator('#ai-panel textarea').press('Enter');
+  // Once for each service: what the session shows goes to it.
+  const warn = page.locator('.dialog, dialog').filter({ hasText: 'Send session output to Anthropic?' });
+  await expect(warn).toContainText('A local model (Ollama, LM Studio) keeps everything on this computer.');
+  await warn.getByRole('button', { name: 'Continue' }).click();
   await expect.poll(async () => (await calls(page, 'AIChatSend')).length).toBe(1);
+  expect((await calls(page, 'SaveSettings')).at(-1).args[0].aiAcknowledged).toEqual([anthID]);
   expect((await calls(page, 'AIChatOpen'))[0].args[0]).toBe(tabId);
   expect((await calls(page, 'AIChatSend'))[0].args).toEqual([tabId, 'Why is Gi0/1 down?', anthID, 'claude-alpha']);
   await expect(page.locator('#ai-panel .ai-msg.user')).toHaveText('Why is Gi0/1 down?');
@@ -2424,10 +2435,17 @@ test('AI chat: providers in Settings, ask beside the tab, switch the model, appr
   await page.getByRole('menuitem', { name: /claude-beta/ }).click();
   await expect(model).toHaveText('Anthropic · claude-beta ▾');
   await expect(page.locator('#ai-panel .ai-note')).toHaveText('Now with Anthropic · claude-beta.');
+  // A server on this computer: nothing leaves it, so no question.
+  await model.click();
+  await page.getByRole('menuitem', { name: /llama4/ }).click();
+  await expect(page.locator('#ai-panel .ai-data')).toHaveText('Stays on this computer.');
+  await model.click();
+  await page.getByRole('menuitem', { name: /claude-beta/ }).click();
   expect((await calls(page, 'SaveSettings')).at(-1).args[0]).toMatchObject({ aiChatProvider: anthID, aiChatModel: 'claude-beta' });
   await page.locator('#ai-panel textarea').fill('And now?');
   await page.locator('#ai-panel textarea').press('Enter');
   await expect.poll(async () => (await calls(page, 'AIChatSend')).length).toBe(2);
+  await expect(warn).toHaveCount(0);
   expect((await calls(page, 'AIChatSend'))[1].args).toEqual([tabId, 'And now?', anthID, 'claude-beta']);
   await emit({ kind: 'done' });
 
@@ -2446,21 +2464,32 @@ test('AI agent: Claude Code opens beside the session, with the AI connector, and
   await expect.poll(async () => (await calls(page, 'AIFocus')).map(c => c.args[0])).toEqual([tabId]);
   await page.evaluate(id => window.__emit('tab:data', { tabId: id, data: btoa('core-sw1#show clock\r\n*10:00:00 UTC\r\ncore-sw1#') }), tabId);
 
-  // Not installed: the menu says so and starting it explains where to get it.
+  // The tab menu opens what goes with the session beside it.
   await page.locator('.tab', { hasText: 'core-sw1' }).click({ button: 'right' });
-  await page.getByRole('menuitem', { name: 'Open an AI agent beside' }).hover();
-  await page.getByRole('menuitem', { name: /Codex/ }).click();
-  await expect(page.getByText('Codex is not installed')).toBeVisible();
-
-  // Claude Code: the connector is off, so YACM asks to turn it on.
-  await page.locator('.tab', { hasText: 'core-sw1' }).click({ button: 'right' });
-  await page.getByRole('menuitem', { name: 'Open an AI agent beside' }).hover();
-  await page.getByRole('menuitem', { name: /Claude Code/ }).click();
+  await page.getByRole('menuitem', { name: 'Open beside' }).hover();
+  await expect(page.getByRole('menuitem', { name: 'Files', exact: true })).toBeVisible();
+  await page.getByRole('menuitem', { name: /^AI/ }).click();
+  await expect(page.locator('#ai-panel')).toBeVisible();
+  // The Agent side: Codex is not installed, Claude Code starts with a model.
+  await page.locator('#ai-panel').getByRole('tab', { name: 'Agent' }).click();
+  const box = page.locator('#ai-panel .ai-agents-box');
+  await expect(box.locator('.ai-agent-row')).toHaveCount(2);
+  await expect(box.locator('.ai-agent-row').nth(1)).toContainText('Get it');
+  await box.getByRole('radio').nth(1).check();
+  await expect(page.locator('#ai-panel').getByRole('button', { name: 'Start beside' })).toBeDisabled();
+  await box.getByRole('radio').nth(0).check();
+  await expect(page.locator('#ai-panel .ai-data').last()).toContainText('Claude Code sends its work to Anthropic');
+  await page.locator('#ai-panel .ai-agent-model').fill('sonnet');
+  await page.locator('#ai-panel').getByRole('button', { name: 'Start beside' }).click();
+  await page.locator('.dialog, dialog').filter({ hasText: 'Send session output to Anthropic?' }).getByRole('button', { name: 'Continue' }).click();
+  // The connector is off, so YACM asks to turn it on.
   await page.getByRole('button', { name: 'Turn on and start' }).click();
   await expect.poll(async () => (await calls(page, 'Connect')).length).toBe(2);
-  expect((await calls(page, 'SaveSettings')).at(-1).args[0].aiConnector).toBe(true);
+  expect((await calls(page, 'SaveSettings')).map(c => c.args[0]).find(x => x.aiAcknowledged)?.aiAcknowledged).toEqual(['agent:claude']);
+  expect((await calls(page, 'SaveSettings')).map(c => c.args[0]).find(x => x.aiAgentModels)?.aiAgentModels).toEqual({ claude: 'sonnet' });
+  expect((await calls(page, 'SaveSettings')).map(c => c.args[0]).some(x => x.aiConnector === true)).toBe(true);
   const agentCall = (await calls(page, 'Connect')).at(-1).args[0];
-  expect(agentCall).toMatchObject({ agent: 'claude', nodeId: '', quick: '' });
+  expect(agentCall).toMatchObject({ agent: 'claude', agentModel: 'sonnet', nodeId: '', quick: '' });
   await expect(page.locator('#terms')).toHaveClass(/split/);
   await expect(page.locator('.tab', { hasText: 'Claude Code' })).toBeVisible();
   // The agent's tab is not the session in focus; the session stays it.
@@ -2471,14 +2500,14 @@ test('AI agent: Claude Code opens beside the session, with the AI connector, and
   const [qid, screen] = (await calls(page, 'AIScreen'))[0].args;
   expect(qid).toBe('q1');
   expect(screen).toContain('*10:00:00 UTC');
-  // The agent's tab menu has no agent entries of its own.
+  // The agent's tab menu has no Open beside of its own.
   await page.locator('.tab', { hasText: 'Claude Code' }).click({ button: 'right' });
-  await expect(page.getByRole('menuitem', { name: 'Open an AI agent beside' })).toHaveCount(0);
+  await expect(page.getByRole('menuitem', { name: 'Open beside' })).toHaveCount(0);
   await page.keyboard.press('Escape');
 
-  // Settings: where each agent is.
+  // Settings: where each agent is, in the AI tab.
   await page.click('#btn-settings');
-  await page.getByRole('button', { name: 'Integrations', exact: true }).click();
+  await page.getByRole('button', { name: 'AI', exact: true }).click();
   const rows = page.locator('.ai-agent');
   await expect(rows.nth(0)).toContainText('found');
   await expect(rows.nth(1).locator('.pill')).toHaveText('not found');

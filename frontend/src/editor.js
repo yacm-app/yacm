@@ -177,7 +177,7 @@ export function editGroup(node, parentId = '') {
   };
   paintAI();
   parent.addEventListener('change', paintAI);
-  const aiBox = state.settings.aiConnector || n.aiAccess ? field('AI assistants may run', ai, 'In the sessions inside, through the AI connector (Settings > Integrations). They never see passwords.') : null;
+  const aiBox = state.settings.aiConnector || n.aiAccess ? field('AI assistants may run', ai, 'In the sessions inside, through the AI connector (Settings > AI). They never see passwords.') : null;
   const manage = h('button', { type: 'button', class: 'btn small', text: 'Profiles…', on: { click: () => openProfiles(() => {
     const v = cred.value; const fresh = credentialSelect(v, { own: 'Nothing (each session decides)' });
     cred.replaceChildren(...fresh.childNodes); cred.value = v;

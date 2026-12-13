@@ -120,6 +120,7 @@ class Tab {
     /** @type {any[]} */ this.tunnels = []; // tunnel statuses (tab:tunnels)
     /** @type {string} */ this.quick = ''; // quick connect spec
     /** @type {string} */ this.agent = ''; // an AI agent's tab: which agent (openAgent)
+    /** @type {string} */ this.agentModel = ''; // and the model it started with
     this.instance = 1; // (2), (3) … for the same session open more than once
     this.activity = false; // new output while the tab was not on screen
     this.noActivity = false; // not marked for this tab (from its menu)
@@ -591,8 +592,7 @@ export const paneOpeners = {};
 // aiHooks connect the AI chat (ai.js) without an import cycle: open(id,
 // quote) shows the chat for a tab, active(id) follows the tab on screen,
 // closed(id) forgets a tab, key() is Ctrl+Shift+I / Cmd+I.
-// agentItems(id) are the menu entries that start an AI agent beside tab id.
-/** @type {{ open?: (id: string, quote?: string) => void, active?: (id: string|null) => void, closed?: (id: string) => void, key?: () => void, agentItems?: (id: string) => any[] }} */
+/** @type {{ open?: (id: string, quote?: string) => void, active?: (id: string|null) => void, closed?: (id: string) => void, key?: () => void }} */
 export const aiHooks = {};
 
 // ---------- public API ----------
@@ -765,6 +765,14 @@ async function confirmBefore(node) {
   });
 }
 
+// terminalOf is the open terminal tab of a session (the one used last), if any.
+/** @param {string} nodeId */
+export function terminalOf(nodeId) {
+  let found = '';
+  for (const id of order) if (tabs.get(id)?.node?.id === nodeId && isTerm(tabs.get(id))) found = id;
+  return found;
+}
+
 /** @param {string} nodeId @param {{ after?: string, ticket?: string }} [opts] */
 export async function openSession(nodeId, { after, ticket } = {}) {
   const node = state.byId.get(nodeId);
@@ -872,7 +880,7 @@ export async function openQuick(spec, { after } = {}) {
 // a terminal tab: the session on the left, the agent on the right. YACM
 // gives the agent its MCP connector; current_session is the session the
 // user looks at.
-export async function openAgent(agent, name, besideId) {
+export async function openAgent(agent, name, besideId, model = '') {
   if (tabs.has(besideId)) activate(besideId);
   if (view.layout === '1' && active) setLayout('2v', true);
   if (view.layout !== '1') {
@@ -883,9 +891,10 @@ export async function openAgent(agent, name, besideId) {
   const node = { id: `agent-${agent}`, name, agent, session: { protocol: 'local', local: { kind: 'shell' } } };
   const t = addTab(crypto.randomUUID(), node, besideId);
   t.agent = agent;
+  t.agentModel = model;
   t.fitAndResize();
   try {
-    await api.Connect({ nodeId: '', tabId: t.id, cols: t.term.cols, rows: t.term.rows, approveBefore: false, quick: '', agent });
+    await api.Connect({ nodeId: '', tabId: t.id, cols: t.term.cols, rows: t.term.rows, approveBefore: false, quick: '', agent, agentModel: model });
   } catch (e) {
     closeTab(t.id);
     toast(errMsg(e), 'error', 9000);
@@ -899,7 +908,7 @@ export async function cloneSession(id) {
   if (!t) return;
   if (t.node.session?.protocol === 'serial') { toast('A serial port can be open in one tab only.'); return; }
   if (t.quick) return openQuick(t.quick, { after: id });
-  if (t.agent) return openAgent(t.agent, t.node.name, id);
+  if (t.agent) return openAgent(t.agent, t.node.name, id, t.agentModel);
   if (!state.byId.has(t.node.id)) { toast('This session no longer exists.'); return; }
   return openSession(t.node.id, { after: id });
 }
@@ -1400,9 +1409,8 @@ function renderTabbar() {
       const serial = t.node.session?.protocol === 'serial';
       contextMenu(e.clientX, e.clientY, [
         { label: 'Clone session', action: () => cloneSession(id), disabled: serial || isNewerType(t.node), title: serial ? 'A serial port can be open in one tab only' : 'A second connection to the same device' },
-        { label: 'Files and tunnels', items: fileItems(t) },
-        t.agent ? null : { label: 'Ask AI about this session', key: KEY.ai, action: () => aiHooks.open?.(id) },
-        t.agent || !aiHooks.agentItems ? null : { label: 'Open an AI agent beside', items: aiHooks.agentItems(id) },
+        t.agent ? null : { label: 'Open beside', items: besideItems(t) },
+        { label: 'Copy files', items: fileItems(t) },
         breakItem(t),
         '-',
         { label: 'Reconnect', action: () => reconnect(id), disabled: t.state === 'connected' || t.state === 'connecting' },
@@ -1451,17 +1459,26 @@ function wheelTabbar(e) {
 
 // fileItems are the file transfer entries of a terminal tab (menus, the
 // Files button). files.js is loaded on first use.
+// besideItems open what goes with a session next to it: the Files tab, its
+// tunnels and the AI panel. The session's menu in the tree has the same.
+export function besideItems(t) {
+  const ssh = t.node.session?.protocol === 'ssh';
+  return [
+    { label: 'Files', action: () => import('./files.js').then(m => m.openFilesFromTab(t.id)).catch(e => toast(errMsg(e), 'error')), disabled: !ssh || isNewerType(t.node), title: ssh ? 'This computer and the device side by side (SFTP or SCP)' : 'Needs an SSH session' },
+    { label: 'Tunnels…', action: () => import('./tunnels.js').then(m => m.openTunnels(t.id)).catch(e => toast(errMsg(e), 'error')), disabled: !ssh, title: ssh ? 'Port forwards through this connection (-L, -R, SOCKS/HTTP proxy)' : 'Needs an SSH session' },
+    { label: 'AI', key: KEY.ai, action: () => aiHooks.open?.(t.id), title: 'The AI panel: a chat about this session, or an agent beside it' },
+  ];
+}
+
 function fileItems(t) {
   const ssh = t.node.session?.protocol === 'ssh';
   const live = ssh && t.state === 'connected';
-  const why = !ssh ? 'Needs an SSH session. For telnet and serial, let the device copy from the file servers (next entry)' : live ? undefined : 'Connect first';
+  const why = !ssh ? 'Needs an SSH session. For telnet and serial, let the device copy from the file servers (last entry)' : live ? undefined : 'Connect first';
   const run = fn => () => import('./files.js').then(m => m[fn](t.id)).catch(e => toast(errMsg(e), 'error'));
   return [
     { label: 'Send file…', action: run('sendFile'), disabled: !live, title: why || 'Copy files from this computer to the device (SCP or SFTP, through the jump hosts)' },
     { label: 'Get file…', action: run('getFile'), disabled: !live, title: why || 'Copy a file from the device to this computer' },
     { label: 'Save command output to file…', action: run('commandToFile'), disabled: t.state !== 'connected', title: t.state === 'connected' ? 'Types one command (show tech-support, show running-config …) into the session and saves what it prints, --More-- answered' : 'Connect first' },
-    { label: 'Browse files', action: run('openFilesFromTab'), disabled: !ssh || isNewerType(t.node), title: !ssh ? why : 'Opens a Files tab: this computer and the device side by side' },
-    { label: 'Tunnels…', action: () => import('./tunnels.js').then(m => m.openTunnels(t.id)).catch(e => toast(errMsg(e), 'error')), disabled: !ssh, title: ssh ? 'Port forwards through this connection (-L, -R, SOCKS/HTTP proxy)' : 'Needs an SSH session' },
     '-',
     { label: 'File servers…', action: () => import('./servers.js').then(m => m.openServers({ tabId: t.id })).catch(e => toast(errMsg(e), 'error')), title: 'TFTP, HTTP and SCP/SFTP servers on this computer the device copies from and to, with the command to type' },
   ];

@@ -59,7 +59,7 @@ func (b *mcpBridge) close() {
 	}
 }
 
-var errNotRunning = errors.New("YACM is not running, or its AI connector is off. Start YACM and turn on Settings > Integrations > AI assistants (MCP), then try again.")
+var errNotRunning = errors.New("YACM is not running, or its AI connector is off. Start YACM and turn on Settings > AI > AI connector (MCP), then try again.")
 
 func (b *mcpBridge) dial() error {
 	token, err := os.ReadFile(filepath.Join(b.dir, mcpToken))

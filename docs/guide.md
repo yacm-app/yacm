@@ -471,13 +471,24 @@ Hovering shows each label.
 
 ## AI chat
 
-A chat beside the terminal, like the chat in VS Code: the AI sees what the
-tab shows, runs commands in it and explains what it finds. Open it with
-**Ctrl+Shift+I** (**Cmd+I** on a Mac), the chat button next to the tabs, or
-the tab menu > **Ask AI about this session**; select output in the terminal
-and right click > **Ask AI about the selection** to ask about that part.
+The AI panel beside the terminal has two sides: **Chat** and **Agent**
+(below). The chat is like the chat in VS Code: the AI sees what the tab
+shows, runs commands in it and explains what it finds. Open the panel with
+**Ctrl+Shift+I** (**Cmd+I** on a Mac), the **AI** button on the left, the tab
+menu > **Open beside > AI**, or right click a session in the list > **Open
+beside > AI** (it connects the session first); select output in the
+terminal and right click > **Ask AI about the selection** to ask about that
+part.
 
-- Set it up in **Settings > Integrations > AI chat**: add one or more
+- **What goes where.** What you ask and what the session shows goes to the
+  service you choose. YACM masks the passwords and keys it knows, but
+  configurations and output can hold other things your company keeps
+  private. Before the first use of each service YACM asks once (**Settings >
+  AI > Ask again** asks again); the line under the message field says where
+  the chat goes. A server on this computer (Ollama, LM Studio) keeps
+  everything here and is not asked about.
+
+- Set it up in **Settings > AI**: add one or more
   providers (**Anthropic**, **OpenAI**, or an **OpenAI-compatible server**
   such as GitHub Models, Azure OpenAI, OpenRouter, Ollama or LM Studio), each
   with its API key and the models you want to choose from (**Load models**
@@ -511,14 +522,16 @@ and right click > **Ask AI about the selection** to ask about that part.
 ## AI agents beside a session
 
 An AI agent that runs in a terminal (Claude Code, Codex, Gemini CLI, GitHub
-Copilot CLI or Grok Build) can work beside a session: right click the
-session's tab > **Open an AI agent beside**, or the agent button in the AI
-chat. The session stays on the left and the agent opens in a tab on the
-right, in split view.
+Copilot CLI or Grok Build) can work beside a session: in the AI panel,
+choose **Agent**, pick the agent and, if you like, its model (Claude Code:
+opus, sonnet or haiku; the others take the model's name; empty: the
+agent's own default), and click **Start beside**. The session stays on the
+left and the agent opens in a tab on the right, in split view. These are
+programs for the command line, not the desktop apps of the same companies.
 
 - Install the agent yourself and sign in to it with your own account or
   subscription (Claude Pro or Max, ChatGPT, Google, Copilot, SuperGrok); YACM
-  never sees that sign-in. **Settings > Integrations > AI agents** shows
+  never sees that sign-in. **Settings > AI > AI agents** shows
   which agents YACM found and takes the path of one it did not find.
 - The agent works on devices only through YACM's AI connector (below), which
   YACM offers to turn on: **current_session** connects it to the session you
@@ -539,7 +552,7 @@ YACM: find a device, open its session, run show commands and read what the
 device printed. It works the way you would: in a tab you can see, logged in
 by YACM.
 
-- Turn it on in **Settings > Integrations > AI assistants (MCP)** and add the
+- Turn it on in **Settings > AI > AI connector (MCP)** and add the
   configuration shown there to the assistant. For Claude Desktop, **Add to
   Claude Desktop** writes it into `claude_desktop_config.json` (on Windows
   also the copy the Microsoft Store version reads) and keeps the file as it

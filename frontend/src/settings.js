@@ -464,23 +464,21 @@ export async function openSettings(onApply, startTab) {
       h('a', { href: '#', class: 'ai-agent-get', text: g.path ? 'Website' : 'Get it', title: g.install, on: { click: e => { e.preventDefault(); runtime.openURL(g.install); } } }));
   });
 
-  const integrations = () => [
-    h('h3', { text: 'AI chat' }),
-    hint(`A chat beside the terminal (${KEY.ai}, or the tab menu > Ask AI about this session). The AI sees what the tab shows and runs commands there: show commands at once where the group lets AI assistants read (Edit group > AI assistants), any other command only after you click Run in the chat. It uses your own API keys, as many providers as you like; you switch between their models in the chat. Use goes to each provider's API account. What the session prints goes to the provider, with passwords and keys masked. Every command is written to the audit log.`),
+  // ---- AI: the chat, the agents and the connector, with what leaves the computer ----
+  const aiPane = () => [
+    h('div', { class: 'ai-notice' },
+      h('strong', { text: 'What goes to an AI service' }),
+      h('p', { text: 'The AI chat and the agents send what you ask and what the session shows to the service you choose (Anthropic, OpenAI, Google, GitHub, xAI or the server you set). YACM masks the passwords and keys it knows, but configurations and output can hold other things your company keeps private: addresses, names, customers. Follow your company\'s rules on AI services; a local model (Ollama, LM Studio) keeps everything on this computer. YACM asks once before the first use of each service.' }),
+      h('button', { type: 'button', class: 'btn small', text: 'Ask again', title: 'Ask before the next use of each service again', on: { click: () => { st.aiAcknowledged = []; toast('YACM will ask again before each service is first used.'); } } })),
+    h('h3', { text: 'AI chat', style: { marginTop: '18px' } }),
+    hint(`A chat beside the terminal (${KEY.ai}, the AI button on the left, or the tab menu > Open beside > AI). The AI sees what the tab shows and runs commands there: show commands at once where the group lets AI assistants read (Edit group > AI assistants), any other command only after you click Run in the chat. It uses your own API keys, as many providers as you like; you switch between their models in the chat. Use goes to each provider's API account. Every command is written to the audit log.`),
     aiList,
     aiAdd,
     h('h3', { text: 'AI agents', style: { marginTop: '18px' } }),
-    hint('Claude Code, Codex, Gemini CLI, GitHub Copilot CLI or Grok Build in a tab beside the session (right click a tab > Open an AI agent beside, or the agent button in the AI chat). Install the agent and sign in to it with your own subscription; YACM never sees that sign-in. The agent works through the AI connector below, under the same rules: the group\'s AI access, your approval of other commands, the audit log. It starts in a folder of its own (ai-agent in the data folder): it may ask once whether to trust it.'),
+    hint('Claude Code, Codex, Gemini CLI, GitHub Copilot CLI or Grok Build: programs for the command line, not the desktop apps of the same companies. The Agent side of the AI panel starts one in a tab beside the session, with the model you choose. Install the agent and sign in to it with your own subscription; YACM never sees that sign-in. The agent works through the AI connector below, under the same rules: the group\'s AI access, your approval of other commands, the audit log. It starts in a folder of its own (ai-agent in the data folder): it may ask once whether to trust it.'),
     h('div', { class: 'ai-agents' }, ...agentRows),
-    h('h3', { text: 'Password managers', style: { marginTop: '18px' } }),
-    h('p', { class: 'lead', text: 'Credential profiles can take their password from KeePass or Bitwarden instead of the YACM vault (Credential profiles > Password kept in). YACM only reads them, asks for the master password when a session first needs it, and locks them with the vault.' }),
-    fileRow('KeePass database (.kdbx)', 'keepassFile', 'kdbx', 'C:\\Users\\you\\Documents\\network.kdbx'),
-    fileRow('KeePass key file (if the database uses one)', 'keepassKeyFile', '', 'Optional'),
-    fileRow('Bitwarden command line program (empty: bw on the PATH)', 'bitwardenProgram', '', 'bw'),
-    pmStatus,
-    (paintPM(), null),
-    h('h3', { text: 'AI assistants (MCP)', style: { marginTop: '18px' } }),
-    hint('Lets an AI assistant on this computer (Claude Desktop or another MCP client) use your sessions: list them, open one in a tab you can see, run show commands and read the output. It never sees passwords; secrets in the output are masked. Each group decides what the assistant may do there (Edit group > AI assistants): nothing (the default), show commands only, or other commands after you approve each one. Every action is written to the audit log.'),
+    h('h3', { text: 'AI connector (MCP)', style: { marginTop: '18px' } }),
+    hint('Lets an AI assistant on this computer (Claude Desktop, the agents above or another MCP client) use your sessions: list them, open one in a tab you can see, run show commands and read the output. It never sees passwords; secrets in the output are masked. Each group decides what the assistant may do there (Edit group > AI assistants): nothing (the default), show commands only, or other commands after you approve each one. Every action is written to the audit log.'),
     check('Let AI assistants connect', h('input', { type: 'checkbox', checked: !!st.aiConnector, on: { change: e => (st.aiConnector = e.target.checked) } }),
       'Only programs on this computer, through the command below. Nothing listens on the network.'),
     h('p', { class: 'lead', style: { marginBottom: '0' }, text: 'Claude Desktop: YACM adds itself to its configuration (claude_desktop_config.json; the file as it was is kept as claude_desktop_config.json.bak). Quit Claude Desktop first, also from the tray or menu bar, and start it again afterwards.' }),
@@ -491,6 +489,16 @@ export async function openSettings(onApply, startTab) {
       h('div', { class: 'mcp-config', style: { flex: '1' }, text: mcpConfig() }),
       h('button', { type: 'button', class: 'btn small', text: 'Copy', on: { click: () => { runtime.copy(mcpConfig()); toast('Copied.'); } } })),
     mcpInfo.audit ? hint(`Audit log: ${mcpInfo.audit}`) : null,
+  ];
+
+  const integrations = () => [
+    h('h3', { text: 'Password managers' }),
+    h('p', { class: 'lead', text: 'Credential profiles can take their password from KeePass or Bitwarden instead of the YACM vault (Credential profiles > Password kept in). YACM only reads them, asks for the master password when a session first needs it, and locks them with the vault.' }),
+    fileRow('KeePass database (.kdbx)', 'keepassFile', 'kdbx', 'C:\\Users\\you\\Documents\\network.kdbx'),
+    fileRow('KeePass key file (if the database uses one)', 'keepassKeyFile', '', 'Optional'),
+    fileRow('Bitwarden command line program (empty: bw on the PATH)', 'bitwardenProgram', '', 'bw'),
+    pmStatus,
+    (paintPM(), null),
     h('h3', { text: 'NetBox', style: { marginTop: '18px' } }),
     hint('Used by Import > From NetBox to create sessions from the devices and virtual machines in NetBox.'),
     field('NetBox address', nbURL), nbToken,
@@ -539,6 +547,7 @@ export async function openSettings(onApply, startTab) {
     { id: 'security', label: 'Security', render: security },
     { id: 'data', label: 'Data and backups', render: () => [...(extraSections.find(x => x.id === 'data')?.render(ctx) || []), ...backups()] },
     ...extraSections.filter(x => x.id !== 'data').map(x => ({ id: x.id, label: x.label, render: () => x.render(ctx) })),
+    { id: 'ai', label: 'AI', render: aiPane },
     { id: 'integrations', label: 'Integrations', render: integrations },
     { id: 'about', label: 'About', render: aboutPane },
   ];
@@ -577,7 +586,7 @@ export async function openSettings(onApply, startTab) {
       st.teamLibraries = structuredClone(state.settings.teamLibraries || []);
       const noURL = (st.aiProviders || []).find(p => p.kind === 'compatible' && !p.url);
       if (noURL) {
-        show('integrations');
+        show('ai');
         throw new Error('The OpenAI-compatible server needs its address (AI chat).');
       }
       if (!(await askTerminalColours(st))) return false;

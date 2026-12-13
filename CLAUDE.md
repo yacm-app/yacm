@@ -115,7 +115,8 @@ dependencies must be permissively licensed (`tools/licensecheck`).
   Send/Get file, transfers), `servers.js` (file servers and the device
   command helper), `tunnels.js` (Tunnels dialog), `desktop.js` (VNC and RDP
   tabs), `web.js` (web tabs: toolbar, placing the page, hiding it under
-  dialogs), `ai.js` (the AI chat panel, Ctrl+Shift+I; terms.js reaches it
+  dialogs), `ai.js` (the AI panel, Ctrl+Shift+I or the AI button: Chat, and Agent
+  starting an agent with its model beside the session; terms.js reaches it
   through `aiHooks`), `activity.js` (the bar on
   the left edge; new tools add an icon with `addActivity`), `picker.js`
   (session picker with search). UI names differ from the

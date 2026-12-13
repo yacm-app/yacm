@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 The YACM Authors. Additional terms under GPLv3 section 7: see NOTICE.md.
 
-// The AI chat beside the tabs (Ctrl+Shift+I / Cmd+I). Each terminal tab has
-// its own conversation; the model sees what the tab shows and runs commands
-// there (app_aichat.go): show commands at once where the group lets AI
-// assistants read, anything else after a click on Run here.
+// The AI panel beside the tabs (Ctrl+Shift+I / Cmd+I, or the AI button on
+// the left). Chat: each terminal tab has its own conversation; the model sees
+// what the tab shows and runs commands there (app_aichat.go): show commands
+// at once where the group lets AI assistants read, anything else after a
+// click on Run here. Agent: starts an agent program (Claude Code, Codex …)
+// with the model chosen here, in a tab beside the session (openAgent).
 import { api, on, state, saveSettings, runtime } from './api.js';
 import { h, toast, errMsg, KEY, contextMenu, confirmDialog } from './ui.js';
 import { aiHooks, tabById, tabName, activate, activeTerminal, openAgent } from './terms.js';
 import { openSettings } from './settings.js';
+import { addActivity } from './activity.js';
 
 const W_DEFAULT = 420;
 const KINDS = { anthropic: 'Anthropic', openai: 'OpenAI', compatible: 'OpenAI-compatible' };
@@ -24,8 +27,10 @@ const chats = new Map();
 let info = null;
 let shownId = null;
 let focusId = null; // the session tab the user looks at last (AIFocus)
-/** @type {{ id: string, name: string, path: string, install: string }[]} */
+/** @type {{ id: string, name: string, path: string, install: string, company: string, models: string[], canModel: boolean }[]} */
 let agents = [];
+let mode = 'chat'; // or 'agent'
+let agentPick = ''; // the agent the Agent side starts
 let width = W_DEFAULT;
 /** @type {HTMLElement} */ let panel;
 /** @type {HTMLElement} */ let log;
@@ -33,6 +38,10 @@ let width = W_DEFAULT;
 /** @type {HTMLButtonElement} */ let sendBtn;
 /** @type {HTMLElement} */ let sub;
 /** @type {HTMLElement} */ let foot;
+/** @type {HTMLElement} */ let agentBox;
+/** @type {HTMLElement} */ let agentFoot;
+/** @type {HTMLElement} */ let dataLine;
+/** @type {HTMLButtonElement} */ let newBtn;
 
 const icon = d => h('span', { html: `<svg viewBox="0 0 16 16" aria-hidden="true">${d}</svg>` }).firstElementChild;
 
@@ -62,14 +71,15 @@ export function initAI() {
   panel = h('aside', { id: 'ai-panel', class: 'ai-panel', hidden: true, 'aria-label': 'AI chat' });
   const resizer = h('div', { class: 'ai-resizer', role: 'separator', 'aria-orientation': 'vertical', 'aria-label': 'Resize the AI chat', tabindex: 0, title: 'Drag to resize. Double-click to reset.' });
   sub = h('span', { class: 'ai-sub' });
+  const seg = h('div', { class: 'ai-seg', role: 'tablist', 'aria-label': 'Chat or agent' },
+    ...[['chat', 'Chat', 'A chat with a model through your API key'], ['agent', 'Agent', 'An agent program (Claude Code, Codex …) beside the session']].map(([m, label, title]) =>
+      h('button', { type: 'button', role: 'tab', dataset: { mode: m }, title, text: label, on: { click: () => setMode(m) } })));
+  newBtn = /** @type {HTMLButtonElement} */ (h('button', { class: 'layout-btn', title: 'New chat', 'aria-label': 'New chat', on: { click: newChat } }, icon('<path d="M8 3v10M3 8h10"/>')));
   const head = h('div', { class: 'ai-head' },
-    h('div', { class: 'ai-heading' }, h('strong', { text: 'AI chat' }), sub),
-    h('button', { class: 'layout-btn', title: 'New chat', 'aria-label': 'New chat', on: { click: newChat } }, icon('<path d="M8 3v10M3 8h10"/>')),
-    h('button', { class: 'layout-btn', title: 'Open an AI agent beside the session (Claude Code, Codex …)', 'aria-label': 'Open an AI agent', 'aria-haspopup': 'menu',
-      on: { click: e => { const r = /** @type {HTMLElement} */ (e.currentTarget).getBoundingClientRect(); contextMenu(r.left, r.bottom + 2, agentItems(shownId)); } } },
-    icon('<rect x="1.5" y="2.5" width="13" height="11" rx="1.5"/><path d="M4 6l2 2-2 2M8 10.5h4"/>')),
-    h('button', { class: 'layout-btn', title: 'AI chat settings', 'aria-label': 'AI chat settings', on: { click: setup } }, icon('<circle cx="8" cy="8" r="2.2"/><path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4"/>')),
-    h('button', { class: 'layout-btn', title: `Close (${KEY.ai})`, 'aria-label': 'Close the AI chat', on: { click: () => setOpen(false) } }, icon('<path d="M4 4l8 8M12 4l-8 8"/>')));
+    h('div', { class: 'ai-heading' }, seg, sub),
+    newBtn,
+    h('button', { class: 'layout-btn', title: 'AI settings', 'aria-label': 'AI settings', on: { click: setup } }, icon('<circle cx="8" cy="8" r="2.2"/><path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4"/>')),
+    h('button', { class: 'layout-btn', title: `Close (${KEY.ai})`, 'aria-label': 'Close the AI panel', on: { click: () => setOpen(false) } }, icon('<path d="M4 4l8 8M12 4l-8 8"/>')));
   log = h('div', { class: 'ai-log', role: 'log', 'aria-live': 'polite' });
   input = /** @type {HTMLTextAreaElement} */ (h('textarea', { rows: 3, spellcheck: true, 'aria-label': 'Message to the AI', placeholder: 'Ask about this session. Enter sends, Shift+Enter starts a new line.' }));
   input.addEventListener('keydown', e => {
@@ -79,8 +89,11 @@ export function initAI() {
   input.addEventListener('input', () => { if (shownId) chatFor(shownId).draft = input.value; });
   sendBtn = /** @type {HTMLButtonElement} */ (h('button', { class: 'btn small primary', text: 'Send', on: { click: () => (shownId && chatFor(shownId).busy ? api.AIChatStop(shownId) : send()) } }));
   const modelBtn = h('button', { class: 'ai-model', 'aria-haspopup': 'menu', title: 'Choose the provider and model', on: { click: () => modelMenu(modelBtn) } });
-  foot = h('div', { class: 'ai-foot' }, input, h('div', { class: 'ai-foot-row' }, modelBtn, sendBtn));
-  panel.append(resizer, head, log, foot);
+  dataLine = h('div', { class: 'ai-data' });
+  foot = h('div', { class: 'ai-foot' }, input, h('div', { class: 'ai-foot-row' }, modelBtn, sendBtn), dataLine);
+  agentBox = h('div', { class: 'ai-log ai-agents-box', hidden: true });
+  agentFoot = h('div', { class: 'ai-foot', hidden: true });
+  panel.append(resizer, head, log, agentBox, foot, agentFoot);
   panel.addEventListener('focusin', () => refreshInfo());
   document.getElementById('app').append(panel);
   initResizer(resizer);
@@ -105,7 +118,6 @@ export function initAI() {
     }
     if (!panel.hidden) show(id);
   };
-  aiHooks.agentItems = agentItems;
   refreshAgents();
   on('ai:screen', ({ id, tabId }) => {
     const t = tabById(tabId);
@@ -119,8 +131,25 @@ export function initAI() {
   aiHooks.key = () => {
     if (panel.hidden) { setOpen(true); input.focus(); } else if (!panel.contains(document.activeElement)) input.focus(); else setOpen(false);
   };
-  document.getElementById('btn-ai')?.addEventListener('click', () => (panel.hidden ? aiHooks.key() : setOpen(false)));
+  addActivity({ id: 'btn-ai', label: `AI (${KEY.ai})`, order: 45, action: () => (panel.hidden ? aiHooks.key() : setOpen(false)),
+    icon: '<path d="M12 3l1.6 4.4L18 9l-4.4 1.6L12 15l-1.6-4.4L6 9l4.4-1.6z"/><path d="M18.5 14.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"/>' });
   on('aichat', event);
+  setMode('chat');
+}
+
+// setMode switches the panel between the chat and the agent launcher.
+function setMode(m) {
+  mode = m;
+  for (const b of panel.querySelectorAll('.ai-seg button')) {
+    const onIt = /** @type {HTMLElement} */ (b).dataset.mode === m;
+    b.classList.toggle('on', onIt);
+    b.setAttribute('aria-selected', String(onIt));
+  }
+  log.hidden = foot.hidden = m !== 'chat';
+  agentBox.hidden = agentFoot.hidden = m !== 'agent';
+  newBtn.hidden = m !== 'chat';
+  panel.setAttribute('aria-label', m === 'chat' ? 'AI chat' : 'AI agent');
+  if (m === 'agent') refreshAgents().then(renderAgents); else if (!panel.hidden) input.focus();
 }
 
 function setOpen(open) {
@@ -148,29 +177,69 @@ function paintFoot() {
   sendBtn.classList.toggle('primary', !busy);
   sendBtn.disabled = !shownId;
   input.disabled = !shownId;
+  dataLine.textContent = ch ? whereTo(ch.p) : '';
+}
+
+// local: the provider's server is on this computer (nothing leaves it).
+function local(p) {
+  if (p.kind !== 'compatible' || !p.url) return false;
+  try { return /^(localhost|127\.\d+\.\d+\.\d+|\[::1\])$/i.test(new URL(p.url).hostname); } catch { return false; }
+}
+
+function whereTo(p) {
+  return local(p) ? 'Stays on this computer.' : `Goes to ${providerName(p)} through your API key. Passwords and keys YACM knows are masked.`;
+}
+
+// acknowledge asks once, before the first use of an AI service, whether
+// what the session shows may go there (Settings > AI > Ask again resets it).
+async function acknowledge(key, service, extra) {
+  if ((state.settings.aiAcknowledged || []).includes(key)) return true;
+  const ok = await confirmDialog({
+    title: `Send session output to ${service}?`,
+    message: h('div', {},
+      h('p', { text: `What you ask and what the session shows goes to ${service}${extra ? ` ${extra}` : ''}. YACM masks the passwords and keys it knows, but configurations and output can hold other things your company keeps private: addresses, names, customers.` }),
+      h('p', { text: 'Follow your company\'s rules on AI services. A local model (Ollama, LM Studio) keeps everything on this computer. YACM asks this once for each service.' })),
+    ok: 'Continue',
+  });
+  if (!ok) return false;
+  await saveSettings({ aiAcknowledged: [...(state.settings.aiAcknowledged || []), key] }).catch(() => {});
+  return true;
 }
 
 export async function refreshAgents() {
   agents = await api.AIAgents().catch(() => []) || [];
 }
 
-// agentItems are the menu entries that start an AI agent beside tab id.
-function agentItems(id) {
-  const t = id ? tabById(id) : null;
-  return [
-    ...(agents.length ? agents : [{ id: 'claude', name: 'Claude Code', path: '' }]).map(g => ({
-      label: g.name, key: g.path ? '' : 'not found',
-      title: g.path || 'Not found: install it, or set where it is in Settings > Integrations > AI agents',
-      action: () => startAgent(g.id, id), disabled: !t,
-    })),
-    '-',
-    { label: 'AI agents in Settings…', action: () => openSettings(() => refreshAgents(), 'integrations') },
-  ];
+// renderAgents fills the Agent side: the agents with where they are, the
+// chosen one's model, and Start beside the session.
+function renderAgents() {
+  const list = agents.length ? agents : [];
+  if (!agentPick || !list.some(g => g.id === agentPick)) agentPick = (list.find(g => g.path) || list[0])?.id || '';
+  const t = shownId ? tabById(shownId) : null;
+  const rows = list.map(g => h('label', { class: `ai-agent-row${g.id === agentPick ? ' on' : ''}${g.path ? '' : ' missing'}` },
+    h('input', { type: 'radio', name: 'ai-agent', checked: g.id === agentPick, on: { change: () => { agentPick = g.id; renderAgents(); } } }),
+    h('span', { class: 'ai-agent-name', text: g.name }),
+    g.path ? h('span', { class: 'pill ok', text: 'installed' }) : h('a', { href: '#', class: 'ai-agent-get', text: 'Get it', title: g.install, on: { click: e => { e.preventDefault(); runtime.openURL(g.install); } } })));
+  agentBox.replaceChildren(
+    h('p', { class: 'ai-empty', text: 'An agent is a program for the command line, signed in with your own subscription. It opens in a tab beside the session and works on the session you look at through YACM\'s AI connector: show commands where the group allows them, anything else after you approve it.' }),
+    h('div', { class: 'ai-agent-list', role: 'radiogroup', 'aria-label': 'Agent' }, ...rows),
+    list.some(g => !g.path) ? h('p', { class: 'ai-empty', text: 'Not found? Install it (Get it), or set where it is in Settings > AI > AI agents.' }) : null);
+  const g = list.find(x => x.id === agentPick);
+  const models = state.settings.aiAgentModels || {};
+  const model = /** @type {HTMLInputElement} */ (h('input', { type: 'text', class: 'ai-agent-model', spellcheck: false, value: models[agentPick] || '', disabled: !g?.canModel,
+    placeholder: g?.canModel ? 'Model (empty: the agent\'s default)' : `${g?.name || 'The agent'} chooses its model itself`, 'aria-label': 'Model', list: 'ai-agent-models' }));
+  const opts = h('datalist', { id: 'ai-agent-models' }, ...(g?.models || []).map(m => h('option', { value: m })));
+  const start = h('button', { class: 'btn small primary', text: 'Start beside', disabled: !g?.path || !t, title: !t ? 'Open a terminal tab first' : '',
+    on: { click: () => g && startAgent(g.id, shownId, model.value.trim()) } });
+  model.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); start.click(); } });
+  agentFoot.replaceChildren(
+    h('div', { class: 'ai-foot-row' }, h('span', { class: 'ai-agent-pick', text: g ? g.name : 'No agent' }), model, opts, start),
+    h('div', { class: 'ai-data', text: g ? `${g.name} sends its work to ${g.company} under your own sign-in. Passwords YACM knows never reach it.` : '' }));
 }
 
 // startAgent checks the agent and the session, turns on the AI connector
 // if the user agrees, and opens the agent beside the tab.
-async function startAgent(agent, besideId) {
+async function startAgent(agent, besideId, model = '') {
   let chk;
   try {
     chk = await api.AIAgentCheck(agent, besideId);
@@ -178,10 +247,12 @@ async function startAgent(agent, besideId) {
     toast(errMsg(e), 'error', 10000);
     return;
   }
+  const g = agents.find(x => x.id === agent);
+  if (!(await acknowledge(`agent:${agent}`, g?.company || chk.name, `(${chk.name}, under your own sign-in)`))) return;
   if (!chk.connector) {
     const ok = await confirmDialog({
       title: `Start ${chk.name}?`,
-      message: 'AI agents work on your sessions through YACM\'s AI connector (Settings > Integrations > AI assistants), which is off. It listens only on this computer. Turn it on?',
+      message: 'AI agents work on your sessions through YACM\'s AI connector (Settings > AI > AI connector), which is off. It listens only on this computer. Turn it on?',
       ok: 'Turn on and start',
     });
     if (!ok) return;
@@ -192,7 +263,12 @@ async function startAgent(agent, besideId) {
   } else if (chk.session && !chk.access) {
     toast(`${chk.name} works on saved SSH, telnet, serial and IPMI sessions; ${chk.session} is not one.`, 'info', 8000);
   }
-  await openAgent(agent, chk.name, besideId);
+  if ((state.settings.aiAgentModels || {})[agent] !== model) {
+    const models = { ...(state.settings.aiAgentModels || {}) };
+    if (model) models[agent] = model; else delete models[agent];
+    saveSettings({ aiAgentModels: models }).catch(() => {});
+  }
+  await openAgent(agent, chk.name, besideId, model);
 }
 
 // modelMenu lists the models of every provider set up; the choice holds
@@ -246,6 +322,7 @@ function show(id) {
   if (changed) input.value = id ? chatFor(id).draft : '';
   renderLog();
   paintFoot();
+  if (mode === 'agent') renderAgents();
 }
 
 function renderLog() {
@@ -384,6 +461,8 @@ async function send() {
   if (!info?.ready) await refreshInfo();
   if (!info?.ready) { renderLog(); toast('Set up the AI chat first.', 'error'); return; }
   const t = tabById(id);
+  const pick = choice(c);
+  if (pick && !local(pick.p) && !(await acknowledge(pick.p.id, providerName(pick.p), 'through your API key'))) return;
   try {
     if (!c.opened) { await api.AIChatOpen(id, screenText(t)); c.opened = true; }
     c.busy = true;
@@ -411,7 +490,7 @@ async function newChat() {
 }
 
 function setup() {
-  openSettings(() => refreshInfo(), 'integrations');
+  openSettings(() => refreshInfo(), 'ai');
 }
 
 function initResizer(r) {

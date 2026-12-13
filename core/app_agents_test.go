@@ -95,12 +95,23 @@ func TestAgentTab(t *testing.T) {
 			mu.Unlock()
 		}
 	}
-	id, err := a.Connect(ConnectRequest{Agent: "claude", Cols: 200, Rows: 24})
+	if got := a.AIAgents(); !got[0].CanModel || got[0].Company != "Anthropic" || len(got[0].Models) == 0 || got[4].CanModel {
+		t.Fatalf("models %+v", got)
+	}
+	for _, m := range []string{"opus; rm -rf /", "a b", "%PATH%"} {
+		if _, err := a.Connect(ConnectRequest{Agent: "claude", AgentModel: m}); err == nil || !strings.Contains(err.Error(), "not a model name") {
+			t.Fatalf("model %q: %v", m, err)
+		}
+	}
+	if _, err := a.Connect(ConnectRequest{Agent: "grok", AgentModel: "x"}); err == nil {
+		t.Fatal("a model for an agent without one")
+	}
+	id, err := a.Connect(ConnectRequest{Agent: "claude", AgentModel: "sonnet", Cols: 200, Rows: 24})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer a.CloseTab(id)
-	want := "ARGS --mcp-config " + filepath.Join(a.dataDir, "ai-agent", "claude-mcp.json") + " PWD " + filepath.Join(a.dataDir, "ai-agent")
+	want := "ARGS --mcp-config " + filepath.Join(a.dataDir, "ai-agent", "claude-mcp.json") + " --model sonnet PWD " + filepath.Join(a.dataDir, "ai-agent")
 	deadline := time.Now().Add(10 * time.Second)
 	for {
 		mu.Lock()

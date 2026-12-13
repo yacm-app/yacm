@@ -206,7 +206,7 @@ func (h *mcpTools) Call(ctx context.Context, c mcp.Client, name string, args jso
 		h.client = "AI assistant"
 	}
 	if !h.a.store.Settings().AIConnector {
-		return "The AI connector is off in YACM (Settings > Integrations).", true
+		return "The AI connector is off in YACM (Settings > AI).", true
 	}
 	var p struct {
 		Filter  string `json:"filter"`

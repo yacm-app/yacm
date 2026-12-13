@@ -85,6 +85,8 @@ type ConnectRequest struct {
 	Quick string `json:"quick"`
 	// Agent starts an AI agent ("claude", "codex" …) in a local tab.
 	Agent string `json:"agent,omitempty"`
+	// AgentModel is the model the agent starts with ("" = its default).
+	AgentModel string `json:"agentModel,omitempty"`
 	// Ticket is the change/ticket number for {ticket} in the log file name
 	// (a reconnect keeps the one given before).
 	Ticket string `json:"ticket"`
@@ -161,7 +163,7 @@ func (a *App) Connect(req ConnectRequest) (string, error) {
 			}
 		}
 	} else if req.Agent != "" {
-		if node, err = a.agentNode(req.Agent); err != nil {
+		if node, err = a.agentNode(req.Agent, req.AgentModel); err != nil {
 			return "", err
 		}
 	} else if req.Quick != "" {

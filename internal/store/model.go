@@ -583,6 +583,13 @@ type Settings struct {
 	// AIAgentPaths are where AI agent programs are, by agent ("claude",
 	// "codex" …), when YACM does not find them by itself.
 	AIAgentPaths map[string]string `json:"aiAgentPaths,omitempty"`
+	// AIAgentModels is the model each agent last started with ("" or
+	// missing: the agent's own default).
+	AIAgentModels map[string]string `json:"aiAgentModels,omitempty"`
+	// AIAcknowledged are the AI services (chat provider IDs, "agent:claude"
+	// …) the user was told about, before their first use, that session
+	// output goes to them.
+	AIAcknowledged []string `json:"aiAcknowledged,omitempty"`
 	// HostnameRename: when the device prompt shows a hostname different
 	// from the session name: "ask" (default), "always" rename, or "off".
 	HostnameRename string `json:"hostnameRename,omitempty"`

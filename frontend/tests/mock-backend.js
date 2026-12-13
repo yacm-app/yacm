@@ -79,11 +79,11 @@
     },
     AIChatSaveKey: (id, key) => { aiKeys[id] = !!key; },
     AIAgents: () => [
-      { id: 'claude', name: 'Claude Code', path: '/usr/local/bin/claude', custom: '', install: 'https://code.claude.com/docs/en/setup' },
-      { id: 'codex', name: 'Codex', path: '', custom: '', install: 'https://developers.openai.com/codex/cli' },
+      { id: 'claude', name: 'Claude Code', path: '/usr/local/bin/claude', custom: '', install: 'https://code.claude.com/docs/en/setup', company: 'Anthropic', models: ['opus', 'sonnet', 'haiku'], canModel: true },
+      { id: 'codex', name: 'Codex', path: '', custom: '', install: 'https://developers.openai.com/codex/cli', company: 'OpenAI', models: [], canModel: true },
     ],
     AIAgentCheck: id => {
-      if (id === 'codex') throw new Error('Codex is not installed (https://developers.openai.com/codex/cli), or set where it is in Settings > Integrations > AI agents');
+      if (id === 'codex') throw new Error('Codex is not installed (https://developers.openai.com/codex/cli), or set where it is in Settings > AI > AI agents');
       return { name: 'Claude Code', connector: !!settings.aiConnector, access: 'read', session: 'core-sw1' };
     },
     AIChatModels: () => cfg.aiModels || ['claude-alpha', 'claude-beta'],
