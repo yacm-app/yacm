@@ -43,20 +43,13 @@ func main() {
 	locked := session("locked", "jumps", "bastion-locked (GatewayPorts no)", "172.30.0.12", func(s *store.Session) { s.JumpVia = "" })
 	nodes = append(nodes, jumps, b1, b2, locked)
 
-	// The Arista cEOS fabric through bastion1 -> bastion2.
-	fabric := group("fabric", "lab", "Fabric (Arista cEOS)", "blue", &store.GroupDefaults{JumpVia: "bastion2"})
+	// The fabric (Linux routers) through bastion1 -> bastion2.
+	fabric := group("fabric", "lab", "Fabric", "blue", &store.GroupDefaults{JumpVia: "bastion2"})
 	nodes = append(nodes, fabric)
 	for _, d := range []struct{ id, ip string }{{"edge1", "10.255.0.1"}, {"edge2", "10.255.0.2"}, {"spine1", "10.255.0.11"}, {"spine2", "10.255.0.12"},
 		{"leaf1", "10.255.0.21"}, {"leaf2", "10.255.0.22"}, {"leaf3", "10.255.0.23"}, {"leaf4", "10.255.0.24"}} {
 		nodes = append(nodes, session(d.id, "fabric", d.id, d.ip, func(s *store.Session) { s.Clusters = []string{"FABRIC"} }))
 	}
-	edge1Telnet := &store.Node{ID: "edge1-telnet", ParentID: "fabric", Name: "edge1 (telnet through the jump hosts)", Session: &store.Session{
-		Protocol: store.ProtoTelnet, Host: "10.255.0.1", Port: 23, CredentialID: "cred-lab", JumpVia: "bastion2",
-		Expect: []store.ExpectRule{
-			{ID: "u", Active: true, Expect: "(?i)(login|username):\\s*$", Send: "<USER>", Return: true, OnFail: "stop"},
-			{ID: "p", Active: true, Expect: "[Pp]assword:\\s*$", Send: "<PASS>", Return: true, OnFail: "stop"},
-		}}}
-	nodes = append(nodes, edge1Telnet)
 
 	// End points behind the fabric.
 	servers := group("servers", "lab", "Servers", "", &store.GroupDefaults{JumpVia: "bastion2"})
@@ -71,6 +64,12 @@ func main() {
 		session("srv-kbd", "servers", "srv-kbd (keyboard-interactive)", "10.2.3.10", nil),
 		session("srv-legacy", "servers", "srv-legacy (old algorithms only)", "10.2.4.10", func(s *store.Session) { s.Algorithms = store.AlgoLegacy }),
 		session("ios1", "servers", "ios1 (YACM demo device, IOS-like, SCP only)", "10.2.5.10", func(s *store.Session) { s.CredentialID = "cred-demo" }),
+		&store.Node{ID: "ios1-telnet", ParentID: "servers", Name: "ios1 (telnet through the jump hosts)", Session: &store.Session{
+			Protocol: store.ProtoTelnet, Host: "10.2.5.10", Port: 23, CredentialID: "cred-demo", JumpVia: "bastion2",
+			Expect: []store.ExpectRule{
+				{ID: "u", Active: true, Expect: "(?i)(login|username):\\s*$", Send: "<USER>", Return: true, OnFail: "stop"},
+				{ID: "p", Active: true, Expect: "[Pp]assword:\\s*$", Send: "<PASS>", Return: true, OnFail: "stop"},
+			}}},
 	)
 
 	// Behind the locked bastion: file servers through it cannot work.

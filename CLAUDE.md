@@ -93,13 +93,10 @@ dependencies must be permissively licensed (`tools/licensecheck`).
   `internal/tunnel` (-L/-R/-D with SOCKS5/4a and HTTP proxying, outbound
   SOCKS5/HTTP proxy dialer); `internal/fakedevice` (pretend IOS flash, exec
   commands and SSH server for tests and the demo device).
-- `testlab/` containerlab test lab (jump hosts, Arista cEOS fabric, Linux
-  servers, the demo device) and `core/lab_e2e_test.go` (build tag `clab`):
-  `make -C testlab/clab e2e` (FABRIC=linux without cEOS); `tools/mklab`
-  writes its sessions file; the Lab workflow runs it on a GitHub runner
-  (Linux fabric) and, for cEOS, on the maintainer's computer through a
-  self-hosted runner (label `clab`) registered on the private repository
-  `yacm-dev` only, which tests the public `main` (`YACM_LAB_SOURCE`).
+- `testlab/` containerlab test lab (jump hosts, a fabric of Linux routers,
+  Linux servers, the demo device) and `core/lab_e2e_test.go` (build tag
+  `clab`): `make -C testlab/clab e2e`; `tools/mklab` writes its sessions
+  file; the Lab workflow runs it on a GitHub runner.
 - `cmd/yacm-demo-device` local fake Cisco-like device for testing;
   `tools/mkdemo` writes `demo.yacm`; `tools/winres` regenerates the
   `rsrc_windows_*.syso` resources (run after a version bump).
