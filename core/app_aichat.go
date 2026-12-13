@@ -348,11 +348,14 @@ func (a *App) chatSystem(t *tab, access string) string {
 		fmt.Fprintf(&b, ", %s", kind)
 	}
 	b.WriteString(".\n")
+	// The model once listed commands in its answer and told the user to
+	// click Run on them; Run only exists for a run_command call.
+	b.WriteString("To run a command, call run_command yourself. YACM shows the call in the chat with Run and Skip when the user has to approve it; never tell the user to run commands, click Run or send them, and do not list commands you could run with the tool instead. Code blocks are for commands the user asked to copy or for configuration to review.\n")
 	switch access {
 	case store.AIRead, store.AIApprove:
-		b.WriteString("Show/display commands run at once; every other command needs the user's click on Run.\n")
+		b.WriteString("Show/display commands run at once; every other command waits for the user's approval.\n")
 	default:
-		b.WriteString("Every command, show commands too, needs the user's click on Run, so ask for what you need in one go.\n")
+		b.WriteString("Every command, show commands too, waits for the user's approval, so ask for what you need in one call (several lines).\n")
 	}
 	b.WriteString("Use read_output to see what the tab printed before you start. Never ask for passwords: YACM logs in and masks secrets as *****. Before a command that changes the device, say what it does and why; prefer the smallest change. Answer briefly, in the user's language, with commands in code blocks.\n")
 	fmt.Fprintf(&b, "Today is %s.", time.Now().Format("2 January 2006"))
