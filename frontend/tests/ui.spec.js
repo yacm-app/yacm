@@ -2472,7 +2472,7 @@ test('AI chat: providers in Settings, ask beside the tab, switch the model, appr
   expect(errors).toEqual([]);
 });
 
-test('AI agent: Claude Code opens beside the session, with the AI connector, and follows the session in focus', async ({ page }) => {
+test('AI agent: Claude Code runs in the AI panel, with the AI connector, follows the session in focus and moves to a tab', async ({ page }) => {
   const errors = await open(page);
   const [tabId] = await connectTabs(page, ['core-sw1']);
   await expect.poll(async () => (await calls(page, 'AIFocus')).map(c => c.args[0])).toEqual([tabId]);
@@ -2490,11 +2490,11 @@ test('AI agent: Claude Code opens beside the session, with the AI connector, and
   await expect(box.locator('.ai-agent-row')).toHaveCount(2);
   await expect(box.locator('.ai-agent-row').nth(1)).toContainText('Get it');
   await box.getByRole('radio').nth(1).check();
-  await expect(page.locator('#ai-panel').getByRole('button', { name: 'Start beside' })).toBeDisabled();
+  await expect(page.locator('#ai-panel').getByRole('button', { name: 'Start', exact: true })).toBeDisabled();
   await box.getByRole('radio').nth(0).check();
   await expect(page.locator('#ai-panel .ai-data').last()).toContainText('Claude Code sends its work to Anthropic');
   await page.locator('#ai-panel .ai-agent-model').fill('sonnet');
-  await page.locator('#ai-panel').getByRole('button', { name: 'Start beside' }).click();
+  await page.locator('#ai-panel').getByRole('button', { name: 'Start', exact: true }).click();
   await page.locator('.dialog, dialog').filter({ hasText: 'Send session output to Anthropic?' }).getByRole('button', { name: 'Continue' }).click();
   // The connector is off, so YACM asks to turn it on.
   await page.getByRole('button', { name: 'Turn on and start' }).click();
@@ -2504,9 +2504,35 @@ test('AI agent: Claude Code opens beside the session, with the AI connector, and
   expect((await calls(page, 'SaveSettings')).map(c => c.args[0]).some(x => x.aiConnector === true)).toBe(true);
   const agentCall = (await calls(page, 'Connect')).at(-1).args[0];
   expect(agentCall).toMatchObject({ agent: 'claude', agentModel: 'sonnet', nodeId: '', quick: '' });
-  await expect(page.locator('#terms')).toHaveClass(/split/);
-  await expect(page.locator('.tab', { hasText: 'Claude Code' })).toBeVisible();
-  // The agent's tab is not the session in focus; the session stays it.
+  const agentId = agentCall.tabId;
+  // The agent runs in the panel, not in a tab of its own.
+  const panel = page.locator('#ai-panel');
+  const term = panel.locator('.ai-agent-term .term');
+  await expect(term).toBeVisible();
+  await expect(page.locator('.tab', { hasText: 'Claude Code' })).toHaveCount(0);
+  await expect(page.locator('#terms')).not.toHaveClass(/split/);
+  await expect(panel.locator('.ai-agent-pick')).toHaveText('Claude Code · sonnet');
+  await expect(panel.getByRole('tab', { name: 'Agent' })).toHaveClass(/running/);
+  await page.evaluate(id => window.__emit('tab:status', { tabId: id, state: 'connected' }), agentId);
+  await page.evaluate(id => window.__emit('tab:data', { tabId: id, data: btoa('Claude Code is ready') }), agentId);
+  await expect(term).toContainText('Claude Code is ready');
+  await term.click();
+  await page.keyboard.type('hi');
+  await expect.poll(async () => (await calls(page, 'Write')).filter(c => c.args[0] === agentId).map(c => c.args[1]).join('')).toBe('hi');
+  // Tab keys in the agent do not reach the session's tab.
+  await page.keyboard.press('Control+Shift+W');
+  await expect(page.locator('.tab')).toHaveCount(1);
+  expect(await calls(page, 'CloseTab')).toEqual([]);
+  // Chat and back, or closing the panel: the agent keeps running.
+  await panel.getByRole('tab', { name: 'Chat' }).click();
+  await expect(term).toBeHidden();
+  await panel.getByRole('tab', { name: 'Agent' }).click();
+  await expect(term).toContainText('Claude Code is ready');
+  await panel.getByRole('button', { name: 'Close the AI panel' }).click();
+  await page.locator('#btn-ai').click();
+  await expect(term).toContainText('Claude Code is ready');
+  expect((await calls(page, 'Connect')).length).toBe(2);
+  // The agent is not the session in focus; the session stays it.
   expect((await calls(page, 'AIFocus')).map(c => c.args[0])).toEqual([tabId]);
   // current_session asks for the screen of the session.
   await page.evaluate(id => window.__emit('ai:screen', { id: 'q1', tabId: id }), tabId);
@@ -2514,10 +2540,42 @@ test('AI agent: Claude Code opens beside the session, with the AI connector, and
   const [qid, screen] = (await calls(page, 'AIScreen'))[0].args;
   expect(qid).toBe('q1');
   expect(screen).toContain('*10:00:00 UTC');
+
+  // When its program ends: Restart starts it again.
+  await page.evaluate(id => window.__emit('tab:status', { tabId: id, state: 'closed', message: 'the program ended' }), agentId);
+  await expect(panel.locator('.ai-agent-pick')).toHaveText('Claude Code ended');
+  await expect(panel.locator('.ai-data').last()).toHaveText('The program ended.');
+  await panel.getByRole('button', { name: 'Restart' }).click();
+  await expect.poll(async () => (await calls(page, 'Connect')).length).toBe(3);
+  expect((await calls(page, 'CloseTab')).map(c => c.args[0])).toEqual([agentId]);
+  const againId = (await calls(page, 'Connect')).at(-1).args[0].tabId;
+  await expect(panel.locator('.ai-agent-pick')).toHaveText('Claude Code · sonnet');
+
+  // Open as tab: the running agent moves beside the session, the panel closes.
+  await panel.getByRole('button', { name: 'Open as tab' }).click();
+  await expect(page.locator('#ai-panel')).toBeHidden();
+  await expect(page.locator('#terms')).toHaveClass(/split/);
+  await expect(page.locator('.tab', { hasText: 'Claude Code' })).toBeVisible();
+  expect((await calls(page, 'Connect')).length).toBe(3);
+  expect((await calls(page, 'CloseTab')).map(c => c.args[0])).toEqual([agentId]);
+  expect((await calls(page, 'AIFocus')).map(c => c.args[0])).toEqual([tabId]);
   // The agent's tab menu has no Open beside of its own.
   await page.locator('.tab', { hasText: 'Claude Code' }).click({ button: 'right' });
   await expect(page.getByRole('menuitem', { name: 'Open beside' })).toHaveCount(0);
   await page.keyboard.press('Escape');
+
+  // Stop ends it, after asking.
+  await page.locator('.tab', { hasText: 'core-sw1' }).click();
+  await page.locator('#btn-ai').click();
+  await expect(panel.getByRole('button', { name: 'Start', exact: true })).toBeEnabled();
+  await panel.getByRole('button', { name: 'Start', exact: true }).click();
+  await expect.poll(async () => (await calls(page, 'Connect')).length).toBe(4);
+  const thirdId = (await calls(page, 'Connect')).at(-1).args[0].tabId;
+  await panel.getByRole('button', { name: 'Stop' }).click();
+  await page.locator('.dialog, dialog').filter({ hasText: 'Stop Claude Code?' }).getByRole('button', { name: 'Stop' }).click();
+  await expect(panel.locator('.ai-agents-box')).toBeVisible();
+  expect((await calls(page, 'CloseTab')).map(c => c.args[0])).toEqual([agentId, thirdId]);
+  expect(againId).not.toBe(thirdId);
 
   // Settings: where each agent is, in the AI tab.
   await page.click('#btn-settings');

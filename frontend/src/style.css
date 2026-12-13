@@ -828,3 +828,10 @@ table.rules.tunnels input[type=number] { width: 100%; }
 .ai-agent .pill { text-align: center; }
 .ai-agent input { background-color: var(--bg-input); border: 1px solid var(--line); border-radius: var(--radius-s); padding: 4px 8px; min-width: 0; font-size: 12.5px; }
 .ai-agent-get { font-size: 13px; }
+/* An AI agent running in the AI panel. */
+.ai-agent-term { position: relative; flex: 1; min-height: 0; margin: 0 8px; }
+.ai-agent-term[hidden] { display: none; }
+.ai-agent-term .term { position: absolute; inset: 0; }
+.ai-agent-term .pane-label { display: none; }
+.ai-foot-row .ai-grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.ai-seg button.running::after { content: ''; display: inline-block; width: 6px; height: 6px; margin-left: 6px; border-radius: 50%; background: var(--ok); vertical-align: middle; }

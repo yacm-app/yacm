@@ -70,7 +70,7 @@ dependencies must be permissively licensed (`tools/licensecheck`).
   (`yacm mcp`, the stdio side), `app_aichat.go` (the AI chat beside a tab:
   the user's API key in the vault, tool loop, Run/Skip in the chat, the same
   audit log), `app_agents.go` (AI agents such as Claude Code in a local
-  tab beside a session: finding the program, the `ai-agent` folder with
+  terminal in the AI panel or a tab beside a session: finding the program, the `ai-agent` folder with
   instructions and MCP set-up, `current_session` follows `AIFocus`); `datadir*.go`,
   `window*.go`, `nativecrash_windows*.go` (faults on threads outside Go,
   with module and stack, into crash.log), `idle.go` (anti-idle, prompt
@@ -120,8 +120,9 @@ dependencies must be permissively licensed (`tools/licensecheck`).
   command helper), `tunnels.js` (Tunnels dialog), `desktop.js` (VNC and RDP
   tabs), `web.js` (web tabs: toolbar, placing the page, hiding it under
   dialogs), `ai.js` (the AI panel, Ctrl+Shift+I or the AI button: Chat, and Agent
-  starting an agent with its model beside the session; terms.js reaches it
-  through `aiHooks`), `activity.js` (the bar on
+  running an agent with its model in the panel, a terminal outside the tab
+  bar (`startHostedAgent` in terms.js; Open as tab moves it to a tab);
+  terms.js reaches it through `aiHooks`), `activity.js` (the bar on
   the left edge; new tools add an icon with `addActivity`), `picker.js`
   (session picker with search). UI names differ from the
   stored members: Tags = `clusters`, Saved commands = `macros`, Type to many

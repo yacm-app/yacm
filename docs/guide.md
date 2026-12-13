@@ -528,9 +528,10 @@ An AI agent that runs in a terminal (Claude Code, Codex, Gemini CLI, GitHub
 Copilot CLI or Grok Build) can work beside a session: in the AI panel,
 choose **Agent**, pick the agent and, if you like, its model (Claude Code:
 opus, sonnet or haiku; the others take the model's name; empty: the
-agent's own default), and click **Start beside**. The session stays on the
-left and the agent opens in a tab on the right, in split view. These are
-programs for the command line, not the desktop apps of the same companies.
+agent's own default), and click **Start**. The agent runs right there in
+the panel, beside the session, as the agents in VS Code's side bar do.
+These are programs for the command line, not the desktop apps of the same
+companies.
 
 - Install the agent yourself and sign in to it with your own account or
   subscription (Claude Pro or Max, ChatGPT, Google, Copilot, SuperGrok); YACM
@@ -540,9 +541,14 @@ programs for the command line, not the desktop apps of the same companies.
   YACM offers to turn on: **current_session** connects it to the session you
   look at, with what its screen shows, and the group's rules, your approval
   of other commands and the audit log apply as for any assistant. When you
-  show another session in the left pane, that one becomes the agent's
-  current session. The agent can also look things up in this guide
-  (**yacm_help**, below), so it can help with YACM itself.
+  show another session, that one becomes the agent's current session. The
+  agent can also look things up in this guide (**yacm_help**, below), so it
+  can help with YACM itself.
+- One agent runs in the panel at a time. It keeps running when you switch
+  to **Chat**, close the panel or open another tab. The bar under it has
+  **Stop**, **Restart** (both end its conversation) and **Open as tab**,
+  which moves the running agent into a tab of its own beside the session
+  (split view), for more room. Drag the panel's edge to make it wider.
 - YACM starts the agent in a folder of its own (`ai-agent` in the data
   folder) with its instructions (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`) and
   YACM's MCP server set up for it; the agent may ask once whether to trust
