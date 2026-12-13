@@ -32,9 +32,11 @@ type SessionPatch struct {
 	Set     []string `json:"set"`
 	// Lists gives the mode of each list member in Set.
 	Lists map[string]string `json:"lists"`
-	// ParentID moves the sessions into a group; Color sets their colour.
+	// ParentID moves the sessions into a group; Color sets their colour;
+	// AIAccess sets what AI assistants may do in them ("" = as the group).
 	ParentID *string `json:"parentId"`
 	Color    *string `json:"color"`
+	AIAccess *string `json:"aiAccess,omitempty"`
 	// DropLoginRules removes the rules that type a telnet login (<USER>,
 	// <PASS>) from sessions that switch to SSH, which logs in itself.
 	DropLoginRules bool `json:"dropLoginRules"`
@@ -155,6 +157,9 @@ func (s *Store) PatchSessions(ids []string, p SessionPatch, newID func() string)
 		}
 		if p.ParentID != nil && n.ParentID != *p.ParentID {
 			n.ParentID = *p.ParentID
+		}
+		if p.AIAccess != nil && AIProtocol(n.Session.Protocol) {
+			n.AIAccess = *p.AIAccess
 		}
 		if n.Session.JumpVia == id {
 			n.Session.JumpVia = old.Session.JumpVia // a session is never its own jump host

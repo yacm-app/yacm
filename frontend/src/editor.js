@@ -128,6 +128,32 @@ function proxyFields(get, set, parentId, { group = false } = {}) {
   return wrap;
 }
 
+// ---- what AI assistants may do (a group's or a session's own) ----
+
+const AI_LABELS = { none: 'Nothing', read: 'Show commands only', approve: 'Show commands; other commands after I approve them' };
+const AI_PROTOCOLS = ['ssh', 'telnet', 'serial', 'ipmi'];
+
+// aiUsed: the setting shows once AI is in use (connector or chat), or
+// where one is set already.
+const aiUsed = (...own) => !!(state.settings.aiConnector || state.settings.aiProviders?.length || own.some(Boolean));
+
+// aiSelect: the AI access choice, with what "as the group" means for a
+// node inside parentOf().
+function aiSelect(value, parentOf, inherit) {
+  const sel = h('select', { 'aria-label': 'AI assistants may run' });
+  const from = () => {
+    for (let g = state.byId.get(parentOf()), i = 0; g && i < 64; g = state.byId.get(g.parentId), i++) if (g.aiAccess) return `${AI_LABELS[g.aiAccess] || g.aiAccess} (from ${g.name})`;
+    return AI_LABELS.none;
+  };
+  const paint = () => {
+    const v = sel.options.length ? sel.value : value || '';
+    sel.replaceChildren(h('option', { value: '', text: `${inherit}: ${from()}` }), ...Object.entries(AI_LABELS).map(([k, t]) => h('option', { value: k, text: t })));
+    sel.value = v;
+  };
+  paint();
+  return { sel, paint };
+}
+
 export function editGroup(node, parentId = '') {
   const n = node ? structuredClone(node) : { id: '', parentId, isGroup: true, name: '', description: '', color: '' };
   const d = { credentialId: '', jumpVia: '', algorithms: '', antiIdle: 0, antiIdleText: '', termText: '', termBackground: '', logName: '', askTicket: false, proxy: null, ...(n.defaults || {}) };
@@ -164,20 +190,9 @@ export function editGroup(node, parentId = '') {
     state.settings.logNameTemplateOn && state.settings.logNameOwn ? field('Log file name template', gLogName, 'For the sessions inside; empty = the template in Settings. Tokens as in Settings > Session logs.') : null,
     state.settings.askTicket === 'groups' ? check('Ask for a change or ticket number when its sessions connect', gTicket, 'For sessions that write a log; the number goes into {ticket} in the log file name.') : null,
   ];
-  const AI_LABELS = { none: 'Nothing', read: 'Show commands only', approve: 'Show commands; other commands after I approve them' };
-  const aiFrom = () => {
-    for (let g = state.byId.get(parent.value), i = 0; g && i < 64; g = state.byId.get(g.parentId), i++) if (g.aiAccess) return `${AI_LABELS[g.aiAccess] || g.aiAccess} (from ${g.name})`;
-    return AI_LABELS.none;
-  };
-  const ai = h('select', {});
-  const paintAI = () => {
-    const v = ai.value || n.aiAccess || '';
-    ai.replaceChildren(h('option', { value: '', text: `Same as the parent: ${aiFrom()}` }), ...Object.entries(AI_LABELS).map(([k, t]) => h('option', { value: k, text: t })));
-    ai.value = v;
-  };
-  paintAI();
+  const { sel: ai, paint: paintAI } = aiSelect(n.aiAccess, () => parent.value, 'Same as the parent');
   parent.addEventListener('change', paintAI);
-  const aiBox = state.settings.aiConnector || n.aiAccess ? field('AI assistants may run', ai, 'In the sessions inside, through the AI connector (Settings > AI). They never see passwords.') : null;
+  const aiBox = aiUsed(n.aiAccess) ? field('AI assistants may run', ai, 'In the sessions inside (a session can set its own), through the AI connector, the AI chat and agents (Settings > AI). They never see passwords.') : null;
   const manage = h('button', { type: 'button', class: 'btn small', text: 'Profiles…', on: { click: () => openProfiles(() => {
     const v = cred.value; const fresh = credentialSelect(v, { own: 'Nothing (each session decides)' });
     cred.replaceChildren(...fresh.childNodes); cred.value = v;
@@ -276,7 +291,7 @@ const LIST_MODES = [['add', 'Add to each'], ['replace', 'Replace in each'], ['re
 
 // Settings by section, with the names shown when they differ.
 const MULTI_SECTIONS = {
-  Connection: { protocol: 'Connection type', 'node.parentId': 'Group', clusters: 'Tags', port: 'Port', serial: 'Serial line settings', ipmi: 'IPMI cipher suite', connectTimeout: 'Connect timeout', keepAlive: 'SSH keepalive', antiIdle: 'Anti-idle', antiIdleText: 'Anti-idle text' },
+  Connection: { protocol: 'Connection type', 'node.parentId': 'Group', clusters: 'Tags', port: 'Port', serial: 'Serial line settings', ipmi: 'IPMI cipher suite', connectTimeout: 'Connect timeout', keepAlive: 'SSH keepalive', antiIdle: 'Anti-idle', antiIdleText: 'Anti-idle text', 'node.aiAccess': 'AI assistants' },
   Authentication: { credentialId: 'Login', user: 'User name', auth: 'Method', keyPath: 'Key file', certPath: 'Certificate', algorithms: 'Algorithms', agentForward: 'Agent forwarding', x11Forward: 'X11 forwarding', x11Display: 'X display' },
   'Jump hosts': { jumpVia: 'Jump host', jump: 'Jump hosts', onward: 'As a jump host' },
   'Tunnels and proxy': { tunnels: 'Tunnels', proxy: 'Outbound proxy' },
@@ -369,8 +384,8 @@ export async function editSession(node, parentId = '', startSection = '', multi 
     for (const k of LIST_KEYS) listMode[k] = mixed.has(k) ? '' : 'replace';
     merged.host = '';
     const first = multi.nodes[0];
-    for (const k of ['parentId', 'color']) if (multi.nodes.some(x => (x[k] || '') !== (first[k] || ''))) mixed.add('node.' + k);
-    raw = { id: '', parentId: first.parentId || '', isGroup: false, name: '', description: '', color: first.color || '', session: merged };
+    for (const k of ['parentId', 'color', 'aiAccess']) if (multi.nodes.some(x => (x[k] || '') !== (first[k] || ''))) mixed.add('node.' + k);
+    raw = { id: '', parentId: first.parentId || '', isGroup: false, name: '', description: '', color: first.color || '', aiAccess: first.aiAccess || '', session: merged };
     const sp = tracked(merged, touched);
     n = new Proxy(raw, {
       get: (t, k) => (k === 'session' ? sp : t[k]),
@@ -480,7 +495,12 @@ export async function editSession(node, parentId = '', startSection = '', multi 
     const name = h('input', { type: 'text', value: n.name, spellcheck: false, on: { input: e => (n.name = e.target.value) } });
     const desc = h('textarea', { rows: 2, on: { input: e => (n.description = e.target.value) } }); desc.value = n.description || '';
     if (multi) { name.disabled = desc.disabled = true; name.placeholder = desc.placeholder = 'Each session keeps its own'; }
-    const parent = groupSelect(n.parentId); parent.addEventListener('change', () => (n.parentId = parent.value));
+    const parent = groupSelect(n.parentId);
+    // What AI assistants may do here: the group's, or this session's own.
+    const aiTypes = multi ? multi.nodes.some(x => AI_PROTOCOLS.includes(x.session.protocol)) : AI_PROTOCOLS.includes(s.protocol);
+    const ai = aiTypes && aiUsed(n.aiAccess, mixed.has('node.aiAccess')) ? aiSelect(n.aiAccess, () => parent.value, n.parentId || multi ? 'Same as the group' : 'Default') : null;
+    ai?.sel.addEventListener('change', () => (n.aiAccess = ai.sel.value));
+    parent.addEventListener('change', () => { n.parentId = parent.value; ai?.paint(); });
     const net = multi ? multi.nodes.filter(x => x.session.protocol === 'ssh' || x.session.protocol === 'telnet') : [];
     const serials = multi ? multi.nodes.length - net.length : 0;
     // A list, not buttons: more connection types are coming.
@@ -552,6 +572,7 @@ export async function editSession(node, parentId = '', startSection = '', multi 
       if (s.protocol === 'telnet') out.push(h('p', { class: 'warning', text: 'Telnet is not encrypted: the password and everything you type cross the network in clear text. Use it only on isolated lab or out-of-band networks.' }));
     }
     out.push(...keepOpenFields());
+    if (ai) out.push(field('AI assistants may run', ai.sel, `In ${multi ? 'these sessions' : 'this session'}, through the AI connector, the AI chat and agents (Settings > AI). They never see passwords.${multi && multi.nodes.some(x => !AI_PROTOCOLS.includes(x.session.protocol)) ? ' Desktop, web and local sessions are left out.' : ''}`));
     return out;
   }
 
@@ -1028,7 +1049,7 @@ export async function editSession(node, parentId = '', startSection = '', multi 
       show(sections.findIndex(([name]) => MULTI_SECTIONS[name]?.[unset[0]] !== undefined));
       throw new Error(`Choose Add to each, Replace in each or Remove matching for ${unset.map(k => MULTI_LABEL[k].toLowerCase()).join(', ')}.`);
     }
-    const nodeSet = ['parentId', 'color'].filter(k => touched.has('node.' + k));
+    const nodeSet = ['parentId', 'color', 'aiAccess'].filter(k => touched.has('node.' + k));
     const lines = [...set.map(k => (LIST_KEYS.includes(k) ? `${MULTI_LABEL[k] || k}: ${LIST_MODES.find(([v]) => v === listMode[k])?.[1].toLowerCase()}` : MULTI_LABEL[k] || k)),
       ...nodeSet.map(k => MULTI_LABEL['node.' + k])];
     if (sec.password) lines.push('Password');
@@ -1043,6 +1064,7 @@ export async function editSession(node, parentId = '', startSection = '', multi 
     if (!ok) return false;
     const patch = { session: o, set, lists: Object.fromEntries(set.filter(k => LIST_KEYS.includes(k)).map(k => [k, listMode[k]])),
       parentId: nodeSet.includes('parentId') ? raw.parentId : null, color: nodeSet.includes('color') ? raw.color : null,
+      ...(nodeSet.includes('aiAccess') ? { aiAccess: raw.aiAccess || '' } : {}),
       dropLoginRules: set.includes('protocol') && o.protocol === 'ssh' && dropLogin };
     const res = await api.PatchSessions({
       ids: multi.nodes.map(x => x.id), patch,

@@ -503,9 +503,9 @@ part.
 - Each tab has its own conversation; **New chat** starts over. When you ask
   the first question, the chat takes what the tab shows and its recent
   scrollback, and follows the output from then on.
-- Commands: show commands (as for AI assistants below) run at once in groups
-  where **Edit group > AI assistants may run** allows at least show
-  commands. Every other command, and every command in other groups, appears
+- Commands: show commands (as for AI assistants below) run at once in
+  sessions where **AI assistants may run** allows at least show commands.
+  Every other command, and every command in other sessions, appears
   in the chat with **Run** and **Skip** and is sent only when you click
   **Run**. Pagers are answered by themselves; a command ends when the prompt
   comes back.
@@ -563,7 +563,9 @@ by YACM.
   requests to the running YACM over a local socket with a token in your data
   folder. Nothing listens on the network.
 - Each group decides what an assistant may do in its sessions (**Edit group
-  > AI assistants may run**): **Nothing** (the default; the sessions are not
+  and defaults > AI assistants may run**), and a session can decide for
+  itself (**Edit > Connection > AI assistants may run**, also for many
+  sessions at once with Edit all sessions in it): **Nothing** (the default; the sessions are not
   even listed), **Show commands only** (show, display, get, ping, traceroute
   and similar, with output filters after `|`; no `;`, redirection or
   substitution), or **other commands after I approve them** (each batch of

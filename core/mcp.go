@@ -245,14 +245,8 @@ func (h *mcpTools) Call(ctx context.Context, c mcp.Client, name string, args jso
 
 // aiSession says whether the assistant can use a session at all.
 func aiSession(n *store.Node) bool {
-	if n == nil || n.IsGroup || n.Session == nil {
-		return false
-	}
-	switch n.Session.Protocol {
-	case store.ProtoSSH, store.ProtoTelnet, store.ProtoSerial, store.ProtoIPMI:
-		return true
-	}
-	return false // the local shell, desktops and unknown types stay out
+	// The local shell, desktops and unknown types stay out.
+	return n != nil && !n.IsGroup && n.Session != nil && store.AIProtocol(n.Session.Protocol)
 }
 
 func (h *mcpTools) path(n *store.Node) string {
@@ -338,7 +332,7 @@ func (h *mcpTools) current(ctx context.Context) (string, bool) {
 			name = node.Name
 		}
 		h.audit("current_session", name, "", "refused", "not open to AI assistants")
-		return fmt.Sprintf("The user looks at %s, which AI assistants may not use: its group gives them no access (in YACM: Edit group > AI assistants may run), or it is not a saved SSH, telnet, serial or IPMI session. Tell the user.", name), true
+		return fmt.Sprintf("The user looks at %s, which AI assistants may not use: the session or its group gives them no access (in YACM: AI assistants may run, in Edit > Connection or Edit group and defaults), or it is not a saved SSH, telnet, serial or IPMI session. Tell the user.", name), true
 	}
 	if state != "connected" {
 		return fmt.Sprintf("%s is not connected: ask the user to reconnect its tab.", pick.Path), true

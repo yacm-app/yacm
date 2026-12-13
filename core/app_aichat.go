@@ -6,9 +6,9 @@ package core
 // The AI chat beside a terminal tab: the user's own API key (in the vault)
 // for Anthropic, OpenAI or a server speaking the OpenAI API. The model sees
 // what the tab printed and runs commands in it: show commands directly when
-// the folder lets AI assistants read (Edit group > AI assistants), anything
-// else only after the user clicks Run in the chat. Passwords never reach
-// it; secrets in the output are masked. Every command goes to the audit
+// the session or its group lets AI assistants read (AI assistants may run),
+// anything else only after the user clicks Run in the chat. Passwords never
+// reach it; secrets in the output are masked. Every command goes to the audit
 // log (mcp-audit.log).
 
 import (

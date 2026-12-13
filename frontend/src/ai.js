@@ -259,7 +259,7 @@ async function startAgent(agent, besideId, model = '') {
     try { await saveSettings({ aiConnector: true }); } catch (e) { toast(errMsg(e), 'error'); return; }
   }
   if (chk.session && chk.access === 'none') {
-    toast(`The group of ${chk.session} gives AI assistants no access, so ${chk.name} cannot work in it: Edit group > AI assistants may run.`, 'info', 10000);
+    toast(`${chk.session} gives AI assistants no access, so ${chk.name} cannot work in it: AI assistants may run, in Edit > Connection or Edit group and defaults.`, 'info', 10000);
   } else if (chk.session && !chk.access) {
     toast(`${chk.name} works on saved SSH, telnet, serial and IPMI sessions; ${chk.session} is not one.`, 'info', 8000);
   }
@@ -348,7 +348,7 @@ function intro() {
       h('button', { class: 'btn small primary', text: 'Set up', on: { click: setup } }));
   }
   return h('div', { class: 'ai-empty' },
-    h('p', { text: 'Ask about what this session shows. The AI reads the tab and runs commands in it: show commands at once where the group lets AI assistants read (Edit group > AI assistants), any other command only after you click Run. Passwords never reach it; secrets in the output are masked.' }),
+    h('p', { text: 'Ask about what this session shows. The AI reads the tab and runs commands in it: show commands at once where the session or its group lets AI assistants read (AI assistants may run), any other command only after you click Run. Passwords never reach it; secrets in the output are masked.' }),
     h('div', { class: 'ai-examples' }, ...EXAMPLES.map(x => h('button', { class: 'ai-chip', text: x, on: { click: () => { input.value = x; input.focus(); } } }))));
 }
 

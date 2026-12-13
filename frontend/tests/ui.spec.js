@@ -2516,3 +2516,45 @@ test('AI agent: Claude Code opens beside the session, with the AI connector, and
   expect((await calls(page, 'SaveSettings')).at(-1).args[0].aiAgentPaths).toEqual({ codex: '/opt/codex/bin/codex' });
   expect(errors).toEqual([]);
 });
+
+test('AI access: a session sets its own, or many sessions at once', async ({ page }) => {
+  const nodes = [
+    { id: 'g1', parentId: '', name: 'Core', isGroup: true, expanded: true, order: 0, aiAccess: 'approve' },
+    { id: 's1', parentId: 'g1', name: 'core-sw1', order: 0, session: { protocol: 'ssh', host: '10.0.0.1', port: 22 } },
+    { id: 's2', parentId: 'g1', name: 'core-sw2', order: 1, session: { protocol: 'ssh', host: '10.0.0.2', port: 22 } },
+    { id: 'v1', parentId: 'g1', name: 'console-pc', order: 2, session: { protocol: 'vnc', host: '10.0.0.9', port: 5900 } },
+  ];
+  const errors = await open(page, { nodes, settings: { aiConnector: true } });
+  await page.locator('#tree .row', { hasText: 'core-sw1' }).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: /^Edit/ }).first().click();
+  const sel = page.locator('label.field', { hasText: 'AI assistants may run' }).locator('select');
+  await expect(sel.locator('option').first()).toHaveText('Same as the group: Show commands; other commands after I approve them (from Core)');
+  await sel.selectOption('none');
+  await page.getByRole('button', { name: 'Save session' }).click();
+  expect((await calls(page, 'SaveNode')).at(-1).args[0].aiAccess).toBe('none');
+
+  // A desktop session has no such setting.
+  await page.locator('#tree .row', { hasText: 'console-pc' }).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: /^Edit/ }).first().click();
+  await expect(page.locator('.dialog').filter({ hasText: 'Connection type' })).toBeVisible();
+  await expect(page.locator('label.field', { hasText: 'AI assistants may run' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Cancel' }).click();
+
+  // Many at once: the desktop session is left out.
+  await page.locator('#tree .row', { hasText: 'core-sw1' }).click();
+  for (const name of ['core-sw2', 'console-pc']) await page.locator('#tree .row', { hasText: name }).click({ modifiers: ['Control'] });
+  await page.locator('#tree .row', { hasText: 'core-sw2' }).click({ button: 'right' });
+  await page.getByText(/Edit 3 sessions together/).click();
+  const dlg = page.locator('.dialog').filter({ hasText: 'Edit 3 sessions together' });
+  const many = dlg.locator('label.field', { hasText: 'AI assistants may run' });
+  await expect(many).toContainText('Desktop, web and local sessions are left out.');
+  await many.locator('select').selectOption('read');
+  await dlg.getByRole('button', { name: 'Save sessions' }).click();
+  const sum = page.getByRole('dialog', { name: 'Change 1 setting in 3 sessions?' });
+  await expect(sum).toContainText('AI assistants');
+  await sum.getByRole('button', { name: 'Change them' }).click();
+  const req = (await calls(page, 'PatchSessions')).at(-1).args[0];
+  expect(req.patch.aiAccess).toBe('read');
+  expect(req.patch.set).toEqual([]);
+  expect(errors).toEqual([]);
+});

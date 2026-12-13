@@ -79,11 +79,11 @@ type Node struct {
 	// NetBox ties a group to the NetBox query its sessions came from, so it
 	// can be synchronised (groups only; changed through SetNetBoxLink).
 	NetBox *NetBoxLink `json:"netbox,omitempty"`
-	// AIAccess is what an AI assistant (the MCP connector) may do in the
-	// sessions of a group: "" inherits from the parent, "none", "read"
-	// (show commands from a list) or "approve" (other commands after you
-	// approve them). The top inherits "none". Never set from someone
-	// else's file.
+	// AIAccess is what an AI assistant (the MCP connector, the chat, an
+	// agent) may do in a session, or in the sessions of a group: ""
+	// inherits from the parent, "none", "read" (show commands from a list)
+	// or "approve" (other commands after you approve them). The top
+	// inherits "none". Never set from someone else's file.
 	AIAccess string    `json:"aiAccess,omitempty"`
 	Updated  time.Time `json:"updated"`
 	// Library is set (at run time only) on nodes that come from a team
