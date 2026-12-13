@@ -130,7 +130,7 @@ hardware, get the separate demo download for your system
 - **Session logs for audits**: file names from a template with the group,
   host, date and the change or ticket number YACM asks for when connecting.
 - **AI chat and assistants with guard rails**: a chat beside the terminal
-  (your own API key for Anthropic, OpenAI or an OpenAI-compatible server)
+  (your own API keys for Anthropic, OpenAI and OpenAI-compatible servers)
   that sees the session and runs show commands, and the MCP connector for
   Claude Desktop and other clients; other commands only after you approve
   them, per group; no passwords handed out; every command in an audit log.

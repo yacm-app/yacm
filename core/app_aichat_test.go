@@ -108,13 +108,16 @@ func TestAIChat(t *testing.T) {
 	if info := a.AIChatInfo(); info.Ready {
 		t.Fatal("ready before it was set up")
 	}
-	if err := a.AIChatSaveKey("anthropic", "sk-test"); err != nil {
+	if err := a.AIChatSaveKey("p1", "sk-test"); err != nil {
 		t.Fatal(err)
 	}
 	st := a.store.Settings()
-	st.AIChatProvider, st.AIChatModel, st.AIChatURL = "anthropic", "claude-test", srv.URL+"/v1"
+	st.AIProviders = []store.AIProvider{
+		{ID: "p0", Kind: "openai", Models: []string{"gpt-test"}}, // no key: not used
+		{ID: "p1", Kind: "anthropic", Name: "Claude", URL: srv.URL + "/v1", Models: []string{"claude-test"}},
+	}
 	_ = a.store.SetSettings(st)
-	if info := a.AIChatInfo(); !info.Ready || !info.HasKey {
+	if info := a.AIChatInfo(); !info.Ready || info.Provider != "p1" || info.Model != "claude-test" || len(info.Providers) != 2 || info.Keys["p0"] || !info.Keys["p1"] {
 		t.Fatalf("info %+v", info)
 	}
 
@@ -128,7 +131,7 @@ func TestAIChat(t *testing.T) {
 	if err := a.AIChatOpen(tabID, "R1#show clock\n*10:00:00.000 UTC Mon Dec 8 2026\nR1#"); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.AIChatSend(tabID, "Check the secrets"); err != nil {
+	if err := a.AIChatSend(tabID, "Check the secrets", "p1", "claude-test"); err != nil {
 		t.Fatal(err)
 	}
 	select {
@@ -179,11 +182,123 @@ func TestAIChat(t *testing.T) {
 		t.Fatalf("events %s, want %s", got, want)
 	}
 	b, _ := os.ReadFile(filepath.Join(a.mcpDir(), mcpAudit))
-	if !strings.Contains(string(b), `"command":"conf t","decision":"approved"`) || !strings.Contains(string(b), "YACM chat (anthropic claude-test)") {
+	if !strings.Contains(string(b), `"command":"conf t","decision":"approved"`) || !strings.Contains(string(b), "YACM chat (Claude claude-test)") {
 		t.Fatalf("audit: %s", b)
 	}
 	var rec map[string]any
 	if json.Unmarshal([]byte(strings.Split(strings.TrimSpace(string(b)), "\n")[0]), &rec) != nil {
 		t.Fatal("audit not JSON")
+	}
+}
+
+// Insert sends a code block line by line: the pager after the first command
+// is answered (pasted at once, it would take the "s" of the next line), and
+// a question from the device stops it.
+func TestAIChatInsert(t *testing.T) {
+	a := newTestApp(t)
+	a.emitter = func(name string, data any) {
+		if name == "prompt" {
+			go a.AnswerPrompt(data.(map[string]any)["id"].(string), PromptAnswer{Accept: true})
+		}
+	}
+	var mu sync.Mutex
+	var got []string
+	port, _ := startFakeDeviceWith(t, "R1", func(s *fakedevice.Server) {
+		s.Shell = func(rw io.ReadWriter) {
+			r := bufio.NewReader(rw)
+			for {
+				io.WriteString(rw, "R1#")
+				line, err := r.ReadString('\r')
+				if err != nil {
+					return
+				}
+				cmd := strings.TrimSpace(line)
+				mu.Lock()
+				got = append(got, cmd)
+				mu.Unlock()
+				io.WriteString(rw, cmd+"\r\n")
+				switch cmd {
+				case "show interfaces status":
+					for i := 1; i <= 30; i++ {
+						fmt.Fprintf(rw, "Gi1/0/%d connected\r\n", i)
+						if i == 20 {
+							io.WriteString(rw, " --More-- ")
+							if _, err := r.ReadByte(); err != nil { // any key goes on, as on IOS
+								return
+							}
+							io.WriteString(rw, "\r          \r")
+						}
+					}
+				case "copy running-config startup-config":
+					io.WriteString(rw, "Destination filename [startup-config]? ")
+					if _, err := r.ReadString('\r'); err != nil {
+						return
+					}
+					io.WriteString(rw, "\r\n[OK]\r\n")
+				}
+			}
+		}
+	})
+	sess := store.Session{Protocol: store.ProtoSSH, Host: "127.0.0.1", Port: port, User: "admin", Auth: store.AuthPassword}
+	r1, err := a.SaveNode(store.Node{Name: "R1", Session: &sess}, &SecretInput{Password: sp("pw")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tabID, err := a.Connect(ConnectRequest{NodeID: r1.ID, Cols: 80, Rows: 24})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.waitConnected(t.Context(), tabID, 10*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	res, err := a.AIChatInsert(tabID, "show interfaces status\nshow interfaces counters errors\n\ncopy running-config startup-config\nshow clock\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res != (AIInsert{Sent: 3, Left: 1, Question: "Destination filename [startup-config]?"}) {
+		t.Fatalf("result %+v", res)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if strings.Join(got, "|") != "show interfaces status|show interfaces counters errors|copy running-config startup-config" {
+		t.Fatalf("the device got %q", got)
+	}
+}
+
+// Providers: a test build's single provider is still found with its key,
+// and saving the settings forgets the keys of providers taken out.
+func TestAIProviders(t *testing.T) {
+	a := newTestApp(t)
+	if err := a.AIChatSaveKey("openai", "sk-old"); err != nil {
+		t.Fatal(err)
+	}
+	st := a.store.Settings()
+	st.AIChatProvider, st.AIChatModel = "openai", "chat-latest"
+	if err := a.SaveSettings(st); err != nil {
+		t.Fatal(err)
+	}
+	info := a.AIChatInfo()
+	if !info.Ready || info.Provider != "openai" || info.Model != "chat-latest" || len(info.Providers) != 1 || !info.Keys["openai"] || info.Providers[0].Kind != "openai" {
+		t.Fatalf("info %+v", info)
+	}
+	if err := a.AIChatSaveKey("p2", "sk-new"); err != nil {
+		t.Fatal(err)
+	}
+	st.AIProviders = []store.AIProvider{{ID: "p2", Kind: "anthropic", Models: []string{"claude-a", "claude-b"}}}
+	st.AIChatProvider, st.AIChatModel = "p2", "claude-b"
+	if err := a.SaveSettings(st); err != nil {
+		t.Fatal(err)
+	}
+	if a.vault.Has(aiKeyPrefix+"openai") || !a.vault.Has(aiKeyPrefix+"p2") {
+		t.Fatal("keys not tidied")
+	}
+	if p, m, ok := a.aiChoice("p2", "claude-a"); !ok || p.ID != "p2" || m != "claude-a" {
+		t.Fatalf("choice %v %s %v", p, m, ok)
+	}
+	if p, m, ok := a.aiChoice("gone", "x"); !ok || p.ID != "p2" || m != "claude-b" {
+		t.Fatalf("fallback %v %s %v", p, m, ok)
+	}
+	if err := a.AIChatSaveKey("../x", "k"); err == nil {
+		t.Fatal("a provider ID with a slash")
 	}
 }

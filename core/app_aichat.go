@@ -19,6 +19,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -40,7 +41,8 @@ type chat struct {
 	approve map[string]chan bool
 	tap     *aiTap
 	busy    bool
-	gen     int // New chat counts up; an answer still running is dropped
+	gen     int        // New chat counts up; an answer still running is dropped
+	run     sync.Mutex // one command at a time: the AI's or an Insert
 }
 
 // add appends to the conversation unless it was started over since gen.
@@ -75,57 +77,135 @@ func (a *App) chatOf(tabID string) *chat {
 
 // AIChatInfo is what the chat panel and Settings show.
 type AIChatInfo struct {
-	Provider string `json:"provider"`
-	Model    string `json:"model"`
-	URL      string `json:"url"`
-	HasKey   bool   `json:"hasKey"`
-	// Keys tells which providers have a key in the vault.
-	Keys        map[string]bool `json:"keys"`
-	VaultLocked bool            `json:"vaultLocked"`
-	Ready       bool            `json:"ready"` // provider, model and (where needed) a key
+	Providers   []store.AIProvider `json:"providers"`
+	Keys        map[string]bool    `json:"keys"`     // provider ID: its key is in the vault
+	Provider    string             `json:"provider"` // what a new chat starts with
+	Model       string             `json:"model"`
+	VaultLocked bool               `json:"vaultLocked"`
+	Ready       bool               `json:"ready"` // a provider that can answer, with a model
 }
 
-// AIChatInfo returns the chat's settings and whether a key is saved.
+// aiProviders are the providers set up. Test builds before 1.3.0-rc.4
+// kept one provider's kind in aiChatProvider: it becomes a provider whose
+// ID is the kind, so its key in the vault is found.
+func aiProviders(st store.Settings) []store.AIProvider {
+	if len(st.AIProviders) > 0 {
+		return st.AIProviders
+	}
+	switch st.AIChatProvider {
+	case aichat.Anthropic, aichat.OpenAI, aichat.Compatible:
+		var models []string
+		if st.AIChatModel != "" {
+			models = []string{st.AIChatModel}
+		}
+		return []store.AIProvider{{ID: st.AIChatProvider, Kind: st.AIChatProvider, Models: models}}
+	}
+	return nil
+}
+
+// aiChoice is the provider and model to use: the one asked for if it is
+// set up, else the default, else the first provider that can answer.
+func (a *App) aiChoice(providerID, model string) (store.AIProvider, string, bool) {
+	st := a.store.Settings()
+	list := aiProviders(st)
+	usable := func(p store.AIProvider) bool {
+		return p.Kind == aichat.Compatible || a.vault.Has(aiKeyPrefix+p.ID)
+	}
+	for _, want := range [][2]string{{providerID, model}, {st.AIChatProvider, st.AIChatModel}} {
+		for _, p := range list {
+			if p.ID == want[0] && want[1] != "" && usable(p) {
+				return p, want[1], true
+			}
+		}
+	}
+	for _, p := range list {
+		if len(p.Models) > 0 && usable(p) {
+			return p, p.Models[0], true
+		}
+	}
+	return store.AIProvider{}, "", false
+}
+
+// providerName is how a provider is shown.
+func providerName(p store.AIProvider) string {
+	if p.Name != "" {
+		return p.Name
+	}
+	switch p.Kind {
+	case aichat.Anthropic:
+		return "Anthropic"
+	case aichat.OpenAI:
+		return "OpenAI"
+	}
+	return "OpenAI-compatible"
+}
+
+// AIChatInfo returns the providers set up, which have a key, and the
+// default provider and model.
 func (a *App) AIChatInfo() AIChatInfo {
 	st := a.store.Settings()
-	info := AIChatInfo{Provider: st.AIChatProvider, Model: st.AIChatModel, URL: st.AIChatURL, VaultLocked: !a.vault.Unlocked()}
-	info.Keys = map[string]bool{}
-	for _, p := range []string{aichat.Anthropic, aichat.OpenAI, aichat.Compatible} {
-		info.Keys[p] = a.vault.Has(aiKeyPrefix + p)
+	info := AIChatInfo{Providers: aiProviders(st), Keys: map[string]bool{}, VaultLocked: !a.vault.Unlocked()}
+	if info.Providers == nil {
+		info.Providers = []store.AIProvider{}
 	}
-	info.HasKey = info.Keys[info.Provider]
-	info.Ready = info.Provider != "" && info.Model != "" && (info.HasKey || info.Provider == aichat.Compatible)
+	for _, p := range info.Providers {
+		info.Keys[p.ID] = a.vault.Has(aiKeyPrefix + p.ID)
+	}
+	if p, m, ok := a.aiChoice("", ""); ok {
+		info.Provider, info.Model, info.Ready = p.ID, m, true
+	}
 	return info
 }
 
-// AIChatSaveKey keeps the API key of a provider in the vault ("" removes it).
-func (a *App) AIChatSaveKey(provider, key string) error {
+// AIChatSaveKey keeps the API key of a provider in the vault ("" removes
+// it). id is the provider's ID, also for one not saved in Settings yet.
+func (a *App) AIChatSaveKey(id, key string) error {
 	if !a.vault.Unlocked() {
 		return errors.New("unlock the vault first: the API key is kept in it")
 	}
-	if provider != aichat.Anthropic && provider != aichat.OpenAI && provider != aichat.Compatible {
-		return errors.New("choose a provider first")
+	if id == "" || strings.ContainsAny(id, ":/\\") {
+		return errors.New("no such provider")
 	}
-	return a.vault.Set(aiKeyPrefix+provider, strings.TrimSpace(key))
+	return a.vault.Set(aiKeyPrefix+id, strings.TrimSpace(key))
 }
 
-func (a *App) aiClient(provider, url, key string) (*aichat.Client, error) {
-	if key == "" && provider != "" {
-		key = a.secret(aiKeyPrefix + provider)
+// aiForgetKeys removes the keys of providers no longer set up.
+func (a *App) aiForgetKeys(st store.Settings) {
+	if !a.vault.Unlocked() || (len(st.AIProviders) == 0 && st.AIChatProvider != "") {
+		return // a test build's provider still uses its key
 	}
-	if key == "" && provider != aichat.Compatible {
+	keep := map[string]bool{}
+	for _, p := range st.AIProviders {
+		keep[aiKeyPrefix+p.ID] = true
+	}
+	gone := map[string]string{}
+	for _, k := range a.vault.Keys(aiKeyPrefix) {
+		if !keep[k] {
+			gone[k] = ""
+		}
+	}
+	if len(gone) > 0 {
+		_ = a.vault.SetMany(gone)
+	}
+}
+
+func (a *App) aiClient(p store.AIProvider, key string) (*aichat.Client, error) {
+	if key == "" {
+		key = a.secret(aiKeyPrefix + p.ID)
+	}
+	if key == "" && p.Kind != aichat.Compatible {
 		if !a.vault.Unlocked() {
 			return nil, errors.New("unlock the vault: the API key is kept in it")
 		}
-		return nil, errors.New("no API key: add one in Settings > Integrations > AI chat")
+		return nil, fmt.Errorf("%s has no API key: add it in Settings > Integrations > AI chat", providerName(p))
 	}
-	return aichat.New(aichat.Config{Kind: provider, URL: url, Key: key}, aiHTTP)
+	return aichat.New(aichat.Config{Kind: p.Kind, URL: p.URL, Key: key}, aiHTTP)
 }
 
-// AIChatModels lists the models a provider offers for the key (the saved
-// one when key is empty).
-func (a *App) AIChatModels(provider, url, key string) ([]string, error) {
-	c, err := a.aiClient(provider, url, strings.TrimSpace(key))
+// AIChatModels lists the models a provider offers: kind and url as in the
+// Settings form, the key typed there or, when empty, the one saved for id.
+func (a *App) AIChatModels(kind, url, id, key string) ([]string, error) {
+	c, err := a.aiClient(store.AIProvider{ID: id, Kind: kind, URL: strings.TrimSpace(url)}, strings.TrimSpace(key))
 	if err != nil {
 		return nil, err
 	}
@@ -279,17 +359,19 @@ func (a *App) chatSystem(t *tab, access string) string {
 	return b.String()
 }
 
-// AIChatSend sends the user's message; the answer comes as "aichat" events.
-func (a *App) AIChatSend(tabID, text string) error {
+// AIChatSend sends the user's message to a provider (its ID) and model;
+// the answer comes as "aichat" events. The conversation can change model
+// from one question to the next.
+func (a *App) AIChatSend(tabID, text, providerID, model string) error {
 	t, err := a.getTab(tabID)
 	if err != nil {
 		return err
 	}
-	st := a.store.Settings()
-	if st.AIChatProvider == "" || st.AIChatModel == "" {
+	p, model, ok := a.aiChoice(providerID, model)
+	if !ok {
 		return errors.New("set up the AI chat first: Settings > Integrations > AI chat")
 	}
-	client, err := a.aiClient(st.AIChatProvider, st.AIChatURL, "")
+	client, err := a.aiClient(p, "")
 	if err != nil {
 		return err
 	}
@@ -307,7 +389,7 @@ func (a *App) AIChatSend(tabID, text string) error {
 	c.history = append(c.history, aichat.Message{Role: "user", Content: []aichat.Block{{Type: "text", Text: text}}})
 	gen := c.gen
 	c.mu.Unlock()
-	go a.chatRun(ctx, t, c, gen, client, st.AIChatModel, st.AIChatProvider)
+	go a.chatRun(ctx, t, c, gen, client, model, providerName(p))
 	return nil
 }
 
@@ -339,6 +421,7 @@ func (a *App) chatRun(ctx context.Context, t *tab, c *chat, gen int, client *aic
 			// The question stays; an answer cut short does not.
 			return
 		}
+		fixCallIDs(&msg)
 		if !c.add(gen, msg) {
 			return
 		}
@@ -366,6 +449,18 @@ func (a *App) chatRun(ctx context.Context, t *tab, c *chat, gen int, client *aic
 		}
 	}
 	a.chatSay(c, gen, t.id, "error", map[string]any{"message": "The AI used 25 steps without finishing; ask it to go on if needed."})
+}
+
+var callIDRe = regexp.MustCompile(`^[A-Za-z0-9_-]{1,40}$`)
+
+// fixCallIDs gives tool calls an ID every provider takes (some servers send
+// none), so the conversation can move to another provider.
+func fixCallIDs(m *aichat.Message) {
+	for i := range m.Content {
+		if b := &m.Content[i]; b.Type == "tool_use" && !callIDRe.MatchString(b.ID) {
+			b.ID = fmt.Sprintf("call_%s", strings.ReplaceAll(store.NewID(), "-", "")[:20])
+		}
+	}
 }
 
 // trimHistory drops the oldest turns while the conversation is longer than
@@ -471,6 +566,8 @@ func (a *App) chatRunCommand(ctx context.Context, t *tab, c *chat, gen int, acce
 		timeout = 30
 	}
 	wait := time.Duration(min(timeout, 300)) * time.Second
+	c.run.Lock()
+	defer c.run.Unlock()
 	var out strings.Builder
 	for _, l := range lines {
 		c.tap.reset()
@@ -490,6 +587,93 @@ func (a *App) chatRunCommand(ctx context.Context, t *tab, c *chat, gen int, acce
 		res = res[:most] + "\n[YACM: output cut at 40 KB; narrow the command with a filter]\n"
 	}
 	return res, false
+}
+
+// AIInsert tells how the lines of a code block went to the terminal.
+type AIInsert struct {
+	Sent     int    `json:"sent"`
+	Left     int    `json:"left"`     // lines not sent
+	Question string `json:"question"` // the device asks this (sending stopped)
+	Timeout  bool   `json:"timeout"`  // no prompt came back (sending stopped)
+}
+
+// AIChatInsert sends the lines of a code block from the chat to its tab,
+// one at a time, each after the prompt came back. Pagers are answered, so
+// a --More-- does not take the first letter of the next line, as it does
+// when the lines are pasted at once. A question from the device (copy's
+// "Destination filename?", [confirm]) stops it: the user answers it.
+func (a *App) AIChatInsert(tabID, text string) (AIInsert, error) {
+	t, err := a.getTab(tabID)
+	if err != nil {
+		return AIInsert{}, err
+	}
+	var lines []string
+	for _, l := range strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n") {
+		if strings.TrimSpace(l) != "" {
+			lines = append(lines, strings.TrimRight(l, " \t\r"))
+		}
+	}
+	if err := a.AIChatOpen(tabID, ""); err != nil {
+		return AIInsert{}, err
+	}
+	c := a.chatOf(tabID)
+	c.run.Lock()
+	defer c.run.Unlock()
+	var res AIInsert
+	for i, l := range lines {
+		t.mu.Lock()
+		connected := t.state == "connected"
+		t.mu.Unlock()
+		if !connected {
+			return res, errors.New("the session is not connected")
+		}
+		c.tap.reset()
+		if err := a.writeTab(t, l+"\r"); err != nil {
+			return res, err
+		}
+		res.Sent = i + 1
+		q, ok := c.tap.waitReply(context.Background(), time.Minute, func() { _ = a.writeTab(t, " ") })
+		if q != "" || !ok {
+			res.Left, res.Question, res.Timeout = len(lines)-i-1, q, q == "" && !ok
+			break
+		}
+	}
+	return res, nil
+}
+
+// questionRe is a device asking something: copy's "Destination filename
+// [startup-config]?", "[confirm]", "(y/n)", "Password:".
+var questionRe = regexp.MustCompile(`(?i)(\?|\[confirm\]|\[y(es)?/n(o)?\]|\(y(es)?/n(o)?\)|:)\s*$`)
+
+// waitReply waits for the prompt after a command, answering pagers. It
+// returns the question when the device asks one instead, and false when
+// neither came within most.
+func (p *aiTap) waitReply(ctx context.Context, most time.Duration, more func()) (string, bool) {
+	end := time.Now().Add(most)
+	for time.Now().Before(end) {
+		p.mu.Lock()
+		pager := p.pager
+		p.pager = false
+		echoed := len(p.lines) > p.cur
+		last := strings.TrimSpace(string(p.line))
+		quiet := time.Since(p.last)
+		p.mu.Unlock()
+		switch {
+		case pager:
+			more()
+		case echoed && quiet >= captureQuiet && looksLikePrompt(last):
+			return "", true
+		case echoed && quiet >= time.Second && last != "" && questionRe.MatchString(last):
+			return last, false
+		}
+		select {
+		case <-ctx.Done():
+			return "", false
+		case <-p.notify:
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
+	return "", false
 }
 
 // aiAudit writes one line to mcp-audit.log (the MCP connector and the chat).

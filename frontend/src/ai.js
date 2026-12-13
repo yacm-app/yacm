@@ -6,18 +6,21 @@
 // there (app_aichat.go): show commands at once where the group lets AI
 // assistants read, anything else after a click on Run here.
 import { api, on, state, saveSettings, runtime } from './api.js';
-import { h, toast, errMsg, KEY } from './ui.js';
+import { h, toast, errMsg, KEY, contextMenu, confirmDialog } from './ui.js';
 import { aiHooks, tabById, tabName, activate, activeTerminal } from './terms.js';
 import { openSettings } from './settings.js';
 
 const W_DEFAULT = 420;
-const PROVIDERS = { anthropic: 'Anthropic', openai: 'OpenAI', compatible: 'OpenAI-compatible' };
+const KINDS = { anthropic: 'Anthropic', openai: 'OpenAI', compatible: 'OpenAI-compatible' };
+/** @param {{ name?: string, kind: string }} p */
+export const providerName = p => p.name || KINDS[p.kind] || p.kind;
 const EXAMPLES = ['What does this output tell us?', 'Check the interfaces for errors', 'Why is the BGP neighbour not up?'];
 
 /** @typedef {{ role: string, text?: string, callId?: string, name?: string, status?: string, commands?: string[], detail?: string, el?: HTMLElement, dirty?: boolean }} Item */
-/** @type {Map<string, { items: Item[], busy: boolean, opened: boolean, draft: string }>} */
+/** @type {Map<string, { items: Item[], busy: boolean, opened: boolean, draft: string, provider: string, model: string }>} */
 const chats = new Map();
-/** @type {{ provider: string, model: string, ready: boolean, vaultLocked: boolean } | null} */
+/** @typedef {{ id: string, kind: string, name?: string, url?: string, models?: string[] }} Provider */
+/** @type {{ providers: Provider[], keys: Record<string, boolean>, provider: string, model: string, ready: boolean, vaultLocked: boolean } | null} */
 let info = null;
 let shownId = null;
 let width = W_DEFAULT;
@@ -32,8 +35,21 @@ const icon = d => h('span', { html: `<svg viewBox="0 0 16 16" aria-hidden="true"
 
 function chatFor(id) {
   let c = chats.get(id);
-  if (!c) { c = { items: [], busy: false, opened: false, draft: '' }; chats.set(id, c); }
+  if (!c) { c = { items: [], busy: false, opened: false, draft: '', provider: '', model: '' }; chats.set(id, c); }
   return c;
+}
+
+// usable providers have a key (or need none) and models to choose from.
+const usable = p => (info?.keys?.[p.id] || p.kind === 'compatible') && (p.models || []).length > 0;
+
+// choice is the provider and model a tab's chat uses: its own choice while
+// that provider is still set up, else the default.
+function choice(c) {
+  const ps = info?.providers || [];
+  const own = ps.find(p => p.id === c.provider && usable(p));
+  if (own && c.model) return { p: own, model: c.model };
+  const def = ps.find(p => p.id === info?.provider);
+  return def && info?.model ? { p: def, model: info.model } : null;
 }
 
 export function initAI() {
@@ -53,7 +69,8 @@ export function initAI() {
   });
   input.addEventListener('input', () => { if (shownId) chatFor(shownId).draft = input.value; });
   sendBtn = /** @type {HTMLButtonElement} */ (h('button', { class: 'btn small primary', text: 'Send', on: { click: () => (shownId && chatFor(shownId).busy ? api.AIChatStop(shownId) : send()) } }));
-  foot = h('div', { class: 'ai-foot' }, input, h('div', { class: 'ai-foot-row' }, h('span', { class: 'ai-model' }), sendBtn));
+  const modelBtn = h('button', { class: 'ai-model', 'aria-haspopup': 'menu', title: 'Choose the provider and model', on: { click: () => modelMenu(modelBtn) } });
+  foot = h('div', { class: 'ai-foot' }, input, h('div', { class: 'ai-foot-row' }, modelBtn, sendBtn));
   panel.append(resizer, head, log, foot);
   panel.addEventListener('focusin', () => refreshInfo());
   document.getElementById('app').append(panel);
@@ -94,14 +111,51 @@ async function refreshInfo() {
 }
 
 function paintFoot() {
-  const m = /** @type {HTMLElement} */ (foot.querySelector('.ai-model'));
-  m.textContent = info?.ready ? `${PROVIDERS[info.provider] || info.provider} · ${info.model}` : '';
-  m.title = info?.ready ? 'Settings > Integrations > AI chat' : '';
+  const m = /** @type {HTMLButtonElement} */ (foot.querySelector('.ai-model'));
+  const ch = shownId ? choice(chatFor(shownId)) : info?.ready ? choice({ provider: '', model: '' }) : null;
+  m.textContent = ch ? `${providerName(ch.p)} · ${ch.model} ▾` : '';
+  m.hidden = !ch;
   const busy = !!(shownId && chatFor(shownId).busy);
   sendBtn.textContent = busy ? 'Stop' : 'Send';
   sendBtn.classList.toggle('primary', !busy);
   sendBtn.disabled = !shownId;
   input.disabled = !shownId;
+}
+
+// modelMenu lists the models of every provider set up; the choice holds
+// for this tab's chat (from its next question on) and for new chats.
+function modelMenu(btn) {
+  if (!shownId) return;
+  const c = chatFor(shownId);
+  const cur = choice(c);
+  const items = [];
+  for (const p of info?.providers || []) {
+    if (items.length) items.push('-');
+    if (!usable(p)) {
+      items.push({ label: `${providerName(p)}: ${(p.models || []).length ? 'no API key' : 'no models'}`, disabled: true });
+      continue;
+    }
+    for (const m of p.models) {
+      const on = cur?.p.id === p.id && cur?.model === m;
+      items.push({ label: `${on ? '✓ ' : ''}${m}`, key: providerName(p), action: () => pick(c, p, m) });
+    }
+  }
+  items.push('-', { label: 'Providers and models…', action: setup });
+  const r = btn.getBoundingClientRect();
+  const menu = contextMenu(r.left, r.top, items);
+  menu.style.top = `${Math.max(4, r.top - menu.getBoundingClientRect().height - 4)}px`;
+}
+
+function pick(c, p, model) {
+  const cur = choice(c);
+  if (cur?.p.id === p.id && cur.model === model) return;
+  c.provider = p.id;
+  c.model = model;
+  if (c.items.length) add(shownId, c, { role: 'note', text: `Now with ${providerName(p)} · ${model}.` });
+  if (info) { info.provider = p.id; info.model = model; }
+  saveSettings({ aiChatProvider: p.id, aiChatModel: model }).catch(() => {});
+  paintFoot();
+  input.focus();
 }
 
 // show puts the conversation of a tab in the panel (null: no terminal tab).
@@ -135,7 +189,7 @@ function intro() {
   if (info && !info.ready) {
     return h('div', { class: 'ai-empty' },
       h('p', {}, h('strong', { text: 'Set up the AI chat' })),
-      h('p', { text: 'The chat uses your own API key for Anthropic (Claude), OpenAI, or a server with the OpenAI API (GitHub Models, Azure OpenAI, OpenRouter, Ollama, LM Studio …). The key is kept in the vault.' }),
+      h('p', { text: 'The chat uses your own API keys for Anthropic (Claude), OpenAI, or servers with the OpenAI API (GitHub Models, Azure OpenAI, OpenRouter, Ollama, LM Studio …), as many as you have; you switch between their models here. The keys are kept in the vault.' }),
       info.vaultLocked ? h('p', { class: 'hint', text: 'Unlock the vault first: the API key is kept in it.' }) : null,
       h('button', { class: 'btn small primary', text: 'Set up', on: { click: setup } }));
   }
@@ -259,7 +313,8 @@ async function send() {
     add(id, c, { role: 'user', text });
     input.value = c.draft = '';
     paintFoot();
-    await api.AIChatSend(id, text);
+    const ch = choice(c);
+    await api.AIChatSend(id, text, ch?.p.id || '', ch?.model || '');
   } catch (e) {
     c.busy = false;
     add(id, c, { role: 'error', text: errMsg(e) });
@@ -379,10 +434,38 @@ function codeBlock(code) {
     h('pre', { text: code }),
     h('div', { class: 'ai-code-tools' },
       h('button', { class: 'btn small', text: 'Copy', on: { click: () => { runtime.copy(code); toast('Copied.'); } } }),
-      h('button', { class: 'btn small', text: 'Insert', title: lines > 1 ? 'Paste into the terminal: each line runs' : 'Put it at the prompt; you press Enter',
-        on: { click: () => {
-          const t = tabById(shownId);
-          if (!t || t.state !== 'connected') { toast('The session is not connected.', 'error'); return; }
-          t.paste(lines > 1 ? `${code.replace(/\s+$/, '')}\n` : code.trim());
-        } } })));
+      h('button', { class: 'btn small', text: lines > 1 ? 'Send all' : 'Insert', title: lines > 1 ? 'Send the lines to the device, each after the prompt comes back' : 'Put it at the prompt; you press Enter',
+        on: { click: e => insert(code, lines, /** @type {HTMLButtonElement} */ (e.currentTarget)) } })));
+}
+
+// insert puts one line at the prompt. Several lines go one at a time, each
+// after the prompt came back (AIChatInsert): pasted at once, a pager would
+// take the first letter of the next line.
+async function insert(code, lines, btn) {
+  const id = shownId;
+  const t = tabById(id);
+  if (!t || t.state !== 'connected') { toast('The session is not connected.', 'error'); return; }
+  if (lines < 2) { t.paste(code.trim()); return; }
+  const ok = await confirmDialog({
+    title: `Send ${lines} lines to ${tabName(t)}?`,
+    message: h('div', {},
+      h('p', { text: 'One line at a time, each after the prompt comes back; pagers are answered. A question from the device stops it.' }),
+      h('pre', { class: 'hostkey', style: { maxHeight: '220px', overflow: 'auto', whiteSpace: 'pre-wrap' }, text: code.replace(/\s+$/, '') })),
+    ok: 'Send',
+  });
+  if (!ok) return;
+  btn.disabled = true;
+  btn.textContent = 'Sending…';
+  try {
+    const r = await api.AIChatInsert(id, code);
+    const rest = r.left ? ` ${r.left} more ${r.left === 1 ? 'line was' : 'lines were'} not sent.` : '';
+    if (r.question) toast(`The device asks “${r.question}”: answer it in the terminal.${rest}`, 'info', 8000);
+    else if (r.timeout) toast(`No prompt came back after line ${r.sent}.${rest}`, 'error', 8000);
+  } catch (e) {
+    toast(errMsg(e), 'error');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Send all';
+    t.focus();
+  }
 }

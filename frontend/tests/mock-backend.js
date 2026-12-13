@@ -70,12 +70,16 @@
     AIConnectorInfo: () => ({ command: '/opt/yacm/yacm', args: ['mcp'], running: !!settings.aiConnector, audit: '/data/mcp-audit.log' }),
     ClaudeDesktopStatus: () => ({ ...claudeDesktop }),
     AIChatInfo: () => {
-      const p = settings.aiChatProvider || '';
-      return { provider: p, model: settings.aiChatModel || '', url: settings.aiChatURL || '', keys: { ...aiKeys }, hasKey: !!aiKeys[p], vaultLocked: false,
-        ready: !!(p && settings.aiChatModel && (aiKeys[p] || p === 'compatible')) };
+      const ps = settings.aiProviders || [];
+      const ok = p => (aiKeys[p.id] || p.kind === 'compatible') && (p.models || []).length;
+      const def = ps.find(p => p.id === settings.aiChatProvider && ok(p) && settings.aiChatModel) || null;
+      const first = def || ps.find(ok);
+      return { providers: structuredClone(ps), keys: { ...aiKeys }, vaultLocked: false, ready: !!first,
+        provider: first?.id || '', model: def ? settings.aiChatModel : first?.models[0] || '' };
     },
-    AIChatSaveKey: (p, key) => { aiKeys[p] = !!key; },
+    AIChatSaveKey: (id, key) => { aiKeys[id] = !!key; },
     AIChatModels: () => cfg.aiModels || ['claude-alpha', 'claude-beta'],
+    AIChatInsert: (id, text) => cfg.aiInsert || { sent: text.split('\n').filter(l => l.trim()).length, left: 0, question: '', timeout: false },
     AddToClaudeDesktop: () => Object.assign(claudeDesktop, { added: true, other: false }),
     RemoveFromClaudeDesktop: () => Object.assign(claudeDesktop, { added: false, other: false }),
     NetBoxSyncInfo: id => { const g = nodes.find(n => n.id === id); return { groupName: g.name, link: g.netbox || null, sessions: nodes.filter(n => n.parentId === id && n.session).length, hasToken: true }; },

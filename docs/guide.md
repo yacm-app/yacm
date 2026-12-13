@@ -477,12 +477,18 @@ tab shows, runs commands in it and explains what it finds. Open it with
 the tab menu > **Ask AI about this session**; select output in the terminal
 and right click > **Ask AI about the selection** to ask about that part.
 
-- Set it up in **Settings > Integrations > AI chat**: the provider
-  (**Anthropic**, **OpenAI**, or an **OpenAI-compatible server** such as
-  GitHub Models, Azure OpenAI, OpenRouter, Ollama or LM Studio), your API key
-  and the model (**Load models** lists what the key may use). The key is kept
-  in the vault. You use your own API account and the provider bills you for
-  it; a claude.ai or ChatGPT subscription does not include API use.
+- Set it up in **Settings > Integrations > AI chat**: add one or more
+  providers (**Anthropic**, **OpenAI**, or an **OpenAI-compatible server**
+  such as GitHub Models, Azure OpenAI, OpenRouter, Ollama or LM Studio), each
+  with its API key and the models you want to choose from (**Load models**
+  lists what the key may use; type part of a name). Two accounts of the same
+  provider can be added, each with a name. The keys are kept in the vault.
+  Use is billed to each provider's API account; Claude Max, Ultra and Team
+  plans include monthly API credits once a Claude Console organization is
+  linked to the plan.
+- The model name under the message field switches between the models of all
+  providers: the choice holds for this tab from its next question on (the
+  conversation goes on with the new model) and for new chats.
 - Each tab has its own conversation; **New chat** starts over. When you ask
   the first question, the chat takes what the tab shows and its recent
   scrollback, and follows the output from then on.
@@ -492,9 +498,12 @@ and right click > **Ask AI about the selection** to ask about that part.
   in the chat with **Run** and **Skip** and is sent only when you click
   **Run**. Pagers are answered by themselves; a command ends when the prompt
   comes back.
-- A code block in an answer has **Copy** and **Insert**: Insert puts one
-  command at the prompt (you press Enter); several lines are pasted after you
-  confirm, and each line runs.
+- A code block in an answer has **Copy**, and **Insert** for one command
+  (it goes to the prompt; you press Enter) or **Send all** for several lines:
+  after you confirm, they go to the device one at a time, each after the
+  prompt comes back, with pagers answered (pasted at once, a `--More--`
+  would take the first letter of the next line). A question from the device,
+  such as copy's `Destination filename`, stops it for you to answer.
 - What the session prints goes to the provider you chose, with passwords and
   keys masked as in session logs. Passwords themselves are never sent. Every
   command goes into `mcp-audit.log`, marked `YACM chat`.

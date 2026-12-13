@@ -2341,7 +2341,7 @@ test("AI assistants: the connector setting, a group's access, approval and the t
   expect(errors).toEqual([]);
 });
 
-test('AI chat: set up in Settings, ask beside the tab, approve a command, insert a command', async ({ page }) => {
+test('AI chat: providers in Settings, ask beside the tab, switch the model, approve, insert and send', async ({ page }) => {
   const errors = await open(page);
   // Not set up: the panel offers the settings.
   const [tabId] = await connectTabs(page, ['core-sw1']);
@@ -2350,25 +2350,45 @@ test('AI chat: set up in Settings, ask beside the tab, approve a command, insert
   await expect(page.locator('#ai-panel .ai-sub')).toHaveText('core-sw1');
   await page.locator('#ai-panel').getByRole('button', { name: 'Set up', exact: true }).click();
   const dlg = page.locator('.dialog, dialog').filter({ hasText: 'AI chat' }).first();
-  await dlg.getByRole('combobox', { name: 'AI provider' }).selectOption('anthropic');
-  await dlg.getByRole('textbox', { name: 'API key' }).fill('sk-ant-test');
-  await dlg.getByRole('button', { name: 'Save key' }).click();
-  await expect(dlg.getByText('API key stored in the vault')).toBeVisible();
-  expect((await calls(page, 'AIChatSaveKey')).at(-1).args).toEqual(['anthropic', 'sk-ant-test']);
-  await dlg.getByRole('button', { name: 'Load models' }).click();
-  await dlg.getByRole('combobox', { name: 'Models' }).selectOption('claude-beta');
-  await expect(dlg.getByRole('textbox', { name: 'Model' })).toHaveValue('claude-beta');
+  // Two providers: Anthropic with a key and two models, a local server.
+  await dlg.getByRole('button', { name: 'Anthropic (Claude)' }).click();
+  const anth = dlg.locator('.ai-prov').nth(0);
+  await anth.getByRole('textbox', { name: 'API key' }).fill('sk-ant-test');
+  await anth.getByRole('button', { name: 'Save key' }).click();
+  await expect(anth.getByText('API key stored in the vault')).toBeVisible();
+  await anth.getByRole('button', { name: 'Load models' }).click();
+  await expect(anth.locator('datalist option')).toHaveCount(2);
+  const add = anth.getByRole('combobox', { name: 'Model to add' });
+  await add.fill('claude-alpha');
+  await add.press('Enter');
+  await add.fill('claude-beta');
+  await anth.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(anth.locator('.ai-mchip')).toHaveText(['claude-alpha×', 'claude-beta×']);
+  await dlg.getByRole('button', { name: 'OpenAI-compatible server' }).click();
+  const local = dlg.locator('.ai-prov').nth(1);
+  await local.getByRole('textbox', { name: 'Provider name' }).fill('Ollama');
+  // A compatible server needs its address.
+  await local.getByRole('combobox', { name: 'Model to add' }).fill('llama4');
+  await local.getByRole('combobox', { name: 'Model to add' }).press('Enter');
+  await page.getByRole('button', { name: 'Save settings' }).click();
+  await expect(page.getByText('The OpenAI-compatible server needs its address')).toBeVisible();
+  await local.getByRole('textbox', { name: 'Server address' }).fill('http://localhost:11434/v1');
   await page.getByRole('button', { name: 'Save settings' }).click();
   const st = (await calls(page, 'SaveSettings')).at(-1).args[0];
-  expect([st.aiChatProvider, st.aiChatModel]).toEqual(['anthropic', 'claude-beta']);
+  const anthID = (await calls(page, 'AIChatSaveKey'))[0].args[0];
+  expect(st.aiProviders).toEqual([
+    { id: anthID, kind: 'anthropic', models: ['claude-alpha', 'claude-beta'] },
+    expect.objectContaining({ kind: 'compatible', name: 'Ollama', url: 'http://localhost:11434/v1', models: ['llama4'] }),
+  ]);
 
-  // Ask: the screen goes with the first question.
-  await expect(page.locator('#ai-panel .ai-model')).toHaveText('Anthropic · claude-beta');
+  // Ask: the screen goes with the first question, to the first model.
+  const model = page.locator('#ai-panel .ai-model');
+  await expect(model).toHaveText('Anthropic · claude-alpha ▾');
   await page.locator('#ai-panel textarea').fill('Why is Gi0/1 down?');
   await page.locator('#ai-panel textarea').press('Enter');
   await expect.poll(async () => (await calls(page, 'AIChatSend')).length).toBe(1);
   expect((await calls(page, 'AIChatOpen'))[0].args[0]).toBe(tabId);
-  expect((await calls(page, 'AIChatSend'))[0].args).toEqual([tabId, 'Why is Gi0/1 down?']);
+  expect((await calls(page, 'AIChatSend'))[0].args).toEqual([tabId, 'Why is Gi0/1 down?', anthID, 'claude-alpha']);
   await expect(page.locator('#ai-panel .ai-msg.user')).toHaveText('Why is Gi0/1 down?');
   await expect(page.locator('#ai-panel').getByRole('button', { name: 'Stop' })).toBeVisible();
 
@@ -2382,16 +2402,34 @@ test('AI chat: set up in Settings, ask beside the tab, approve a command, insert
   await ask.getByRole('button', { name: 'Run' }).click();
   expect((await calls(page, 'AIChatApprove')).at(-1).args).toEqual([tabId, 'c2', true]);
   await emit({ kind: 'text', text: 'The port was **shut down**. ' });
-  await emit({ kind: 'text', text: 'To save it:\n\n```\nwrite memory\n```\n' });
+  await emit({ kind: 'text', text: 'To save it:\n\n```\nwrite memory\n```\n\nThen check:\n\n```\nshow interfaces status\nshow interfaces counters errors\n```\n' });
   await emit({ kind: 'done' });
   const bot = page.locator('#ai-panel .ai-msg.bot');
   await expect(bot.locator('strong')).toHaveText('shut down');
-  await expect(bot.locator('.ai-code pre')).toHaveText('write memory');
-  await expect(page.locator('#ai-panel').getByRole('button', { name: 'Send' })).toBeVisible();
-  // Insert puts the command at the prompt (no Enter).
-  await bot.getByRole('button', { name: 'Insert' }).click();
+  await expect(bot.locator('.ai-code pre')).toHaveText(['write memory', 'show interfaces status\nshow interfaces counters errors']);
+  await expect(page.locator('#ai-panel').getByRole('button', { name: 'Send', exact: true })).toBeVisible();
+  // Insert puts one command at the prompt (no Enter) …
+  await bot.locator('.ai-code').nth(0).getByRole('button', { name: 'Insert' }).click();
   await expect.poll(async () => (await calls(page, 'Write')).map(c => c.args[1]).join('')).toContain('write memory');
   expect((await calls(page, 'Write')).map(c => c.args[1]).join('')).not.toContain('\r');
+  // … several lines go to the backend, one after the other prompt.
+  await bot.locator('.ai-code').nth(1).getByRole('button', { name: 'Send all' }).click();
+  await page.locator('.dialog, dialog').filter({ hasText: 'Send 2 lines to core-sw1?' }).getByRole('button', { name: 'Send' }).click();
+  await expect.poll(async () => (await calls(page, 'AIChatInsert')).length).toBe(1);
+  expect((await calls(page, 'AIChatInsert'))[0].args).toEqual([tabId, 'show interfaces status\nshow interfaces counters errors']);
+
+  // Another model for the next question: noted in the chat, the default too.
+  await model.click();
+  await expect(page.getByRole('menuitem', { name: /Ollama/ })).toBeVisible();
+  await page.getByRole('menuitem', { name: /claude-beta/ }).click();
+  await expect(model).toHaveText('Anthropic · claude-beta ▾');
+  await expect(page.locator('#ai-panel .ai-note')).toHaveText('Now with Anthropic · claude-beta.');
+  expect((await calls(page, 'SaveSettings')).at(-1).args[0]).toMatchObject({ aiChatProvider: anthID, aiChatModel: 'claude-beta' });
+  await page.locator('#ai-panel textarea').fill('And now?');
+  await page.locator('#ai-panel textarea').press('Enter');
+  await expect.poll(async () => (await calls(page, 'AIChatSend')).length).toBe(2);
+  expect((await calls(page, 'AIChatSend'))[1].args).toEqual([tabId, 'And now?', anthID, 'claude-beta']);
+  await emit({ kind: 'done' });
 
   // New chat starts over; the shortcut closes the panel from inside it.
   await page.locator('#ai-panel').getByRole('button', { name: 'New chat' }).click();
