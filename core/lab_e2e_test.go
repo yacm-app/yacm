@@ -5,8 +5,8 @@
 
 // End-to-end tests against the containerlab test lab (testlab/clab): jump
 // host chains, telnet through jump hosts, keyboard-interactive and legacy
-// algorithms, file transfer to Linux, Arista EOS and the IOS-like demo
-// device, tunnels, the outbound proxy and the file servers. Run them with
+// algorithms, file transfer to Linux and the IOS-like demo device, tunnels,
+// the outbound proxy and the file servers. Run them with
 // "make -C testlab/clab e2e" (it starts and stops the lab).
 package core
 
@@ -33,7 +33,6 @@ import (
 	"github.com/yacm-app/yacm/internal/sshconn"
 	"github.com/yacm-app/yacm/internal/store"
 	"github.com/yacm-app/yacm/internal/tunnel"
-	"github.com/yacm-app/yacm/internal/xfer"
 )
 
 const (
@@ -42,19 +41,6 @@ const (
 	labHostOnMgmt = "172.30.0.1" // this computer on the lab's management network
 	labPass       = "lab"
 )
-
-func labFabric() string {
-	if f := os.Getenv("YACM_LAB_FABRIC"); f != "" {
-		return f
-	}
-	return "ceos"
-}
-
-func needCEOS(t *testing.T) {
-	if labFabric() != "ceos" {
-		t.Skip("needs the Arista cEOS fabric (FABRIC=ceos)")
-	}
-}
 
 // labExec runs a command in a lab container.
 func labExec(t *testing.T, node string, args ...string) string {
@@ -260,40 +246,12 @@ func fileMD5(t *testing.T, p string) string {
 
 // ---- tests --------------------------------------------------------------------
 
-// The fabric is reachable only through the jump hosts.
-func TestLabIsolation(t *testing.T) {
-	needCEOS(t)
-	out, err := exec.Command("docker", "inspect", "-f", "{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}", "clab-yacm-leaf1").Output()
-	if err != nil {
-		t.Fatal(err)
-	}
-	ip := strings.TrimSpace(string(out))
-	a, _ := labApp(t)
-	n, err := a.SaveNode(store.Node{Name: "leaf1 direct", Session: &store.Session{Protocol: store.ProtoSSH, Host: ip, Port: 22, User: "lab", Auth: store.AuthPassword, ConnectTimeout: 8}}, labSecrets(labPass, 0))
-	if err != nil {
-		t.Fatal(err)
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-	defer cancel()
-	if c, err := a.dialSession(ctx, n, ""); err == nil {
-		c.Close()
-		t.Fatalf("leaf1 answered SSH on its management address %s: the lab's ACL does not work", ip)
-	} else {
-		t.Logf("direct SSH to leaf1 (%s) refused as it should be: %v", ip, err)
-	}
-}
-
 func TestLabJumpChain(t *testing.T) {
 	a, ev := labApp(t)
 	n := labSession(t, a, "leaf1", "10.255.0.21", "lab", labPass, nil)
 	id := labConnect(t, a, ev, n)
-	if labFabric() == "ceos" {
-		_ = a.Write(id, "show version\r")
-		labExpect(t, ev, id, "cEOS", 20*time.Second)
-	} else {
-		_ = a.Write(id, "hostname\r")
-		labExpect(t, ev, id, "leaf1", 20*time.Second)
-	}
+	_ = a.Write(id, "hostname\r")
+	labExpect(t, ev, id, "leaf1", 20*time.Second)
 }
 
 // A saved bastion session as the jump host of another session (JumpVia),
@@ -332,31 +290,28 @@ func TestLabManySessions(t *testing.T) {
 	for _, id := range ids {
 		all = append(all, id)
 	}
-	cmd := "hostname\r"
-	if labFabric() == "ceos" {
-		cmd = "show hostname\r"
-	}
-	a.Broadcast(all, cmd) // Type to many
+	a.Broadcast(all, "hostname\r") // Type to many
 	for name, id := range ids {
 		labExpect(t, ev, id, name, 20*time.Second)
 	}
 }
 
+// Telnet to the demo device through the jump hosts, logging in with
+// automation rules.
 func TestLabTelnetThroughJump(t *testing.T) {
-	needCEOS(t)
 	a, ev := labApp(t)
-	n, err := a.SaveNode(store.Node{Name: "edge1 telnet", Session: &store.Session{Protocol: store.ProtoTelnet, Host: "10.255.0.1", Port: 23, User: "lab", Jump: labChain(),
+	n, err := a.SaveNode(store.Node{Name: "ios1 telnet", Session: &store.Session{Protocol: store.ProtoTelnet, Host: "10.2.5.10", Port: 23, User: "admin", Jump: labChain(),
 		Expect: []store.ExpectRule{
 			{ID: "u", Active: true, Expect: "(?i)(login|username):\\s*$", Send: "<USER>", Return: true, OnFail: "stop"},
 			{ID: "p", Active: true, Expect: "[Pp]assword:\\s*$", Send: "<PASS>", Return: true, OnFail: "stop"},
-		}}}, labSecrets(labPass, 2))
+		}}}, labSecrets("cisco123", 2))
 	if err != nil {
 		t.Fatal(err)
 	}
 	id := labConnect(t, a, ev, n)
-	labExpect(t, ev, id, "edge1#", 40*time.Second)
-	_ = a.Write(id, "show hostname\r")
-	labExpect(t, ev, id, "Hostname: edge1", 20*time.Second)
+	labExpect(t, ev, id, "ios1>", 40*time.Second)
+	_ = a.Write(id, "show version\r")
+	labExpect(t, ev, id, "ios1>show version", 20*time.Second)
 }
 
 func TestLabKeyboardInteractive(t *testing.T) {
@@ -519,44 +474,6 @@ func TestLabFilesIOSDemo(t *testing.T) {
 	labExpect(t, ev, tab, "ios1>show version", 10*time.Second)
 }
 
-// Arista EOS: SFTP or SCP, whatever the device offers.
-func TestLabFilesEOS(t *testing.T) {
-	needCEOS(t)
-	a, ev := labApp(t)
-	n := labSession(t, a, "leaf2", "10.255.0.22", "lab", labPass, nil)
-	info, err := a.FilesOpen(FilesOpenRequest{NodeID: n.ID})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Logf("EOS file access: %s, home %q, roots %+v", info.Kind, info.Home, info.Roots)
-	es, err := a.FilesList(info.ID, info.Home)
-	if err != nil {
-		t.Fatalf("list %s: %v", info.Home, err)
-	}
-	t.Logf("%d entries in %s", len(es), info.Home)
-	local, sum := labFile(t, 1<<20)
-	remote := xfer.Join(info.Home, filepath.Base(local))
-	id, _ := a.FilesUpload(info.ID, local, remote, true)
-	x := ev.waitXfer(t, id, 2*time.Minute)
-	if x.State != "done" {
-		t.Fatalf("upload %+v", x)
-	}
-	if x.Verified != "ok" || x.MD5 != sum {
-		t.Fatalf("MD5 check on EOS: %q (local %s, device %s)", x.Verified, sum, x.MD5)
-	}
-	dst := filepath.Join(t.TempDir(), "back.bin")
-	id, _ = a.FilesDownload(info.ID, remote, dst, 1<<20, false)
-	if x := ev.waitXfer(t, id, 2*time.Minute); x.State != "done" || fileMD5(t, dst) != sum {
-		t.Fatalf("download %+v", x)
-	}
-	tech := filepath.Join(t.TempDir(), "show_tech_leaf2.txt")
-	id, _ = a.FilesCommandToFile(info.ID, "show tech-support", tech)
-	if x := ev.waitXfer(t, id, 5*time.Minute); x.State != "done" || x.Done < 20000 {
-		t.Fatalf("show tech %+v", x)
-	}
-	_ = a.FilesRemove(info.ID, remote)
-}
-
 // Tunnels started with the session: -L to the internal web server, -D as
 // a SOCKS and HTTP proxy, -R back to this computer.
 func TestLabTunnels(t *testing.T) {
@@ -700,19 +617,6 @@ func TestLabFileServerThroughJump(t *testing.T) {
 	if !strings.HasPrefix(got, sum) {
 		t.Fatalf("download through the tunnel: %q, want %s (server port %d)", got, sum, st.Port)
 	}
-	if labFabric() == "ceos" {
-		eos := labSession(t, a, "leaf3 copy", "10.255.0.23", "lab", labPass, nil)
-		c, err := a.dialSession(context.Background(), eos, "")
-		if err != nil {
-			t.Fatal(err)
-		}
-		out, err := xfer.Exec(context.Background(), c.SSH(), "copy "+imgURL+" flash:image.bin", 2*time.Minute)
-		c.Close()
-		t.Logf("EOS copy http: %v\n%s", err, out)
-		if err != nil {
-			t.Fatalf("EOS copy through the tunnel: %v", err)
-		}
-	}
 
 	// Behind bastion-locked (GatewayPorts no) the device cannot reach it.
 	locked := labSession(t, a, "edge2 locked", "10.255.0.2", "lab", labPass, func(s *store.Session) {
@@ -729,9 +633,9 @@ func TestLabFileServerThroughJump(t *testing.T) {
 }
 
 // TFTP to and from a device on the management network (bastion1 plays the
-// device; with cEOS a leaf copies too).
+// device).
 func TestLabTFTPDirect(t *testing.T) {
-	a, ev := labApp(t)
+	a, _ := labApp(t)
 	dir := t.TempDir()
 	local, sum := labFile(t, 3<<20)
 	if err := os.Rename(local, filepath.Join(dir, "image.bin")); err != nil {
@@ -750,45 +654,6 @@ func TestLabTFTPDirect(t *testing.T) {
 	if fi, err := os.Stat(filepath.Join(dir, "from-bastion1.bin")); err != nil || fi.Size() != 200000 {
 		t.Fatalf("TFTP upload: %v %v", fi, err)
 	}
-	if labFabric() != "ceos" {
-		return
-	}
-	// leaf4 reaches this computer over its Management0 (172.30.0.0/24).
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
-	defer cancel()
-	cmd := fmt.Sprintf("copy tftp://%s:%d/image.bin flash:tftp-image.bin", labHostOnMgmt, port)
-	out, err := exec.CommandContext(ctx, "docker", "exec", "clab-yacm-leaf4", "timeout", "60", "Cli", "-p", "15", "-c", cmd).CombinedOutput()
-	t.Logf("EOS %s: %v\n%s", cmd, err, out)
-	if err == nil && !strings.Contains(string(out), "% Error") {
-		return
-	}
-	// Where it got stuck: what the TFTP server saw from leaf4, plain curl from
-	// leaf4, and curl again with a control-plane ACL that permits everything.
-	// EOS's default control-plane ACL lets in replies only on tracked
-	// connections; TFTP replies from a new port (the RFC 1350 TID) are not.
-	time.Sleep(4 * time.Second) // the server gives up on a silent client
-	ev.mu.Lock()
-	var seen []string
-	for _, e := range ev.fs {
-		if e.Kind == "tftp" && e.Remote != labBastion1 && e.State != "progress" {
-			seen = append(seen, fmt.Sprintf("  %s %s %s %d/%d %s", e.Remote, e.File, e.State, e.Done, e.Total, e.Error))
-		}
-	}
-	ev.mu.Unlock()
-	leaf4 := func(args ...string) string {
-		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
-		defer cancel()
-		out, _ := exec.CommandContext(ctx, "docker", append([]string{"exec", "clab-yacm-leaf4"}, args...)...).CombinedOutput()
-		return strings.TrimSpace(string(out))
-	}
-	curl := func() string {
-		return leaf4("bash", "-c", "curl -s -o /dev/null --max-time 15 -w '%{size_download} bytes, exit %{exitcode}' "+tftpURL)
-	}
-	before := curl()
-	acl := leaf4("Cli", "-p", "15", "-c", "configure\nip access-list YACM-CP-ALL\npermit ip any any\nexit\nsystem control-plane\nip access-group YACM-CP-ALL in\nend")
-	after := curl()
-	t.Fatalf("EOS copy tftp failed.\nTFTP server events from leaf4:\n%s\ncurl in leaf4: %s\ncurl in leaf4 with control-plane ACL permit ip any any: %s %s",
-		strings.Join(seen, "\n"), before, after, acl)
 }
 
 // A changed host key is refused, and the session does not connect.

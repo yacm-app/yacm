@@ -1,19 +1,14 @@
 #!/usr/bin/env python3
-"""Writes the topologies of the YACM test lab (one source for both):
-
-  yacm.clab.yml        8 Arista cEOS (2 edges, 2 spines, 4 leaves) with OSPF
-  yacm-linux.clab.yml  the same with Linux routers instead of cEOS, for
-                       machines without the cEOS image (a GitHub runner)
+"""Writes the topology of the YACM test lab, yacm.clab.yml: jump hosts, a
+fabric of Linux routers (2 edges, 2 spines, 4 leaves) and end points.
 
 Run it after changing the lab: python3 topology.py
 """
 
 MGMT = "172.30.0"
 
-# Containerlab gives every link an MTU of 9500, cEOS routes at 1500. Linux
-# nodes left at 9500 send frames that cEOS drops without an ICMP "fragmentation
-# needed", so large SSH packets (bulk transfers, some key exchanges) vanish.
-# Every link runs at 1500, as in a real network.
+# Containerlab gives every link an MTU of 9500. Every link runs at 1500, as
+# in a real network.
 MTU = 1500
 
 # Linux nodes: name -> (roles, mgmt address or None, [(iface, address)], routes, extra)
@@ -52,8 +47,8 @@ LINKS = [
     ("leaf4:eth3", "srv-legacy:eth1"), ("leaf4:eth4", "ios1:eth1"),
 ]
 
-# Static routes for the Linux fabric (the cEOS fabric runs OSPF instead).
-# Everything goes over spine1; spine2 links are there but unused.
+# Static routes. Everything goes over spine1; spine2 links are there but
+# unused.
 LEAF_NETS = {1: ["10.2.1.0/24"], 2: ["10.2.2.0/24"], 3: ["10.2.3.0/24"], 4: ["10.2.4.0/24", "10.2.5.0/24"]}
 LINUX_FABRIC_ROUTES = {
     "edge1": ["10.0.0.0/8 via 10.1.0.1", "10.255.0.12/32 via 10.1.0.3"],
@@ -65,7 +60,7 @@ LINUX_FABRIC_ROUTES = {
 for i in range(1, 5):
     LINUX_FABRIC_ROUTES[f"leaf{i}"] = [f"10.0.0.0/8 via 10.1.1.{2 * (i - 1)}"]
 
-HEADER = """# YACM test lab ({what}). Written by topology.py: change that, not this file.
+HEADER = """# YACM test lab. Written by topology.py: change that, not this file.
 #
 #   host --mgmt-- bastion1 -- bastion2 -- edge1 --+-- spine1 --+-- leaf1 -- srv-sftp
 #   host --mgmt-- bastion-locked -------- edge2 --+-- spine2 --+-- leaf2 -- srv-web
@@ -101,9 +96,8 @@ def ios_node():
             "      exec:", f"        - ip link set dev eth1 mtu {MTU}", "        - ip addr add 10.2.5.10/24 dev eth1", "        - ip route replace default via 10.2.5.1"]
 
 
-def write(path, what, fabric_lines):
-    out = [HEADER.format(what=what), "name: yacm", "mgmt:", "  network: yacm-mgmt", f"  ipv4-subnet: {MGMT}.0/24", "topology:"]
-    out += fabric_lines["kinds"]
+def write(path, fabric_lines):
+    out = [HEADER, "name: yacm", "mgmt:", "  network: yacm-mgmt", f"  ipv4-subnet: {MGMT}.0/24", "topology:"]
     out.append("  nodes:")
     for name, (roles, mgmt, addrs, routes) in LINUX.items():
         out += linux_node(name, roles, mgmt, addrs, routes)
@@ -115,15 +109,7 @@ def write(path, what, fabric_lines):
         f.write("\n".join(out) + "\n")
 
 
-ceos = {
-    "kinds": ["  kinds:", "    arista_ceos:", "      image: ${CEOS_IMAGE:=ceos:4.36.3M}"],
-    "nodes": [],
-}
-for name in FABRIC:
-    ceos["nodes"] += [f"    {name}:", "      kind: arista_ceos", f"      startup-config: cfg/{name}.partial.cfg"]
-write("yacm.clab.yml", "Arista cEOS fabric", ceos)
-
-lin = {"kinds": [], "nodes": []}
+lin = {"nodes": []}
 for name, (lo, ifs) in FABRIC.items():
     lin["nodes"] += [f"    {name}:", "      kind: linux", "      image: yacm-lab-linux:latest", "      network-mode: none",
                      "      env: { ROLES: \"router\" }",
@@ -132,5 +118,5 @@ for name, (lo, ifs) in FABRIC.items():
     lin["nodes"] += [f"        - ip link set dev eth{n} mtu {MTU}" for n, _, _ in ifs]
     lin["nodes"] += [f"        - ip addr add {a} dev eth{n}" for n, a, _ in ifs]
     lin["nodes"] += [f"        - ip route replace {r}" for r in LINUX_FABRIC_ROUTES[name]]
-write("yacm-linux.clab.yml", "Linux routers instead of cEOS", lin)
-print("wrote yacm.clab.yml and yacm-linux.clab.yml")
+write("yacm.clab.yml", lin)
+print("wrote yacm.clab.yml")

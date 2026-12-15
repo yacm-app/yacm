@@ -69,8 +69,8 @@ jump host and an outbound SOCKS proxy. The importers are tested against
 sample configurations whose passwords were encrypted with the original programs' published methods
 (`internal/importer/testdata`).
 
-The test lab in `testlab/` (containerlab: two jump host chains, an Arista
-cEOS fabric, Linux servers and the demo device) runs end-to-end tests of
+The test lab in `testlab/` (containerlab: two jump host chains, a fabric of
+Linux routers, Linux servers and the demo device) runs end-to-end tests of
 jump chains, telnet through jump hosts, file transfer, tunnels, proxies and
 file servers: `make -C testlab/clab e2e`.
 

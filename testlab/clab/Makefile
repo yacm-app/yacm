@@ -1,23 +1,18 @@
-# YACM test lab: containerlab topology with jump hosts, an Arista cEOS
-# fabric and end points, and the end-to-end tests that run against it.
+# YACM test lab: containerlab topology with jump hosts, a fabric of Linux
+# routers and end points, and the end-to-end tests that run against it.
 #
 #   make e2e            build, start the lab, run the tests, stop the lab
 #   make up / down      start or stop the lab (to click through it in YACM)
 #   make lab-file       write testlab.yacm, the sessions for clicking through it
 #   make test           run the tests against a running lab
-#   FABRIC=linux        Linux routers instead of cEOS (no cEOS image needed)
-#   CEOS_IMAGE=ceos:x   another cEOS image (default ceos:4.36.3M)
 #   TESTS=TestLabTunnels only the tests matching this pattern
 
-FABRIC ?= ceos
-TOPO := $(if $(filter linux,$(FABRIC)),yacm-linux.clab.yml,yacm.clab.yml)
+TOPO := yacm.clab.yml
 ROOT := $(abspath ../..)
 WORK := .work
 GO ?= go
 CLAB ?= containerlab
 TESTS ?= TestLab
-export CEOS_IMAGE ?= ceos:4.36.3M
-export YACM_LAB_FABRIC := $(FABRIC)
 export YACM_LAB_KEY := $(abspath $(WORK)/id_ed25519)
 
 .PHONY: e2e image prepare up wait test logs down lab-file topology frontend
@@ -44,13 +39,13 @@ prepare: frontend
 frontend:
 	@[ -d $(ROOT)/frontend/dist ] || (cd $(ROOT)/frontend && npm ci && npm run build)
 
-# A cEOS node now and then misses containerlab's post-deploy timeout on a
-# busy computer: one more try from scratch before giving up.
+# A node now and then misses containerlab's post-deploy timeout on a busy
+# computer: one more try from scratch before giving up.
 up: image prepare
-	set -o pipefail; ( { $(CLAB) deploy -t $(TOPO) --reconfigure || { echo "deploy failed, trying once more"; $(CLAB) destroy -t $(TOPO) --cleanup; $(CLAB) deploy -t $(TOPO) --reconfigure; }; } && ./wait-ready.sh $(FABRIC) ) 2>&1 | tee $(WORK)/up.log
+	set -o pipefail; ( { $(CLAB) deploy -t $(TOPO) --reconfigure || { echo "deploy failed, trying once more"; $(CLAB) destroy -t $(TOPO) --cleanup; $(CLAB) deploy -t $(TOPO) --reconfigure; }; } && ./wait-ready.sh ) 2>&1 | tee $(WORK)/up.log
 
 wait:
-	./wait-ready.sh $(FABRIC)
+	./wait-ready.sh
 
 test:
 	cd $(ROOT) && $(GO) test -tags clab -count=1 -timeout 30m -v -run '$(TESTS)' ./core 2>&1 | tee testlab/clab/$(WORK)/e2e.log; exit $${PIPESTATUS[0]}

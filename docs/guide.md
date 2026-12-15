@@ -30,8 +30,10 @@ later* starts without a vault; YACM then asks for passwords when connecting.
 On Windows and macOS the vault can also open with **Windows Hello** or
 **Touch ID** (Settings > Security > *Unlock the vault with Windows Hello*).
 Windows (encrypted for your user with DPAPI) or the Mac's keychain keeps the
-vault key on this computer, and Hello or Touch ID confirms each unlock; at
-start YACM asks by itself, after the auto-lock on a click. The master
+vault key on this computer, and Hello or Touch ID confirms each unlock. YACM
+asks by itself at start and when you click the lock to unlock; after you
+lock it, or after the auto-lock, it asks only when you click *Unlock with
+Windows Hello*. The master
 password keeps working. After a new master password, Hello or Touch ID needs
 the new password once on each computer. If YACM closed while it waited for
 Hello or Touch ID, the next start does not ask by itself: type the master

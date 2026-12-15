@@ -97,10 +97,19 @@ func TestModern(t *testing.T) {
 		`{"jsonrpc":"2.0","id":"d","method":"server/discover","params":{`+meta+`}}`,
 		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{`+meta+`,"name":"echo","arguments":{"text":"bad"}}}`,
 		`{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"1900-01-01"}}}`,
+		`{"jsonrpc":"2.0","id":3,"method":"tools/list","params":{`+meta+`}}`,
 	)
 	d := res[0]["result"].(map[string]any)
 	if d["resultType"] != "complete" || d["supportedVersions"].([]any)[0] != "2026-07-28" {
 		t.Errorf("discover %v", d)
+	}
+	// Caching hints are required on discover and list results (Codex
+	// refuses a discover result without them).
+	l := res[3]["result"].(map[string]any)
+	for _, r := range []map[string]any{d, l} {
+		if r["ttlMs"] != float64(0) || r["cacheScope"] != "private" {
+			t.Errorf("caching hints %v", r)
+		}
 	}
 	c := res[1]["result"].(map[string]any)
 	if c["resultType"] != "complete" || c["isError"] != true || h.last.Name != "modern" {
