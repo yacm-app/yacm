@@ -261,13 +261,22 @@ func (s *server) ard() bool {
 	return s.gotUser == s.ardUser && s.gotPass == s.password
 }
 
-// readSetup reads SetPixelFormat, SetEncodings and the first request.
+// readSetup reads SetPixelFormat, SetEncodings and the first request. A
+// client that gave up right after the login (it refused the certificate,
+// say) closed the connection instead: there is nothing to check then, and
+// the test looks at the client's error.
 func (s *server) readSetup() {
-	pf := s.recv(20)
+	pf := make([]byte, 20)
+	if _, err := io.ReadFull(s.nc, pf); err != nil {
+		return
+	}
 	if pf[0] != 0 || pf[4] != 32 || pf[7] != 1 {
 		s.t.Errorf("pixel format %v", pf)
 	}
-	hdr := s.recv(4)
+	hdr := make([]byte, 4)
+	if _, err := io.ReadFull(s.nc, hdr); err != nil {
+		return
+	}
 	if hdr[0] != 2 {
 		s.t.Errorf("set encodings: %v", hdr)
 	}
