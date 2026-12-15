@@ -798,6 +798,7 @@ table.rules.tunnels input[type=number] { width: 100%; }
 .ai-chip { border: 1px solid var(--line); border-radius: 999px; background: none; color: var(--text); padding: 3px 10px; font-size: 13px; cursor: pointer; text-align: left; }
 .ai-chip:hover { border-color: var(--accent); }
 .ai-msg { font-size: 13.5px; line-height: 1.5; overflow-wrap: anywhere; }
+.ai-report-text { width: 100%; box-sizing: border-box; margin-top: 8px; font: inherit; font-size: 13px; }
 .ai-msg.user { align-self: flex-end; max-width: 88%; white-space: pre-wrap; background: color-mix(in srgb, var(--accent) 16%, var(--bg-raised)); border-radius: var(--radius-m); padding: 6px 10px; }
 .ai-msg.err { color: var(--danger); white-space: pre-wrap; }
 .ai-msg p { margin: 0 0 8px; }

@@ -11,7 +11,7 @@
 // the user looks at, and Open as tab moves one into a tab beside the
 // session.
 import { api, on, state, saveSettings, runtime } from './api.js';
-import { h, toast, errMsg, KEY, contextMenu, confirmDialog } from './ui.js';
+import { h, toast, errMsg, KEY, contextMenu, confirmDialog, openDialog } from './ui.js';
 import { aiHooks, tabById, tabName, activate, activeTerminal, startHostedAgent, stopHosted, tabFromHosted } from './terms.js';
 import { openSettings } from './settings.js';
 import { addActivity } from './activity.js';
@@ -22,8 +22,8 @@ const KINDS = { anthropic: 'Anthropic', openai: 'OpenAI', compatible: 'OpenAI-co
 export const providerName = p => p.name || KINDS[p.kind] || p.kind;
 const EXAMPLES = ['What does this output tell us?', 'Check the interfaces for errors', 'Why is the BGP neighbour not up?'];
 
-/** @typedef {{ role: string, text?: string, callId?: string, name?: string, status?: string, commands?: string[], detail?: string, el?: HTMLElement, dirty?: boolean }} Item */
-/** @type {Map<string, { items: Item[], busy: boolean, opened: boolean, draft: string, provider: string, model: string }>} */
+/** @typedef {{ role: string, text?: string, callId?: string, name?: string, status?: string, commands?: string[], detail?: string, el?: HTMLElement, dirty?: boolean, model?: string }} Item */
+/** @type {Map<string, { items: Item[], busy: boolean, opened: boolean, draft: string, provider: string, model: string, sentWith: string }>} */
 const chats = new Map();
 /** @typedef {{ id: string, kind: string, name?: string, url?: string, models?: string[] }} Provider */
 /** @type {{ providers: Provider[], keys: Record<string, boolean>, provider: string, model: string, ready: boolean, vaultLocked: boolean } | null} */
@@ -68,7 +68,7 @@ const isAgent = t => !!(t?.agent || t?.node?.agent);
 
 function chatFor(id) {
   let c = chats.get(id);
-  if (!c) { c = { items: [], busy: false, opened: false, draft: '', provider: '', model: '' }; chats.set(id, c); }
+  if (!c) { c = { items: [], busy: false, opened: false, draft: '', provider: '', model: '', sentWith: '' }; chats.set(id, c); }
   return c;
 }
 
@@ -110,6 +110,7 @@ export function initAI() {
       { label: 'Copy', action: () => runtime.copy(sel), disabled: !sel.trim() },
       ...(pre ? [{ label: 'Copy code', action: () => runtime.copy(pre.textContent || '') }] : []),
       ...(msg ? [{ label: 'Copy message', action: () => runtime.copy(msg.innerText.trim()) }] : []),
+      ...(msg?.classList.contains('bot') ? [{ label: 'Report this reply…', action: () => reportReply(msg) }] : []),
     ]);
   });
   input = /** @type {HTMLTextAreaElement} */ (h('textarea', { rows: 3, spellcheck: true, 'aria-label': 'Message to the AI', placeholder: 'Ask about this session. Enter sends, Shift+Enter starts a new line.' }));
@@ -570,7 +571,7 @@ function event(ev) {
   switch (ev.kind) {
     case 'text': {
       let last = c.items[c.items.length - 1];
-      if (!last || last.role !== 'bot') { last = { role: 'bot', text: '' }; add(ev.tabId, c, last); }
+      if (!last || last.role !== 'bot') { last = { role: 'bot', text: '', model: c.sentWith || '' }; add(ev.tabId, c, last); }
       last.text += ev.text;
       later(ev.tabId, last);
       break;
@@ -620,6 +621,7 @@ async function send() {
     input.value = c.draft = '';
     paintFoot();
     const ch = choice(c);
+    c.sentWith = ch ? `${providerName(ch.p)} · ${ch.model}` : '';
     await api.AIChatSend(id, text, ch?.p.id || '', ch?.model || '');
   } catch (e) {
     c.busy = false;
@@ -627,6 +629,55 @@ async function send() {
     paintFoot();
   }
 }
+
+// REPORT_TO takes reports of harmful or inappropriate AI replies (the
+// Microsoft Store asks apps with generative AI for a way to report them).
+// By email, not a public issue: a reply can quote what a device printed.
+export const REPORT_TO = 'support@yacm.app';
+
+// reportReply opens an email to the YACM authors with a chat reply, which
+// the user can edit first. The reply was written by the user's own AI
+// provider; YACM passes it on only when the user sends the email.
+async function reportReply(el) {
+  const it = [...chats.values()].flatMap(c => c.items).find(x => x.el === el);
+  const reply = (it?.text || el.innerText || '').trim();
+  const start = await api.GetStartInfo().catch(() => null);
+  const text = h('textarea', { class: 'ai-report-text', rows: 10, spellcheck: false, 'aria-label': 'The report' });
+  text.value = [
+    'What is wrong with this reply:',
+    '',
+    '',
+    `Model: ${it?.model || 'unknown'}`,
+    `YACM: ${start?.version || ''}`,
+    '',
+    'The reply:',
+    reply.length > 1500 ? `${reply.slice(0, 1500)}\n[…]` : reply,
+  ].join('\n');
+  // Mail programs take links of about 2000 characters; Copy has it all.
+  const mail = () => {
+    const link = b => `mailto:${REPORT_TO}?subject=${enc('YACM AI reply report')}&body=${enc(b)}`;
+    let body = text.value;
+    while (body && link(body).length > 1900) body = `${body.slice(0, Math.floor(body.length * 0.9)).trimEnd()}\n[…]`;
+    return link(body);
+  };
+  openDialog({
+    title: 'Report this reply',
+    medium: true,
+    initialFocus: text,
+    body: h('div', {},
+      h('p', { text: `Tell the YACM authors about a harmful or inappropriate AI reply. This opens an email to ${REPORT_TO} with the text below; nothing is sent until you send it. Remove anything from your devices you do not want to share.` }),
+      text),
+    buttons: [
+      { label: 'Cancel' },
+      { label: 'Copy', onClick: () => { runtime.copy(`${REPORT_TO}\n\n${text.value}`); toast(`Copied. Send it to ${REPORT_TO}.`); } },
+      { label: 'Open email', kind: 'primary', default: true, onClick: () => { runtime.openURL(mail()); } },
+    ],
+  });
+}
+
+// enc encodes for a mailto link that Wails lets through: it refuses
+// ! ' ( ) * ~ even inside a query.
+const enc = s => encodeURIComponent(s).replace(/[!'()*~]/g, c => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
 
 async function newChat() {
   if (!shownId) return;
