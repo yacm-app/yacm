@@ -796,7 +796,6 @@ table.rules.tunnels input[type=number] { width: 100%; }
 .ai-model:hover, .ai-model:focus-visible { color: var(--text); border-color: var(--line); outline: none; }
 .ai-seg { display: inline-flex; border: 1px solid var(--line); border-radius: var(--radius-s); overflow: hidden; flex: none; }
 .ai-seg button { background: none; border: 0; padding: 2px 10px; font: inherit; font-size: 12.5px; color: var(--muted); cursor: pointer; }
-.ai-seg button + button { border-left: 1px solid var(--line); }
 .ai-seg button.on { background: var(--bg-hover); color: var(--text); font-weight: 600; }
 .ai-data { font-size: 11.5px; color: var(--muted); line-height: 1.35; }
 .ai-foot[hidden], .ai-log[hidden] { display: none; }
@@ -828,10 +827,22 @@ table.rules.tunnels input[type=number] { width: 100%; }
 .ai-agent .pill { text-align: center; }
 .ai-agent input { background-color: var(--bg-input); border: 1px solid var(--line); border-radius: var(--radius-s); padding: 4px 8px; min-width: 0; font-size: 12.5px; }
 .ai-agent-get { font-size: 13px; }
-/* An AI agent running in the AI panel. */
-.ai-agent-term { position: relative; flex: 1; min-height: 0; margin: 0 8px; }
-.ai-agent-term[hidden] { display: none; }
+/* AI agents running in the AI panel: one terminal each, one shown. */
+.ai-agent-area { position: relative; flex: 1; min-height: 0; margin: 0 8px; }
+.ai-agent-area[hidden], .ai-agent-term[hidden] { display: none; }
+.ai-agent-term { position: absolute; inset: 0; }
 .ai-agent-term .term { position: absolute; inset: 0; }
 .ai-agent-term .pane-label { display: none; }
+/* The header's tabs: Chat, each agent with × to stop it, and +. */
+.ai-seg { flex: 0 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.ai-seg > * + * { border-left: 1px solid var(--line); }
+.ai-seg button { white-space: nowrap; }
+.ai-run { display: inline-flex; align-items: stretch; flex: none; }
+.ai-run.on { background: var(--bg-hover); }
+.ai-run button.on { background: none; }
+.ai-run .ai-x { padding: 2px 7px 2px 0; color: var(--muted); font-size: 13px; line-height: 1; }
+.ai-run .ai-x:hover { color: var(--text); }
+.ai-seg button.ended { color: var(--muted); font-style: italic; }
+.ai-seg .ai-add { font-weight: 600; }
 .ai-foot-row .ai-grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .ai-seg button.running::after { content: ''; display: inline-block; width: 6px; height: 6px; margin-left: 6px; border-radius: 50%; background: var(--ok); vertical-align: middle; }

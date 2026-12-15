@@ -2487,7 +2487,7 @@ test('AI agent: Claude Code runs in the AI panel, with the AI connector, follows
   // The Agent side: Codex is not installed, Claude Code starts with a model.
   await page.locator('#ai-panel').getByRole('tab', { name: 'Agent' }).click();
   const box = page.locator('#ai-panel .ai-agents-box');
-  await expect(box.locator('.ai-agent-row')).toHaveCount(2);
+  await expect(box.locator('.ai-agent-row')).toHaveCount(3);
   await expect(box.locator('.ai-agent-row').nth(1)).toContainText('Get it');
   await box.getByRole('radio').nth(1).check();
   await expect(page.locator('#ai-panel').getByRole('button', { name: 'Start', exact: true })).toBeDisabled();
@@ -2512,7 +2512,9 @@ test('AI agent: Claude Code runs in the AI panel, with the AI connector, follows
   await expect(page.locator('.tab', { hasText: 'Claude Code' })).toHaveCount(0);
   await expect(page.locator('#terms')).not.toHaveClass(/split/);
   await expect(panel.locator('.ai-agent-pick')).toHaveText('Claude Code · sonnet');
-  await expect(panel.getByRole('tab', { name: 'Agent' })).toHaveClass(/running/);
+  // The agent is a tab in the panel's header, with a dot while it runs.
+  await expect(panel.getByRole('tab', { name: 'Claude Code' })).toHaveClass(/running/);
+  await expect(panel.getByRole('tab', { name: '+', exact: true })).toBeVisible();
   await page.evaluate(id => window.__emit('tab:status', { tabId: id, state: 'connected' }), agentId);
   await page.evaluate(id => window.__emit('tab:data', { tabId: id, data: btoa('Claude Code is ready') }), agentId);
   await expect(term).toContainText('Claude Code is ready');
@@ -2526,7 +2528,7 @@ test('AI agent: Claude Code runs in the AI panel, with the AI connector, follows
   // Chat and back, or closing the panel: the agent keeps running.
   await panel.getByRole('tab', { name: 'Chat' }).click();
   await expect(term).toBeHidden();
-  await panel.getByRole('tab', { name: 'Agent' }).click();
+  await panel.getByRole('tab', { name: 'Claude Code' }).click();
   await expect(term).toContainText('Claude Code is ready');
   await panel.getByRole('button', { name: 'Close the AI panel' }).click();
   await page.locator('#btn-ai').click();
@@ -2563,13 +2565,40 @@ test('AI agent: Claude Code runs in the AI panel, with the AI connector, follows
   await expect.poll(() => page.evaluate(() => window.__clipboard)).toBe('copied by the agent');
   await page.evaluate(id => window.__emit('tab:data', { tabId: id, data: btoa('\x1b[?1000l\x1b[?1002l\x1b[?1006l') }), agentId);
 
+  // A second agent beside it: + starts Gemini CLI in its own tab; Claude
+  // Code keeps running, and the list shows it runs (Show, not Start).
+  await panel.getByRole('tab', { name: '+', exact: true }).click();
+  await expect(box.locator('.ai-agent-row').nth(0)).toContainText('running');
+  await box.getByRole('radio').nth(0).check();
+  await expect(panel.getByRole('button', { name: 'Show', exact: true })).toBeVisible();
+  await box.getByRole('radio').nth(2).check();
+  await panel.getByRole('button', { name: 'Start', exact: true }).click();
+  await page.locator('.dialog, dialog').filter({ hasText: 'Send session output to Google?' }).getByRole('button', { name: 'Continue' }).click();
+  await expect.poll(async () => (await calls(page, 'Connect')).length).toBe(3);
+  const geminiId = (await calls(page, 'Connect')).at(-1).args[0].tabId;
+  expect((await calls(page, 'Connect')).at(-1).args[0].agent).toBe('gemini');
+  await page.evaluate(id => window.__emit('tab:data', { tabId: id, data: btoa('Gemini is ready') }), geminiId);
+  const geminiTerm = panel.locator('.ai-agent-term:not([hidden]) .term');
+  await expect(geminiTerm).toContainText('Gemini is ready');
+  await expect(term.first()).toBeHidden();
+  await panel.getByRole('tab', { name: 'Claude Code' }).click();
+  await expect(panel.locator('.ai-agent-term:not([hidden]) .term')).toContainText('Claude Code is ready');
+  await expect(panel.locator('.ai-agent-pick')).toHaveText('Claude Code · sonnet');
+  // × on Gemini's tab stops it, after asking; Claude Code stays.
+  await panel.getByRole('button', { name: 'Stop Gemini CLI' }).click();
+  await page.locator('.dialog, dialog').filter({ hasText: 'Stop Gemini CLI?' }).getByRole('button', { name: 'Stop' }).click();
+  await expect(panel.getByRole('tab', { name: 'Gemini CLI' })).toHaveCount(0);
+  expect((await calls(page, 'CloseTab')).map(c => c.args[0])).toEqual([geminiId]);
+  await expect(panel.locator('.ai-agent-term:not([hidden]) .term')).toContainText('Claude Code is ready');
+
   // When its program ends: Restart starts it again.
   await page.evaluate(id => window.__emit('tab:status', { tabId: id, state: 'closed', message: 'the program ended' }), agentId);
   await expect(panel.locator('.ai-agent-pick')).toHaveText('Claude Code ended');
   await expect(panel.locator('.ai-data').last()).toHaveText('The program ended.');
+  await expect(panel.getByRole('tab', { name: 'Claude Code' })).toHaveClass(/ended/);
   await panel.getByRole('button', { name: 'Restart' }).click();
-  await expect.poll(async () => (await calls(page, 'Connect')).length).toBe(3);
-  expect((await calls(page, 'CloseTab')).map(c => c.args[0])).toEqual([agentId]);
+  await expect.poll(async () => (await calls(page, 'Connect')).length).toBe(4);
+  expect((await calls(page, 'CloseTab')).map(c => c.args[0])).toEqual([geminiId, agentId]);
   const againId = (await calls(page, 'Connect')).at(-1).args[0].tabId;
   await expect(panel.locator('.ai-agent-pick')).toHaveText('Claude Code · sonnet');
 
@@ -2578,8 +2607,8 @@ test('AI agent: Claude Code runs in the AI panel, with the AI connector, follows
   await expect(page.locator('#ai-panel')).toBeHidden();
   await expect(page.locator('#terms')).toHaveClass(/split/);
   await expect(page.locator('.tab', { hasText: 'Claude Code' })).toBeVisible();
-  expect((await calls(page, 'Connect')).length).toBe(3);
-  expect((await calls(page, 'CloseTab')).map(c => c.args[0])).toEqual([agentId]);
+  expect((await calls(page, 'Connect')).length).toBe(4);
+  expect((await calls(page, 'CloseTab')).map(c => c.args[0])).toEqual([geminiId, agentId]);
   expect((await calls(page, 'AIFocus')).map(c => c.args[0])).toEqual([tabId]);
   // The agent's tab menu has no Open beside of its own.
   await page.locator('.tab', { hasText: 'Claude Code' }).click({ button: 'right' });
@@ -2589,14 +2618,16 @@ test('AI agent: Claude Code runs in the AI panel, with the AI connector, follows
   // Stop ends it, after asking.
   await page.locator('.tab', { hasText: 'core-sw1' }).click();
   await page.locator('#btn-ai').click();
+  await panel.getByRole('tab', { name: '+ Agent' }).click();
+  await box.getByRole('radio').nth(0).check();
   await expect(panel.getByRole('button', { name: 'Start', exact: true })).toBeEnabled();
   await panel.getByRole('button', { name: 'Start', exact: true }).click();
-  await expect.poll(async () => (await calls(page, 'Connect')).length).toBe(4);
+  await expect.poll(async () => (await calls(page, 'Connect')).length).toBe(5);
   const thirdId = (await calls(page, 'Connect')).at(-1).args[0].tabId;
-  await panel.getByRole('button', { name: 'Stop' }).click();
+  await panel.getByRole('button', { name: 'Stop', exact: true }).click();
   await page.locator('.dialog, dialog').filter({ hasText: 'Stop Claude Code?' }).getByRole('button', { name: 'Stop' }).click();
   await expect(panel.locator('.ai-agents-box')).toBeVisible();
-  expect((await calls(page, 'CloseTab')).map(c => c.args[0])).toEqual([agentId, thirdId]);
+  expect((await calls(page, 'CloseTab')).map(c => c.args[0])).toEqual([geminiId, agentId, thirdId]);
   expect(againId).not.toBe(thirdId);
 
   // Settings: where each agent is, in the AI tab.
