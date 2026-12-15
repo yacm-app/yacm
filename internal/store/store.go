@@ -271,10 +271,11 @@ const (
 )
 
 // AIProtocol tells whether AI assistants can work in a session of this
-// type at all (a text console); the setting means nothing on the others.
+// type at all (a text console, local shells included); the setting means
+// nothing on desktops and web pages.
 func AIProtocol(p Protocol) bool {
 	switch p {
-	case ProtoSSH, ProtoTelnet, ProtoSerial, ProtoIPMI:
+	case ProtoSSH, ProtoTelnet, ProtoSerial, ProtoIPMI, ProtoLocal:
 		return true
 	}
 	return false

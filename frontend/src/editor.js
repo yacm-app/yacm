@@ -131,7 +131,7 @@ function proxyFields(get, set, parentId, { group = false } = {}) {
 // ---- what AI assistants may do (a group's or a session's own) ----
 
 const AI_LABELS = { none: 'Nothing', read: 'Show commands only', approve: 'Show commands; other commands after I approve them' };
-const AI_PROTOCOLS = ['ssh', 'telnet', 'serial', 'ipmi'];
+const AI_PROTOCOLS = ['ssh', 'telnet', 'serial', 'ipmi', 'local'];
 
 // aiUsed: the setting shows once AI is in use (connector or chat), or
 // where one is set already.
@@ -572,7 +572,8 @@ export async function editSession(node, parentId = '', startSection = '', multi 
       if (s.protocol === 'telnet') out.push(h('p', { class: 'warning', text: 'Telnet is not encrypted: the password and everything you type cross the network in clear text. Use it only on isolated lab or out-of-band networks.' }));
     }
     out.push(...keepOpenFields());
-    if (ai) out.push(field('AI assistants may run', ai.sel, `In ${multi ? 'these sessions' : 'this session'}, through the AI connector, the AI chat and agents (Settings > AI). They never see passwords.${multi && multi.nodes.some(x => !AI_PROTOCOLS.includes(x.session.protocol)) ? ' Desktop, web and local sessions are left out.' : ''}`));
+    const aiLocal = multi ? multi.nodes.some(x => x.session.protocol === 'local') : s.protocol === 'local';
+    if (ai) out.push(field('AI assistants may run', ai.sel, `In ${multi ? 'these sessions' : 'this session'}, through the AI connector, the AI chat and agents (Settings > AI). They never see passwords.${aiLocal ? ` In a local session they run commands on this computer, as you.` : ''}${multi && multi.nodes.some(x => !AI_PROTOCOLS.includes(x.session.protocol)) ? ' Desktop and web sessions are left out.' : ''}`));
     return out;
   }
 

@@ -309,7 +309,7 @@ async function startAgent(agent, besideId, model = '') {
   if (chk.session && chk.access === 'none') {
     toast(`${chk.session} gives AI assistants no access, so ${chk.name} cannot work in it: AI assistants may run, in Edit > Connection or Edit group and defaults.`, 'info', 10000);
   } else if (chk.session && !chk.access) {
-    toast(`${chk.name} works on saved SSH, telnet, serial and IPMI sessions; ${chk.session} is not one.`, 'info', 8000);
+    toast(`${chk.name} works on saved terminal sessions (SSH, telnet, serial, IPMI, local); ${chk.session} is not one.`, 'info', 8000);
   }
   if ((state.settings.aiAgentModels || {})[agent] !== model) {
     const models = { ...(state.settings.aiAgentModels || {}) };

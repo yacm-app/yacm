@@ -194,6 +194,18 @@ func TestPatchAIAccess(t *testing.T) {
 	if n, _ := s.Get(loc.ID); n.AIAccess != "" {
 		t.Fatal("set on a VNC session")
 	}
+	// A local shell does: AI assistants can work in it.
+	sh, err := s.Upsert(&Node{Name: "pwsh", ParentID: g.ID, Session: &Session{Protocol: ProtoLocal, Local: &LocalOptions{Kind: "shell"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	read := AIRead
+	if _, err := s.PatchSessions([]string{sh.ID}, SessionPatch{AIAccess: &read}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if s.AIAccess(sh.ID) != AIRead {
+		t.Fatal("not set on a local session")
+	}
 	inherit := ""
 	if _, err := s.PatchSessions([]string{ids["ssh1"]}, SessionPatch{AIAccess: &inherit}, nil); err != nil {
 		t.Fatal(err)

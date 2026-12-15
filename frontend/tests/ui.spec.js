@@ -2617,6 +2617,7 @@ test('AI access: a session sets its own, or many sessions at once', async ({ pag
     { id: 's1', parentId: 'g1', name: 'core-sw1', order: 0, session: { protocol: 'ssh', host: '10.0.0.1', port: 22 } },
     { id: 's2', parentId: 'g1', name: 'core-sw2', order: 1, session: { protocol: 'ssh', host: '10.0.0.2', port: 22 } },
     { id: 'v1', parentId: 'g1', name: 'console-pc', order: 2, session: { protocol: 'vnc', host: '10.0.0.9', port: 5900 } },
+    { id: 'l1', parentId: 'g1', name: 'scripts', order: 3, session: { protocol: 'local', local: { kind: 'shell', shell: 'pwsh' } } },
   ];
   const errors = await open(page, { nodes, settings: { aiConnector: true } });
   await page.locator('#tree .row', { hasText: 'core-sw1' }).click({ button: 'right' });
@@ -2626,6 +2627,12 @@ test('AI access: a session sets its own, or many sessions at once', async ({ pag
   await sel.selectOption('none');
   await page.getByRole('button', { name: 'Save session' }).click();
   expect((await calls(page, 'SaveNode')).at(-1).args[0].aiAccess).toBe('none');
+
+  // A local shell has it too, with a word on what that means.
+  await page.locator('#tree .row', { hasText: 'scripts' }).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: /^Edit/ }).first().click();
+  await expect(page.locator('label.field', { hasText: 'AI assistants may run' })).toContainText('they run commands on this computer, as you');
+  await page.getByRole('button', { name: 'Cancel' }).click();
 
   // A desktop session has no such setting.
   await page.locator('#tree .row', { hasText: 'console-pc' }).click({ button: 'right' });
@@ -2641,7 +2648,7 @@ test('AI access: a session sets its own, or many sessions at once', async ({ pag
   await page.getByText(/Edit 3 sessions together/).click();
   const dlg = page.locator('.dialog').filter({ hasText: 'Edit 3 sessions together' });
   const many = dlg.locator('label.field', { hasText: 'AI assistants may run' });
-  await expect(many).toContainText('Desktop, web and local sessions are left out.');
+  await expect(many).toContainText('Desktop and web sessions are left out.');
   await many.locator('select').selectOption('read');
   await dlg.getByRole('button', { name: 'Save sessions' }).click();
   const sum = page.getByRole('dialog', { name: 'Change 1 setting in 3 sessions?' });

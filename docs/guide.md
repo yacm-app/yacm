@@ -592,8 +592,12 @@ by YACM.
   an assistant works in it, and you can type in it as usual.
 - Every action (listing, opening, commands with what was decided) goes into
   `mcp-audit.log` in the data folder, one JSON line each, in UTC.
-- SSH, telnet, serial and IPMI sessions only; local terminals, RDP and VNC
-  are not offered.
+- Terminal sessions only: SSH, telnet, serial, IPMI and local ones (a shell
+  on this computer, a Docker container, a Kubernetes pod); RDP, VNC and web
+  sessions are not offered. In a local session the assistant runs commands
+  on your computer, as you, so give it **Nothing** or approve each command
+  unless show commands (`Get-…`, `dir`, `hostname` …) are all you want it to
+  run there.
 - **yacm_help** searches this guide, built into YACM in the version you
   run, so an assistant can answer questions about YACM itself: where an
   option is, how to set something up, why something does not work. It

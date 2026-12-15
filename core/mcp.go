@@ -250,7 +250,7 @@ func (h *mcpTools) Call(ctx context.Context, c mcp.Client, name string, args jso
 
 // aiSession says whether the assistant can use a session at all.
 func aiSession(n *store.Node) bool {
-	// The local shell, desktops and unknown types stay out.
+	// Desktops, web pages and unknown types stay out.
 	return n != nil && !n.IsGroup && n.Session != nil && store.AIProtocol(n.Session.Protocol)
 }
 
