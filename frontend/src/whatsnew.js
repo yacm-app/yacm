@@ -8,6 +8,13 @@
 //   { version: '1.1.0', items: [['Title', 'One or two sentences.'], …] },
 export const WHATS_NEW = [
   {
+    version: '1.3.1',
+    items: [
+      ['Web pages in a tab on Windows and macOS', 'Web sessions now open in a tab on Windows (WebView2) and macOS too, as on Linux: with the session\'s own cookies, Fill login, certificates accepted once like a host key, and through jump hosts (on a Mac from macOS 14).'],
+      ['Report an AI reply', 'Right click a reply in the AI chat > Report this reply tells the YACM authors about a harmful or inappropriate one, by email that you can edit before sending.'],
+    ],
+  },
+  {
     version: '1.3.0',
     items: [
       ['AI agents beside a session', 'The AI panel runs Claude Code, Codex, Gemini CLI, GitHub Copilot CLI or Grok Build right there, next to the session, several at once, each on its own tab in the panel, with the model you choose, signed in with your own subscription. They work on the session you look at through YACM\'s AI connector, with the group\'s rules and your approval.'],

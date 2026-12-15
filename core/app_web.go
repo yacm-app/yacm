@@ -5,7 +5,7 @@ package core
 
 // Web sessions: the web page of a device (a firewall, iDRAC, a controller)
 // in a tab, shown by the system's web engine over the tab's area
-// (internal/webview, Linux for now). Each session keeps its own cookies in
+// (internal/webview). Each session keeps its own cookies in
 // web/<session> of the local data folder. Through jump hosts, the page goes
 // through a SOCKS proxy on 127.0.0.1 that YACM runs over the last jump host.
 
@@ -115,10 +115,10 @@ func (a *App) runWeb(ctx context.Context, t *tab, node *store.Node, eff *store.E
 		a.afterCommands(t)
 	}
 	if !webview.Available {
-		// Windows and macOS: the system browser opens the page.
-		msg := "opened in your browser (web pages open in a tab on Linux for now)"
+		// A build without the desktop web views: the browser opens the page.
+		msg := "opened in your browser"
 		if len(eff.Hops) > 0 {
-			msg = "opened in your browser, without the jump hosts (web pages open in a tab on Linux for now)"
+			msg = "opened in your browser, without the jump hosts"
 		}
 		if err := openInBrowser(webURL(ss)); err != nil {
 			fail(err)

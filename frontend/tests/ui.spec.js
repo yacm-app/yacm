@@ -2095,7 +2095,11 @@ test('a VNC session is set up with its own settings', async ({ page }) => {
 test('a VNC tab shows the remote desktop and sends the mouse and the keys', async ({ page }) => {
   const errors = await open(page, { nodes: [
     { id: 'v1', parentId: '', name: 'lab desktop', order: 0, session: { protocol: 'vnc', host: '10.1.1.30', port: 5900 } },
+    { id: 'v2', parentId: '', name: 'other desktop', order: 1, session: { protocol: 'vnc', host: '10.1.1.31', port: 5901 } },
   ] });
+  // The tree leaves out the usual port of the connection type.
+  await expect(page.locator('#tree .row.session', { hasText: 'lab desktop' }).locator('.host')).toHaveText('10.1.1.30');
+  await expect(page.locator('#tree .row.session', { hasText: 'other desktop' }).locator('.host')).toHaveText('10.1.1.31:5901');
   await page.locator('#tree .row.session', { hasText: 'lab desktop' }).dblclick();
   const tab = page.locator('.term.vnc-tab');
   await expect(tab).toContainText('Connecting to lab desktop');
@@ -2499,6 +2503,18 @@ test('AI chat: providers in Settings, ask beside the tab, switch the model, appr
   await bot.locator('strong').click({ button: 'right' });
   await page.getByRole('menuitem', { name: 'Copy', exact: true }).click();
   expect(await page.evaluate(() => window.__clipboard)).toMatch(/shut|down/);
+  // Report this reply: an email to the authors, which the user can edit.
+  await bot.locator('strong').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Report this reply…' }).click();
+  const report = page.locator('.dialog').filter({ hasText: 'Report this reply' });
+  await expect(report.locator('textarea')).toHaveValue(/Model: \S[\s\S]*The reply:\nThe port was \*\*shut down\*\*/);
+  await report.locator('textarea').fill('Rude (it said "fix it yourself!")\n\nThe reply:\nThe port was shut down.');
+  await report.getByRole('button', { name: 'Open email' }).click();
+  await expect(report).toBeHidden();
+  const mail = (await page.evaluate(() => window.__opened)).at(-1);
+  expect(mail).toMatch(/^mailto:support@yacm\.app\?subject=YACM%20AI%20reply%20report&body=Rude%20/);
+  expect(mail).not.toMatch(/[!'()*~ ]/);
+  expect(decodeURIComponent(mail.split('&body=')[1])).toContain('fix it yourself!');
   // Insert puts one command at the prompt (no Enter) …
   await bot.locator('.ai-code').nth(0).getByRole('button', { name: 'Insert' }).click();
   await expect.poll(async () => (await calls(page, 'Write')).map(c => c.args[1]).join('')).toContain('write memory');

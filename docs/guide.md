@@ -267,16 +267,20 @@ Hovering shows each label.
   on; YACM says which logins the server offered.
 - **Web pages**: a session of type *Web page* opens the web page of a device
   (a firewall, iDRAC or iLO, a wireless controller, MikroTik WebFig) in a
-  tab, shown by the system's web engine (on Linux for now; on Windows and
-  macOS *Open in browser* opens it in the browser). Each session keeps its
-  own cookies and logins in `web/` of the local data folder. A certificate
+  tab, shown by the system's web engine (WebKitGTK on Linux, WebView2 on
+  Windows, WebKit on macOS; *Open in browser* opens the page in your
+  browser). Each session keeps its own cookies and logins: in `web/` of the
+  local data folder on Linux and Windows, in the system's web data on
+  macOS 14 and newer (macOS 13 keeps them only while the tab is open). A certificate
   the computer does not trust is shown with its fingerprint, like a host
   key, and kept in `known_certificates` once you accept it. *Fill login*
   types the session's user name and password into the page's login form
   without submitting it; pages that ask with a browser login window get them
   directly. Through SSH jump hosts the page goes through a SOCKS proxy that
   YACM runs on 127.0.0.1 over the last jump host while the tab is open; the
-  outbound proxy works too. While a dialog or a menu of YACM is open the page
+  outbound proxy works too (on a Mac both need macOS 14 or newer). On
+  Windows one session's page is open in one tab at a time when it goes
+  through a jump host or a proxy. While a dialog or a menu of YACM is open the page
   hides, since nothing can be drawn over it.
 - **Local terminals**: a session of type *Local* opens a shell on this
   computer in a tab (PowerShell, PowerShell 7, Command Prompt, WSL or Git
@@ -531,6 +535,11 @@ part.
 - **Questions about YACM.** Ask the chat how to set something up in YACM or
   why YACM does something: it looks it up in this guide, which is built into
   YACM (*Looked in the YACM guide* in the chat).
+- **Replies are written by AI** (the model you chose, through your own key)
+  and can be wrong. Right click a reply > **Report this reply** to tell the
+  YACM authors about a harmful or inappropriate one: it opens an email to
+  support@yacm.app with the reply and the model, which you can edit before
+  you send it (**Copy** if no mail program opens).
 
 ## AI agents beside a session
 
