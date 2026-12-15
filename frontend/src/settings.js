@@ -535,13 +535,29 @@ const logoSVG = () => {
   return svg;
 };
 
+// biometricIcon is the fingerprint on the Windows Hello / Touch ID button.
+function biometricIcon() {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 16 16');
+  svg.setAttribute('aria-hidden', 'true');
+  for (const d of ['M3.2 11.2c.4-1 .6-2 .6-3.2a4.2 4.2 0 0 1 8.4 0c0 1.1-.1 2.2-.4 3.2', 'M5.6 13.4c.6-1.6 1-3.3 1-5.4a1.4 1.4 0 0 1 2.8 0c0 2.4-.4 4.4-1.2 6', 'M8 8c0 2-.3 3.6-.9 5.1M10.8 12.6c.2-.7.3-1.4.4-2.2']) {
+    const p = document.createElementNS(ns, 'path');
+    p.setAttribute('d', d);
+    svg.append(p);
+  }
+  return svg;
+}
+
 // Lock / first-run screen. Resolves when the user is through. idle: shown by
-// the auto-lock. guard: what it means for open sessions (Settings >
+// the auto-lock. ask: Windows Hello / Touch ID is asked at once (at start,
+// or when the user clicked to unlock), not after locking. guard: what it
+// means for open sessions (Settings >
 // Security): '' they stay usable without the password, 'require' only the
 // master password goes on, 'close' going on without it closes them
 // (closeSessions). Nothing behind the screen takes keys while it is shown.
-/** @param {{ idle?: boolean, guard?: string, closeSessions?: () => void }} [opts] */
-export function lockScreen({ idle = false, guard = '', closeSessions = () => {} } = {}) {
+/** @param {{ idle?: boolean, ask?: boolean, guard?: string, closeSessions?: () => void }} [opts] */
+export function lockScreen({ idle = false, ask = false, guard = '', closeSessions = () => {} } = {}) {
   return new Promise(resolve => {
     const creating = !state.vault.exists;
     if (creating) guard = '';
@@ -561,7 +577,9 @@ export function lockScreen({ idle = false, guard = '', closeSessions = () => {} 
             ? 'Saved passwords were locked after inactivity. Open sessions stay connected: lock your computer\'s screen when you leave it. Enter your master password to unlock saved passwords.'
             : 'Enter your master password to unlock saved passwords.';
     // Windows Hello / Touch ID, when it is turned on for this vault.
-    const quick = h('button', { class: 'btn', hidden: true });
+    // The ways in, one under the other and the same size: the password,
+    // Windows Hello / Touch ID, then going on without (a plain link).
+    const quick = h('button', { class: 'btn hello-btn', hidden: true });
     const actions = h('div', { class: 'actions' }, go, quick, skip);
     const el = h('div', { class: 'lock', role: 'dialog', 'aria-modal': 'true', 'aria-label': creating ? 'Create the vault' : 'YACM is locked' },
       h('h1', {}, logoSVG(), h('span', {}, 'YACM', h('small', { text: 'Yet Another Connection Manager' }))),
@@ -603,13 +621,14 @@ export function lockScreen({ idle = false, guard = '', closeSessions = () => {} 
     if (!creating) {
       api.QuickUnlockStatus().then(q => {
         if (!q?.enabled || !q.available || !el.isConnected) return;
-        quick.textContent = `Unlock with ${q.name}`;
+        quick.replaceChildren(biometricIcon(), h('span', { text: `Unlock with ${q.name}` }));
         quick.hidden = false;
         // YACM closed while it waited for the last answer: no asking at
         // once, or it could close again before the password is typed.
         if (q.interrupted) err.textContent = `YACM closed while it waited for ${q.name}. Enter the master password, or try ${q.name} again.`;
-        // At start it asks at once; after the auto-lock, on a click.
-        else if (!idle && !guard) quickUnlock();
+        // At start, or after a click on the lock to unlock, it asks at
+        // once; after locking (by hand or after inactivity), on a click.
+        else if (ask && !idle && !guard) quickUnlock();
       }).catch(() => {});
     }
     const submit = async () => {
@@ -636,7 +655,7 @@ export function lockScreen({ idle = false, guard = '', closeSessions = () => {} 
       // Asked here: a dialog would open behind this screen.
       const yes = h('button', { class: 'btn danger', text: 'Close sessions' });
       const back = h('button', { class: 'text-btn', text: 'Back' });
-      actions.replaceChildren(h('span', { class: 'hint', text: 'Close all open sessions?' }), yes, back);
+      actions.replaceChildren(h('div', { class: 'lock-confirm' }, h('span', { class: 'hint', text: 'Close all open sessions?' }), yes, back));
       yes.addEventListener('click', () => { closeSessions(); leave(); });
       back.addEventListener('click', () => { actions.replaceChildren(go, quick, skip); pw.focus(); });
       yes.focus();

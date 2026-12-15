@@ -16,5 +16,5 @@ if [ -f e2e.log ]; then
 		done
 	grep -E "^(ok|FAIL|panic)" e2e.log | tail -1 | while read -r l; do echo "::notice title=Result::$l"; done
 	# GitHub shows at most 10 notices per step: the result and a few log lines.
-	grep -E "^    lab_e2e_test.go:[0-9]+: " e2e.log | grep -v -E "needs the Arista" | head -8 | while read -r l; do echo "::notice title=Log::$l"; done
+	grep -E "^    lab_e2e_test.go:[0-9]+: " e2e.log | head -8 | while read -r l; do echo "::notice title=Log::$l"; done
 fi

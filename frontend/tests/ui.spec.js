@@ -2226,6 +2226,32 @@ test('Windows Hello canceled: the button stays and the master password unlocks',
   expect(errors).toEqual([]);
 });
 
+test('Windows Hello: locking does not ask at once, a click to unlock does', async ({ page }) => {
+  const errors = await openLocked(page, { quick: true });
+  await expect(page.locator('#tree .row').first()).toBeVisible();
+  const asked = async () => (await calls(page, 'QuickUnlockVault')).length;
+  expect(await asked()).toBe(1); // at start
+  // Locked by hand: the screen waits for a choice.
+  await page.locator('#btn-lock').click();
+  const lock = page.locator('.lock');
+  await expect(lock.getByRole('button', { name: 'Unlock with Windows Hello' })).toBeVisible();
+  await page.waitForTimeout(300);
+  expect(await asked()).toBe(1);
+  await lock.getByRole('button', { name: 'Unlock with Windows Hello' }).click();
+  await expect(lock).toHaveCount(0);
+  expect(await asked()).toBe(2);
+  // Locked, gone on without passwords, then a click on the lock to unlock:
+  // that asks at once.
+  await page.locator('#btn-lock').click();
+  await lock.getByRole('button', { name: 'Continue without passwords' }).click();
+  await expect(lock).toHaveCount(0);
+  expect(await asked()).toBe(2);
+  await page.locator('#btn-lock').click();
+  await expect.poll(asked).toBe(3);
+  await expect(lock).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
 test('Windows Hello not asked at start after YACM closed while waiting for it', async ({ page }) => {
   const errors = await openLocked(page, { quick: 'interrupted' });
   const lock = page.locator('.lock');
