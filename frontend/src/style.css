@@ -208,6 +208,12 @@ body.resizing, body.resizing * { cursor: col-resize !important; user-select: non
 .terms.split .term-body { top: 25px; left: 6px; }
 .term[data-color] { box-shadow: inset 0 2px 0 var(--tag); }
 .terms.split .term { border: 1px solid var(--line-soft); }
+/* The bars between panes in split view: drag to resize. */
+.pane-divider { position: absolute; z-index: 5; }
+.pane-divider.vertical { top: 0; bottom: 0; width: 6px; cursor: col-resize; }
+.pane-divider.horizontal { left: 0; right: 0; height: 6px; cursor: row-resize; }
+.pane-divider:hover, .pane-divider.dragging, .pane-divider:focus-visible { background: color-mix(in srgb, var(--accent) 45%, transparent); outline: none; }
+body.resizing-rows, body.resizing-rows * { cursor: row-resize !important; user-select: none !important; }
 .terms.split .term.focused { border-color: color-mix(in srgb, var(--accent) 70%, transparent); }
 .pane-label { position: absolute; top: 0; left: 0; right: 0; height: 22px; display: none; align-items: center; gap: 7px; padding: 0 8px; font-size: 12.5px; color: var(--muted); background: var(--bg-panel); border-bottom: 1px solid var(--line-soft); z-index: 4; cursor: default; }
 .terms.split .pane-label { display: flex; }

@@ -435,7 +435,9 @@ Hovering shows each label.
   first. Select text > *Save as command* keeps it.
 - **Split view**: two sessions side by side, stacked, or four in a grid. Drag
   a tab or pane title onto another pane to move or swap sessions, or use the
-  tab menu or Ctrl+Shift+Alt+arrow (⌘⌥+arrow on a Mac).
+  tab menu or Ctrl+Shift+Alt+arrow (⌘⌥+arrow on a Mac). Drag the bar between
+  panes (or use the arrow keys on it) to give one side more room; a double
+  click puts it back in the middle.
 - **Terminal colours** per session, per group and as the default, for example
   a dark red background for production. Colours the device sends and
   highlighting stay as they are.
