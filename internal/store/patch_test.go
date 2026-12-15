@@ -170,3 +170,51 @@ func TestPatchToSSHDropsLoginRules(t *testing.T) {
 		t.Fatalf("%+v", tel)
 	}
 }
+
+func TestPatchAIAccess(t *testing.T) {
+	s, ids := patchStore(t)
+	g, _ := s.Get(ids["group"])
+	g.AIAccess = AIApprove
+	if _, err := s.Upsert(g); err != nil {
+		t.Fatal(err)
+	}
+	loc, err := s.Upsert(&Node{Name: "desk", ParentID: g.ID, Session: &Session{Protocol: ProtoVNC, Host: "10.0.0.9"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	none := AINone
+	if _, err := s.PatchSessions([]string{ids["ssh1"], ids["con"], loc.ID}, SessionPatch{AIAccess: &none}, nil); err != nil {
+		t.Fatal(err)
+	}
+	// A session's own setting wins over its group's; others keep the group's.
+	if s.AIAccess(ids["ssh1"]) != AINone || s.AIAccess(ids["con"]) != AINone || s.AIAccess(ids["ssh2"]) != AIApprove {
+		t.Fatal("session setting not used")
+	}
+	// A desktop session takes no AI setting.
+	if n, _ := s.Get(loc.ID); n.AIAccess != "" {
+		t.Fatal("set on a VNC session")
+	}
+	// A local shell does: AI assistants can work in it.
+	sh, err := s.Upsert(&Node{Name: "pwsh", ParentID: g.ID, Session: &Session{Protocol: ProtoLocal, Local: &LocalOptions{Kind: "shell"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	read := AIRead
+	if _, err := s.PatchSessions([]string{sh.ID}, SessionPatch{AIAccess: &read}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if s.AIAccess(sh.ID) != AIRead {
+		t.Fatal("not set on a local session")
+	}
+	inherit := ""
+	if _, err := s.PatchSessions([]string{ids["ssh1"]}, SessionPatch{AIAccess: &inherit}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if s.AIAccess(ids["ssh1"]) != AIApprove {
+		t.Fatal("back to the group's not used")
+	}
+	bad := "all"
+	if _, err := s.PatchSessions([]string{ids["ssh1"]}, SessionPatch{AIAccess: &bad}, nil); err == nil {
+		t.Fatal("unknown access accepted")
+	}
+}

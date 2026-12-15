@@ -14,7 +14,7 @@ func localOptions(ss *store.Session) localterm.Options {
 	if lo == nil {
 		return localterm.Options{Kind: localterm.KindShell}
 	}
-	return localterm.Options{Kind: lo.Kind, Shell: lo.Shell, Dir: lo.Dir, Target: lo.Target, Namespace: lo.Namespace, Container: lo.Container, Context: lo.Context, Command: lo.Command}
+	return localterm.Options{Kind: lo.Kind, Shell: lo.Shell, Dir: lo.Dir, Target: lo.Target, Namespace: lo.Namespace, Container: lo.Container, Context: lo.Context, Command: lo.Command, Args: lo.Args}
 }
 
 // localTarget names what a local session runs, for log file names, the

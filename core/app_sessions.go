@@ -83,6 +83,10 @@ type ConnectRequest struct {
 	ApproveBefore bool `json:"approveBefore"`
 	// Quick connect (unsaved): "ssh://user@host:port", "telnet://host", "serial://COM3?baud=9600"
 	Quick string `json:"quick"`
+	// Agent starts an AI agent ("claude", "codex" …) in a local tab.
+	Agent string `json:"agent,omitempty"`
+	// AgentModel is the model the agent starts with ("" = its default).
+	AgentModel string `json:"agentModel,omitempty"`
 	// Ticket is the change/ticket number for {ticket} in the log file name
 	// (a reconnect keeps the one given before).
 	Ticket string `json:"ticket"`
@@ -158,6 +162,10 @@ func (a *App) Connect(req ConnectRequest) (string, error) {
 				node = fresh
 			}
 		}
+	} else if req.Agent != "" {
+		if node, err = a.agentNode(req.Agent, req.AgentModel); err != nil {
+			return "", err
+		}
 	} else if req.Quick != "" {
 		node, err = parseQuick(req.Quick)
 		if err != nil {
@@ -193,6 +201,7 @@ func (a *App) Connect(req ConnectRequest) (string, error) {
 	}
 	a.tabs[t.id] = t
 	a.tabsMu.Unlock()
+	t.chat = a.chatTap(t.id)
 	go a.run(ctx, t, req.ApproveBefore)
 	return t.id, nil
 }
@@ -494,7 +503,7 @@ func (a *App) run(ctx context.Context, t *tab, approveBefore bool) {
 				a.emit("tab:data", map[string]string{"tabId": t.id, "data": base64.StdEncoding.EncodeToString(chunk)})
 			}
 			t.mu.Lock()
-			eng, lf, ai := t.engine, t.logF, t.ai
+			eng, lf, ai, ch := t.engine, t.logF, t.ai, t.chat
 			t.watch.output(chunk, time.Now())
 			var plain []byte
 			if lf != nil {
@@ -515,6 +524,9 @@ func (a *App) run(ctx context.Context, t *tab, approveBefore bool) {
 			}
 			if ai != nil {
 				ai.feed(chunk)
+			}
+			if ch != nil {
+				ch.feed(chunk)
 			}
 		}
 		if rerr != nil {
@@ -1041,6 +1053,7 @@ func (a *App) CloseTab(tabID string) {
 	}
 	t.stopWaiting()
 	a.closeConn(t, false)
+	a.chatClosed(tabID)
 	a.tabsMu.Lock()
 	delete(a.tabs, tabID)
 	a.tabsMu.Unlock()

@@ -79,11 +79,11 @@ type Node struct {
 	// NetBox ties a group to the NetBox query its sessions came from, so it
 	// can be synchronised (groups only; changed through SetNetBoxLink).
 	NetBox *NetBoxLink `json:"netbox,omitempty"`
-	// AIAccess is what an AI assistant (the MCP connector) may do in the
-	// sessions of a group: "" inherits from the parent, "none", "read"
-	// (show commands from a list) or "approve" (other commands after you
-	// approve them). The top inherits "none". Never set from someone
-	// else's file.
+	// AIAccess is what an AI assistant (the MCP connector, the chat, an
+	// agent) may do in a session, or in the sessions of a group: ""
+	// inherits from the parent, "none", "read" (show commands from a list)
+	// or "approve" (other commands after you approve them). The top
+	// inherits "none". Never set from someone else's file.
 	AIAccess string    `json:"aiAccess,omitempty"`
 	Updated  time.Time `json:"updated"`
 	// Library is set (at run time only) on nodes that come from a team
@@ -340,6 +340,9 @@ type LocalOptions struct {
 	Context   string `json:"context,omitempty"`   // docker or kubectl context
 	// Command runs in the container; "" = sh.
 	Command string `json:"command,omitempty"`
+	// Args follow a program given by its path: only AI agent tabs have
+	// them, never stored.
+	Args []string `json:"-"`
 
 	// Extra keeps members written by a newer YACM (see internal/jsonx).
 	Extra jsonx.Unknown `json:"-"`
@@ -528,6 +531,20 @@ func ValidTermColor(c string) bool {
 }
 
 // Settings are application-wide preferences.
+// AIProvider is an AI service the chat can use, with the models offered in
+// the chat. Its API key is in the vault under "aichat-key:" + ID.
+type AIProvider struct {
+	ID   string `json:"id"`
+	Kind string `json:"kind"` // anthropic, openai or compatible
+	Name string `json:"name,omitempty"`
+	// URL of the API: needed for compatible, replaces the provider's own
+	// for the others.
+	URL    string   `json:"url,omitempty"`
+	Models []string `json:"models,omitempty"`
+	// Extra keeps members written by a newer YACM (see internal/jsonx).
+	Extra jsonx.Unknown `json:"-"`
+}
+
 type Settings struct {
 	FontFamily string `json:"fontFamily"`
 	FontSize   int    `json:"fontSize"`
@@ -558,6 +575,21 @@ type Settings struct {
 	// AIConnector lets AI assistants connect through "yacm mcp" (the MCP
 	// connector). Off by default.
 	AIConnector bool `json:"aiConnector,omitempty"`
+	// The AI chat beside a tab: the providers set up, and the provider
+	// (its ID) and model a new chat starts with. API keys are in the vault.
+	AIProviders    []AIProvider `json:"aiProviders,omitempty"`
+	AIChatProvider string       `json:"aiChatProvider,omitempty"`
+	AIChatModel    string       `json:"aiChatModel,omitempty"`
+	// AIAgentPaths are where AI agent programs are, by agent ("claude",
+	// "codex" …), when YACM does not find them by itself.
+	AIAgentPaths map[string]string `json:"aiAgentPaths,omitempty"`
+	// AIAgentModels is the model each agent last started with ("" or
+	// missing: the agent's own default).
+	AIAgentModels map[string]string `json:"aiAgentModels,omitempty"`
+	// AIAcknowledged are the AI services (chat provider IDs, "agent:claude"
+	// …) the user was told about, before their first use, that session
+	// output goes to them.
+	AIAcknowledged []string `json:"aiAcknowledged,omitempty"`
 	// HostnameRename: when the device prompt shows a hostname different
 	// from the session name: "ask" (default), "always" rename, or "off".
 	HostnameRename string `json:"hostnameRename,omitempty"`
@@ -605,6 +637,7 @@ type Settings struct {
 	LockSessions string `json:"lockSessions,omitempty"`
 
 	SidebarWidth   int             `json:"sidebarWidth,omitempty"`
+	AIChatWidth    int             `json:"aiChatWidth,omitempty"`   // the AI chat beside the tabs
 	SidebarHidden  bool            `json:"sidebarHidden,omitempty"` // session list folded away (the Sessions icon)
 	PasteDelay     int             `json:"pasteDelay"`              // ms between lines of a multi-line paste
 	Highlight      bool            `json:"highlight"`

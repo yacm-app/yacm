@@ -120,3 +120,57 @@ func TestModern(t *testing.T) {
 		t.Errorf("version error %v", e)
 	}
 }
+
+type docs struct{ echo }
+
+func (docs) Resources() []Resource {
+	return []Resource{{URI: "yacm://docs/guide", Name: "guide", MimeType: "text/markdown"}}
+}
+
+func (docs) ReadResource(uri string) (string, bool) {
+	return "# Guide", uri == "yacm://docs/guide"
+}
+
+func TestResources(t *testing.T) {
+	// A handler without documents offers none.
+	res := run(t, &echo{},
+		`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"c","version":"1"}}}`,
+		`{"jsonrpc":"2.0","id":2,"method":"resources/list"}`,
+		`{"jsonrpc":"2.0","id":3,"method":"resources/read","params":{"uri":"yacm://docs/guide"}}`,
+	)
+	if caps := res[0]["result"].(map[string]any)["capabilities"].(map[string]any); caps["resources"] != nil {
+		t.Errorf("capabilities %v", caps)
+	}
+	if l := res[1]["result"].(map[string]any)["resources"].([]any); len(l) != 0 {
+		t.Errorf("list %v", l)
+	}
+	if e := res[2]["error"].(map[string]any); e["code"].(float64) != codeNotFound {
+		t.Errorf("read %v", e)
+	}
+
+	meta := `"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientInfo":{"name":"modern","version":"2"},"io.modelcontextprotocol/clientCapabilities":{}}`
+	res = run(t, &docs{},
+		`{"jsonrpc":"2.0","id":"d","method":"server/discover","params":{`+meta+`}}`,
+		`{"jsonrpc":"2.0","id":1,"method":"resources/list","params":{`+meta+`}}`,
+		`{"jsonrpc":"2.0","id":2,"method":"resources/read","params":{`+meta+`,"uri":"yacm://docs/guide"}}`,
+		`{"jsonrpc":"2.0","id":3,"method":"resources/read","params":{`+meta+`,"uri":"yacm://docs/none"}}`,
+		`{"jsonrpc":"2.0","id":4,"method":"resources/templates/list","params":{`+meta+`}}`,
+	)
+	if caps := res[0]["result"].(map[string]any)["capabilities"].(map[string]any); caps["resources"] == nil {
+		t.Errorf("capabilities %v", caps)
+	}
+	l := res[1]["result"].(map[string]any)
+	if r := l["resources"].([]any); len(r) != 1 || r[0].(map[string]any)["uri"] != "yacm://docs/guide" || l["cacheScope"] != "private" {
+		t.Errorf("list %v", l)
+	}
+	c := res[2]["result"].(map[string]any)["contents"].([]any)[0].(map[string]any)
+	if c["text"] != "# Guide" || c["mimeType"] != "text/markdown" {
+		t.Errorf("read %v", c)
+	}
+	if e := res[3]["error"].(map[string]any); e["code"].(float64) != codeNotFound {
+		t.Errorf("missing %v", e)
+	}
+	if tl := res[4]["result"].(map[string]any); tl["resourceTemplates"] == nil || tl["ttlMs"] != float64(0) {
+		t.Errorf("templates %v", tl)
+	}
+}

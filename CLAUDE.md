@@ -50,7 +50,10 @@ dependencies must be permissively licensed (`tools/licensecheck`).
   calls `core.Main`; the program is package `core` (importable, so other
   builds can start it with their own `main` and `core.Config`):
   `core/run.go` (data folder, log, Wails options), `core/version.go`
-  (`appVersion`). The methods bound to the frontend
+  (`appVersion`). `main.go` also embeds `docs/guide.md`,
+  `docs/import-export.md` and `docs/security-compliance.md` as
+  `Config.Docs` for `yacm_help` (`core/help.go`; `core/help_test.go` checks
+  the list). The methods bound to the frontend
   (`window.go.core.App`) live in `core/app*.go`: `app.go` (App, startup, lifecycle),
   `app_vault.go`, `app_tree.go` (sessions, profiles, settings),
   `app_quickunlock.go` (Windows Hello / Touch ID unlock),
@@ -64,7 +67,11 @@ dependencies must be permissively licensed (`tools/licensecheck`).
   `app_rdp.go`, `app_web.go` (web tabs: the page over the tab, TLS
   certificates, Fill login, SOCKS over jump hosts), `mcp.go` (the AI
   connector: socket, tools, approval, audit log) and `mcpbridge.go`
-  (`yacm mcp`, the stdio side); `datadir*.go`,
+  (`yacm mcp`, the stdio side), `app_aichat.go` (the AI chat beside a tab:
+  the user's API key in the vault, tool loop, Run/Skip in the chat, the same
+  audit log), `app_agents.go` (AI agents such as Claude Code in a local
+  terminal in the AI panel or a tab beside a session: finding the program, the `ai-agent` folder with
+  instructions and MCP set-up, `current_session` follows `AIFocus`); `datadir*.go`,
   `window*.go`, `nativecrash_windows*.go` (faults on threads outside Go,
   with module and stack, into crash.log), `idle.go` (anti-idle, prompt
   watcher, hostname rename),
@@ -86,7 +93,10 @@ dependencies must be permissively licensed (`tools/licensecheck`).
   `internal/importer` (SecureCRT, MobaXterm, mRemoteNG, PuTTY, Xshell, Ásbrú,
   ssh config, CSV/XLSX); `internal/exchange` (.yacm export/import);
   `internal/mcp` (MCP server over stdio framing, both protocol eras);
-  `internal/netbox`; `internal/team`; `internal/ppk`; `internal/jsonx`
+  `internal/aichat` (streaming chat with tools: Anthropic Messages and the
+  OpenAI chat completions API, which OpenAI-compatible servers speak);
+  `internal/helpdocs` (searches the guide by section and list item for
+  `yacm_help`); `internal/netbox`; `internal/team`; `internal/ppk`; `internal/jsonx`
   (keeps JSON members a type does not know); `internal/xfer` (SFTP, SCP
   client and server handler, Cisco `dir` / `show file systems` parsing, MD5
   check); `internal/fileserver` (TFTP, HTTP, SCP servers and a TFTP client);
@@ -106,7 +116,10 @@ dependencies must be permissively licensed (`tools/licensecheck`).
   Send/Get file, transfers), `servers.js` (file servers and the device
   command helper), `tunnels.js` (Tunnels dialog), `desktop.js` (VNC and RDP
   tabs), `web.js` (web tabs: toolbar, placing the page, hiding it under
-  dialogs), `activity.js` (the bar on
+  dialogs), `ai.js` (the AI panel, Ctrl+Shift+I or the AI button: Chat, and Agent
+  running an agent with its model in the panel, a terminal outside the tab
+  bar (`startHostedAgent` in terms.js; Open as tab moves it to a tab);
+  terms.js reaches it through `aiHooks`), `activity.js` (the bar on
   the left edge; new tools add an icon with `addActivity`), `picker.js`
   (session picker with search). UI names differ from the
   stored members: Tags = `clusters`, Saved commands = `macros`, Type to many

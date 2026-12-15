@@ -207,6 +207,15 @@ func (v Serial) MarshalJSON() ([]byte, error) {
 	return jsonx.Marshal(plain(v), v.Extra)
 }
 
+func (v *AIProvider) UnmarshalJSON(b []byte) error {
+	type plain AIProvider
+	return jsonx.Unmarshal(b, (*plain)(v), &v.Extra)
+}
+func (v AIProvider) MarshalJSON() ([]byte, error) {
+	type plain AIProvider
+	return jsonx.Marshal(plain(v), v.Extra)
+}
+
 func (v *Settings) UnmarshalJSON(b []byte) error {
 	type plain Settings
 	return jsonx.Unmarshal(b, (*plain)(v), &v.Extra)

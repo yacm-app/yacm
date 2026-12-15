@@ -2,8 +2,21 @@
 // Update: YACM_UPDATE_TYPES=1 go test -run TestBackendTypes .
 
 export interface Backend {
+  AIAgentCheck(a1: string, a2: string): Promise<any>;
+  AIAgents(): Promise<any[]>;
+  AIChatApprove(a1: string, a2: string, a3: boolean): Promise<void>;
+  AIChatInfo(): Promise<any>;
+  AIChatInsert(a1: string, a2: string): Promise<any>;
+  AIChatModels(a1: string, a2: string, a3: string, a4: string): Promise<string[]>;
+  AIChatOpen(a1: string, a2: string): Promise<void>;
+  AIChatReset(a1: string): Promise<void>;
+  AIChatSaveKey(a1: string, a2: string): Promise<void>;
+  AIChatSend(a1: string, a2: string, a3: string, a4: string): Promise<void>;
+  AIChatStop(a1: string): Promise<void>;
   AIConnectorInfo(): Promise<any>;
+  AIFocus(a1: string): Promise<void>;
   AIOpened(a1: string, a2: string): Promise<void>;
+  AIScreen(a1: string, a2: string): Promise<void>;
   About(): Promise<Record<string, any>>;
   AddTeamLibrary(a1: string): Promise<any | null>;
   AddToClaudeDesktop(): Promise<any>;

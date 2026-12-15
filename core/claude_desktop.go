@@ -3,7 +3,7 @@
 
 package core
 
-// Adding YACM to Claude Desktop (Settings > Integrations): the "yacm"
+// Adding YACM to Claude Desktop (Settings > AI): the "yacm"
 // entry under "mcpServers" in claude_desktop_config.json, written by YACM
 // so nobody has to edit JSON by hand. Everything else in the file stays as
 // it is, and the file before the change is kept as

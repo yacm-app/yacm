@@ -52,7 +52,9 @@ YACM sends **no telemetry** and no crash reports. File servers (TFTP, HTTP,
 SCP) and tunnels listen only while the user switches them on. The AI
 connector (MCP) is off by default; switched on, it listens only on a local
 socket (not on the network) that needs a random token kept in the data
-folder.
+folder. The AI chat is off until the user sets up a provider with an API key
+(kept in the vault); it then sends what a session prints, with passwords and
+keys masked, to that provider only while the user chats in that tab.
 
 ## Security controls
 
@@ -128,6 +130,9 @@ folder.
   Assistants get access only to the groups the user opens to them, never
   receive passwords or keys, and send configuration commands only after the
   user approves them.
+  The AI chat writes its commands to the same log, marked `YACM chat` with
+  the provider and model. AI agents started beside a session (Claude Code,
+  Codex and others) use the AI connector and so the same rules and log.
 
 ### Application security
 

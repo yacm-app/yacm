@@ -48,13 +48,24 @@ export function fitMiddle(els) {
   }
 }
 
+// The elements h() makes. createElement gets a name from this fixed list,
+// never the caller's string, so no text can become markup there; a name
+// missing here is a mistake in the code and throws.
+const TAGS = new Map(['a', 'abbr', 'article', 'aside', 'b', 'blockquote', 'br', 'button', 'canvas', 'caption', 'code', 'col', 'colgroup',
+  'datalist', 'dd', 'del', 'details', 'dfn', 'dialog', 'div', 'dl', 'dt', 'em', 'fieldset', 'figcaption', 'figure', 'footer', 'form',
+  'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'header', 'hr', 'i', 'input', 'ins', 'kbd', 'label', 'legend', 'li', 'main', 'mark', 'menu',
+  'meter', 'nav', 'ol', 'optgroup', 'option', 'output', 'p', 'pre', 'progress', 'q', 's', 'samp', 'section', 'select', 'small',
+  'span', 'strong', 'sub', 'summary', 'sup', 'table', 'tbody', 'td', 'textarea', 'tfoot', 'th', 'thead', 'time', 'tr', 'u', 'ul',
+  'var', 'wbr'].map(t => [t, t]));
+
 export function h(tag, attrs = {}, ...children) {
-  const el = document.createElement(tag);
+  const name = TAGS.get(tag);
+  if (!name) throw new Error(`h: unknown element ${tag}`);
+  const el = /** @type {any} */ (document.createElement(name)); // as before: callers know the element
   for (const [k, v] of Object.entries(attrs || {})) {
     if (v === undefined || v === null || v === false) continue;
     if (k === 'class') el.className = v;
     else if (k === 'text') el.textContent = v;
-    else if (k === 'html') el.innerHTML = v; // only used with static markup
     else if (k === 'on') for (const [ev, fn] of Object.entries(v)) el.addEventListener(ev, fn);
     else if (k === 'dataset') Object.assign(el.dataset, v);
     else if (k === 'style' && typeof v === 'object') Object.assign(el.style, v);
@@ -268,6 +279,15 @@ export function textFieldMenus(clip) {
   document.addEventListener('contextmenu', e => {
     if (e.defaultPrevented) return;
     const el = /** @type {HTMLInputElement | HTMLTextAreaElement} */ (/** @type {Element} */ (e.target).closest?.('input, textarea'));
+    // Selected text elsewhere (a dialog, a list, the AI chat) gets Copy.
+    if (!el && !(/** @type {Element} */ (e.target).closest?.('.xterm'))) {
+      const sel = String(window.getSelection() || '');
+      if (sel.trim()) {
+        e.preventDefault();
+        contextMenu(e.clientX, e.clientY, [{ label: 'Copy', action: () => clip.copy(sel) }]);
+      }
+      return;
+    }
     if (!el || el.closest('.xterm') || (el instanceof HTMLInputElement && !TEXT_TYPES.has(el.type))) return;
     e.preventDefault();
     let start = null, end = null;
@@ -451,10 +471,10 @@ export const IS_MAC = /Mac|iPhone|iPad/i.test(navigator.platform || navigator.us
 
 export const KEY = IS_MAC ? {
   copy: '⌘C', paste: '⌘V', close: '⌘W', find: '⌘F', broadcast: '⌘B', reconnect: '⌘R',
-  palette: '⌘K', switcher: '⌘O', brk: '⌘.', zoomIn: '⌘+', zoomOut: '⌘−', zoomReset: '⌘0', wheel: '⌘+wheel', newSession: '⌘N',
+  palette: '⌘K', switcher: '⌘O', brk: '⌘.', zoomIn: '⌘+', zoomOut: '⌘−', zoomReset: '⌘0', wheel: '⌘+wheel', newSession: '⌘N', ai: '⌘I',
 } : {
   copy: 'Ctrl+Shift+C', paste: 'Ctrl+Shift+V', close: 'Ctrl+Shift+W', find: 'Ctrl+Shift+F', broadcast: 'Ctrl+Shift+B', reconnect: 'Ctrl+Shift+R',
-  palette: 'Ctrl+Shift+Space', switcher: 'Ctrl+Shift+O', brk: 'Ctrl+Break', zoomIn: 'Ctrl+Shift++', zoomOut: 'Ctrl+Shift+−', zoomReset: 'Ctrl+Shift+0', wheel: 'Ctrl+wheel', newSession: 'Ctrl+Shift+N',
+  palette: 'Ctrl+Shift+Space', switcher: 'Ctrl+Shift+O', brk: 'Ctrl+Break', zoomIn: 'Ctrl+Shift++', zoomOut: 'Ctrl+Shift+−', zoomReset: 'Ctrl+Shift+0', wheel: 'Ctrl+wheel', newSession: 'Ctrl+Shift+N', ai: 'Ctrl+Shift+I',
 };
 
 // shortcut returns the key of an app shortcut ('c', 'v', 'w', '+', '-', '0',

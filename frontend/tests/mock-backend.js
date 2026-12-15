@@ -37,6 +37,7 @@
     for (const n of nodes) for (const name of n.session?.clusters || []) c[name] = (c[name] || 0) + 1;
     return c;
   };
+  const aiKeys = { ...(cfg.aiKeys || {}) };
   const claudeDesktop = { found: true, files: ['C:\\Users\\ivan\\AppData\\Roaming\\Claude\\claude_desktop_config.json'], added: false, other: false, error: '', ...(cfg.claudeDesktop || {}) };
   const impl = {
     GetState: () => ({ nodes: structuredClone(nodes), settings: structuredClone(settings), clusters: clusters(), credentials: [], teamSnippets: cfg.teamSnippets || [], teamLibraries: [] }),
@@ -69,6 +70,26 @@
     NetBoxDefaults: () => ({ url: '', hasToken: false }),
     AIConnectorInfo: () => ({ command: '/opt/yacm/yacm', args: ['mcp'], running: !!settings.aiConnector, audit: '/data/mcp-audit.log' }),
     ClaudeDesktopStatus: () => ({ ...claudeDesktop }),
+    AIChatInfo: () => {
+      const ps = settings.aiProviders || [];
+      const ok = p => (aiKeys[p.id] || p.kind === 'compatible') && (p.models || []).length;
+      const def = ps.find(p => p.id === settings.aiChatProvider && ok(p) && settings.aiChatModel) || null;
+      const first = def || ps.find(ok);
+      return { providers: structuredClone(ps), keys: { ...aiKeys }, vaultLocked: false, ready: !!first,
+        provider: first?.id || '', model: def ? settings.aiChatModel : first?.models[0] || '' };
+    },
+    AIChatSaveKey: (id, key) => { aiKeys[id] = !!key; },
+    AIAgents: () => [
+      { id: 'claude', name: 'Claude Code', path: '/usr/local/bin/claude', custom: '', install: 'https://code.claude.com/docs/en/setup', company: 'Anthropic', models: ['opus', 'sonnet', 'haiku'], canModel: true },
+      { id: 'codex', name: 'Codex', path: '', custom: '', install: 'https://developers.openai.com/codex/cli', company: 'OpenAI', models: [], canModel: true },
+      { id: 'gemini', name: 'Gemini CLI', path: '/usr/local/bin/gemini', custom: '', install: 'https://github.com/google-gemini/gemini-cli', company: 'Google', models: [], canModel: true },
+    ],
+    AIAgentCheck: id => {
+      if (id === 'codex') throw new Error('Codex is not installed (https://developers.openai.com/codex/cli), or set where it is in Settings > AI > AI agents');
+      return { name: id === 'gemini' ? 'Gemini CLI' : 'Claude Code', connector: !!settings.aiConnector, access: 'read', session: 'core-sw1' };
+    },
+    AIChatModels: () => cfg.aiModels || ['claude-alpha', 'claude-beta'],
+    AIChatInsert: (id, text) => cfg.aiInsert || { sent: text.split('\n').filter(l => l.trim()).length, left: 0, question: '', timeout: false },
     AddToClaudeDesktop: () => Object.assign(claudeDesktop, { added: true, other: false }),
     RemoveFromClaudeDesktop: () => Object.assign(claudeDesktop, { added: false, other: false }),
     NetBoxSyncInfo: id => { const g = nodes.find(n => n.id === id); return { groupName: g.name, link: g.netbox || null, sessions: nodes.filter(n => n.parentId === id && n.session).length, hasToken: true }; },

@@ -34,9 +34,13 @@ type conn interface {
 }
 
 type tab struct {
-	id     string
-	node   *store.Node
-	mu     sync.Mutex
+	id   string
+	node *store.Node
+	mu   sync.Mutex
+	// aiRun lets one AI command run in the tab at a time: two agents, or
+	// an agent and the chat, working on the same session take turns, so
+	// their commands and output do not mix.
+	aiRun  sync.Mutex
 	conn   conn
 	engine *expect.Engine
 	cancel context.CancelFunc
@@ -65,6 +69,7 @@ type tab struct {
 	onward  *onwardWatch
 	pending *expect.Engine
 	ai      *aiTap // an AI assistant works with this tab (mcp.go)
+	chat    *aiTap // the AI chat beside the tab (app_aichat.go)
 }
 
 // App is bound to the frontend.
@@ -80,6 +85,7 @@ type App struct {
 	store *store.Store
 	vault *vault.Vault
 	quick quickState // Windows Hello / Touch ID (app_quickunlock.go)
+	chats chatState  // the AI chat of each tab (app_aichat.go)
 	kh    *sshconn.KnownHosts
 
 	tabsMu sync.Mutex
@@ -106,6 +112,7 @@ type App struct {
 	mcpMu    sync.Mutex
 	mcp      *mcpServer             // the AI connector (nil: off; mcp.go)
 	mcpOpens map[string]chan string // tabs the UI opens for an assistant
+	aiFocus  string                 // the terminal tab the user looks at (current_session)
 
 	loc          dataLocation // where the data folder is (see datadir.go)
 	locMu        sync.Mutex

@@ -6,7 +6,7 @@ import { api, on, state, reload, saveSettings, runtime } from './api.js';
 import { initTree, render as renderTree } from './tree.js';
 import { atStart } from './guide.js';
 import { initUpdates } from './updates.js';
-import { initTerms, openSession, openQuick, openMany, applySettings, restoreTabs, hasTabs, closeAllTabs } from './terms.js';
+import { initTerms, openSession, openQuick, openMany, applySettings, restoreTabs, hasTabs, closeAllTabs, terminalOf, aiHooks } from './terms.js';
 import './desktop.js';
 import './web.js';
 import { initTreeZoom } from './treezoom.js';
@@ -14,6 +14,7 @@ import { initPrompts } from './prompts.js';
 import { initFiles, openFiles } from './files.js';
 import { initServers } from './servers.js';
 import { initActivity } from './activity.js';
+import { initAI } from './ai.js';
 import { editSession, editGroup, editSessions } from './editor.js';
 import { openSettings, lockScreen } from './settings.js';
 import { importMenu, exportDialog, importSource, netboxSyncDialog } from './transfer.js';
@@ -146,6 +147,7 @@ async function boot() {
 
   initPrompts();
   initTerms();
+  initAI();
   initTreeZoom();
   initFiles();
   initServers();
@@ -153,6 +155,9 @@ async function boot() {
     connect: id => openSession(id),
     quickConnect: spec => openQuick(spec),
     openFiles: id => openFiles(id),
+    terminalOf: id => terminalOf(id),
+    openTunnels: id => { const t = terminalOf(id); if (t) import('./tunnels.js').then(m => m.openTunnels(t)).catch(e => toast(errMsg(e), 'error')); },
+    openAI: async id => { const t = terminalOf(id) || await openSession(id); if (t) aiHooks.open?.(t); },
     edit: n => (n.isGroup ? editGroup(n) : editSession(n)),
     newSession: pid => editSession(null, pid),
     newGroup: pid => editGroup(null, pid),
