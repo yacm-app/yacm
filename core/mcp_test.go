@@ -23,12 +23,50 @@ import (
 )
 
 func TestReadOnlyCommands(t *testing.T) {
-	for _, c := range []string{"show version", "sh ip int br | inc up", "display current-configuration | include sysname", "show run | section bgp", "ping 10.0.0.1", "terminal length 0", "show interfaces | json", "ip route"} {
+	for _, c := range []string{
+		// Network devices.
+		"show version", "sh ip int br | inc up", "display current-configuration | include sysname",
+		"show run | section bgp", "ping 10.0.0.1", "terminal length 0", "show interfaces | json",
+		"show run | exclude !", "show configuration | display set | no-more", "set cli screen-length 0",
+		"screen-length 0 temporary", "show version | find \"Uptime\"", "more flash:config.text", "show run ;",
+		// Linux and macOS, also several commands joined with ";".
+		"ip route", "ip -br a", "ip route show default; ip -6 route show default", "ip --brief link",
+		"ip route get 1.1.1.1", "ip neigh show dev eth0", "uptime; nproc", "free -h",
+		"top -bn1 | head -25", "top -b -n 1 -o %CPU | head -n 20", "top -l 1",
+		"ps -eo pid,user,pcpu,pmem,etime,comm --sort=-pcpu | head -n 12",
+		"ps -o pid,ppid,user,etime,pcpu,args -ww -p 1851197,1851203 | cut -c1-600",
+		"pstree -s -p 1851197; pstree -p 1583174 | head -n 20",
+		"ping -c 4 172.22.2.1; ping -6 -c 4 fe80::4a8f:5aff:fef7:e2ae%wls1",
+		"resolvectl status --no-pager", "resolvectl status | head -40", "lscpu", "lsblk -f", "sensors",
+		"ss -tulpn", "ss -tn state established", "hostname -I", "date +%F", "date -u", "ifconfig eth0",
+		"arp -an", "df -h | sort -k5 -rn", "ps aux | sort -t, -k2 | uniq -c", "netstat -rn",
+		// Windows.
+		"ipconfig /all", "route print -4", "systeminfo", "tasklist /svc", "ver", "date /t",
+		"netstat -ano | findstr LISTENING", "Get-Process | Sort-Object CPU -Descending | Select-Object -First 5",
+		"Get-NetIPAddress | Format-Table", "Test-NetConnection 1.1.1.1 -Port 443", "Resolve-DnsName example.com",
+	} {
 		if !readOnly(c) {
 			t.Errorf("%q is read-only", c)
 		}
 	}
-	for _, c := range []string{"conf t", "reload", "show run ; reload", "show run | tee flash:x", "show run > flash:x", "show `reload`", "copy run start", "write memory", "show run | append flash:x", "showx", "show $(reboot)", "debug all", "clear counters", "show run || reload"} {
+	for _, c := range []string{
+		"conf t", "reload", "show run ; reload", "show run | tee flash:x", "show run > flash:x", "show `reload`",
+		"copy run start", "write memory", "show run | append flash:x", "showx", "show $(reboot)", "debug all",
+		"clear counters", "show run || reload", ";", "uptime && reboot", "uptime & reboot", "uptime\nreboot",
+		"uptime !!", "ps '", "hostname '\nping ' -b newname", "ping x ^",
+		// Shells, files and options that change something.
+		"sh -c reboot", "sh /tmp/x.sh", "\"sh\" -c reboot", "display -write x img",
+		"ip route add 0.0.0.0/0 via 10.0.0.1", "ip link set eth0 down", "ip -b cmds", "ip netns exec x reboot",
+		"ip addr del 10.0.0.1/24 dev eth0", "ifconfig eth0 down", "arp -d 10.0.0.1", "arp -s 10.0.0.1 00:11:22:33:44:55",
+		"hostname newname", "hostname -F /etc/x", "date -s 2020-01-01", "date 010100002020",
+		"ss -K dst 10.0.0.1", "ss -tK", "ss \"-K\" dst 10.0.0.1", "ss -D /tmp/x", "sensors -s",
+		"top", "top -ub", "top -n1b", "resolvectl status", "resolvectl dns eth0 1.1.1.1",
+		"ipconfig /release", "ipconfig /flushdns", "route add 0.0.0.0 mask 0.0.0.0 10.0.0.1", "route -f",
+		"show run | find / -delete", "show run | sort -o x", "ps | sort -ro x", "ps | sort --compress-program=x",
+		"ps | sort /o x.txt", "ps | uniq - out", "ps | uniq a b", "ps | display -write x", "ps |", "| ps",
+		"Get-Process | Stop-Process", "Get-ChildItem | Remove-Item", "Get-Process | Where-Object { Stop-Process -Id 1 }",
+		"Get-Item (Remove-Item x)", "ls", "systemctl stop x",
+	} {
 		if readOnly(c) {
 			t.Errorf("%q is not read-only", c)
 		}

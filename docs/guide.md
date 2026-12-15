@@ -587,10 +587,14 @@ by YACM.
   itself (**Edit > Connection > AI assistants may run**, also for many
   sessions at once with Edit all sessions in it): **Nothing** (the default; the sessions are not
   even listed), **Show commands only** (show, display, get, ping, traceroute
-  and similar, with output filters after `|`; no `;`, redirection or
-  substitution), or **other commands after I approve them** (each batch of
-  commands is shown in a dialog and sent only when you click Send to the
-  device). Subgroups inherit; team library sessions are never offered.
+  and commands that only read on Linux, macOS and Windows, such as `ps`,
+  `df`, `top -b`, `ip route show`, `ss`, `ipconfig /all`, `route print` and
+  PowerShell's `Get-…`; output filters after `|`; several of them joined
+  with `;`; systemd tools with `--no-pager`; no redirection or
+  substitution, and no options that change something, such as
+  `ip link set` or `date -s`), or **other commands after I approve them**
+  (each batch of commands is shown in a dialog and sent only when you click
+  Send to the device). Subgroups inherit; team library sessions are never offered.
 - The assistant never sees passwords or keys. Passwords and secrets in the
   output are masked as in session logs.
 - One session at a time. Pagers (`--More--`) are answered by themselves; a

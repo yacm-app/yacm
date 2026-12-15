@@ -184,7 +184,7 @@ func (h *mcpTools) Tools() []mcp.Tool {
 			InputSchema: schema(`"session":{"type":"string","description":"Session id, or its name or folder path as list_sessions shows it"}`, "session"),
 			Annotations: &mcp.Annotations{ReadOnly: true, OpenWorld: true}},
 		{Name: "run_command", Title: "Run a command",
-			Description: "Sends a command (or several, one per line) to the open session and returns the output, until the prompt comes back. Read-only sessions take show/display/get commands, ping and traceroute only; in approve sessions other commands wait for the user's approval in YACM. Paging is answered by itself; secrets in the output are masked.",
+			Description: "Sends a command (or several, one per line) to the open session and returns the output, until the prompt comes back. Read-only sessions take show/display/get commands, ping, traceroute and commands that only read (ps, df, ip ... show, ipconfig /all, Get-...), also several joined with ';'; systemd tools need --no-pager. In approve sessions other commands wait for the user's approval in YACM. Paging is answered by itself; secrets in the output are masked.",
 			InputSchema: schema(`"command":{"type":"string","description":"The command; several lines run one after the other"},"timeout_seconds":{"type":"integer","description":"How long to wait for each command (default 30, at most 300)"}`, "command"),
 			Annotations: &mcp.Annotations{Destructive: true, OpenWorld: true}},
 		{Name: "read_output", Title: "Read the output",
@@ -438,33 +438,6 @@ func (h *mcpTools) unbindLocked() {
 	h.tab.mu.Unlock()
 	h.a.emit("ai:session", map[string]any{"tabId": h.tab.id, "on": false})
 	h.tab, h.tap = nil, nil
-}
-
-// readOnlyCommand says whether a read-only session takes a command:
-// show, display, get and similar, ping and traceroute, paging settings;
-// no chaining, redirection or substitution.
-var readOnlyCommand = regexp.MustCompile(`(?i)^\s*(show|sh|sho|display|dis|disp|get|ping|traceroute|tracert|trace|mtr|terminal\s+(length|width|pager)|screen-length\s+0|set\s+cli\s+screen-length|who|whoami|uptime|hostname|date|dir|more\s+[\w:/.-]+|ip\s+(addr|address|route|link|neigh)(\s+show)?|ifconfig|uname|df|free|netstat|ss|arp|nslookup|dig|host)\b`)
-
-var unsafeShell = regexp.MustCompile("[;&><`$\\\\]|\\|\\|")
-
-func readOnly(cmd string) bool {
-	c := strings.TrimSpace(cmd)
-	if c == "" || !readOnlyCommand.MatchString(c) || unsafeShell.MatchString(c) {
-		return false
-	}
-	// A pipe only to the output filters of network devices.
-	for _, part := range strings.Split(c, "|")[1:] {
-		f := strings.Fields(part)
-		if len(f) == 0 {
-			return false
-		}
-		switch strings.ToLower(f[0]) {
-		case "include", "inc", "i", "exclude", "exc", "e", "begin", "b", "section", "sec", "s", "count", "match", "except", "find", "grep", "no-more", "display", "json", "head", "tail", "last", "wc", "sort", "uniq":
-		default:
-			return false
-		}
-	}
-	return true
 }
 
 func (h *mcpTools) run(ctx context.Context, command string, timeout int) (string, bool) {
