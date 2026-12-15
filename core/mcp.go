@@ -148,7 +148,7 @@ func (a *App) serveMCP(s *mcpServer, c net.Conn) {
 	}
 }
 
-const mcpInstructions = "YACM is a connection manager for network devices. Use list_sessions to find a device, open_session to connect to it (YACM logs in; you never see passwords), then run_command for show commands and read_output for what the device printed. You work with one session at a time. Commands that change something are refused or need the user's approval in YACM, depending on the session's group."
+const mcpInstructions = "YACM is a connection manager for network devices. For questions about YACM itself (how to set something up, why something does not work), call yacm_help, which searches YACM's own guide. When the user works in YACM beside you, current_session connects you to the session they look at. Otherwise use list_sessions to find a device and open_session to connect to it (YACM logs in; you never see passwords). Then run_command runs show commands and read_output shows what the device printed. You work with one session at a time. Commands that change something are refused or need the user's approval in YACM, depending on the session's group."
 
 // mcpTools runs the tools for one connected assistant.
 type mcpTools struct {
@@ -171,6 +171,10 @@ func schema(props string, required ...string) json.RawMessage {
 
 func (h *mcpTools) Tools() []mcp.Tool {
 	return []mcp.Tool{
+		{Name: "current_session", Title: "The session the user looks at",
+			Description: "Connects to the session the user is looking at in YACM (the terminal tab beside an agent, or the active tab) and returns its name, host, access and what its screen shows. Use it first when the user asks about \"this\" device or session.",
+			InputSchema: schema(``),
+			Annotations: &mcp.Annotations{ReadOnly: true}},
 		{Name: "list_sessions", Title: "List sessions",
 			Description: "Lists the saved sessions the assistant may use: id, folder path, name, host, connection type and access (read: show commands only; approve: other commands after the user approves them).",
 			InputSchema: schema(`"filter":{"type":"string","description":"Only sessions whose name, folder or host contains this text"}`),
@@ -180,7 +184,7 @@ func (h *mcpTools) Tools() []mcp.Tool {
 			InputSchema: schema(`"session":{"type":"string","description":"Session id, or its name or folder path as list_sessions shows it"}`, "session"),
 			Annotations: &mcp.Annotations{ReadOnly: true, OpenWorld: true}},
 		{Name: "run_command", Title: "Run a command",
-			Description: "Sends a command (or several, one per line) to the open session and returns the output, until the prompt comes back. Read-only sessions take show/display/get commands, ping and traceroute only; in approve sessions other commands wait for the user's approval in YACM. Paging is answered by itself; secrets in the output are masked.",
+			Description: "Sends a command (or several, one per line) to the open session and returns the output, until the prompt comes back. Read-only sessions take show/display/get commands, ping, traceroute and commands that only read (ps, df, ip ... show, ipconfig /all, Get-...), also several joined with ';'; systemd tools need --no-pager. In approve sessions other commands wait for the user's approval in YACM. Paging is answered by itself; secrets in the output are masked.",
 			InputSchema: schema(`"command":{"type":"string","description":"The command; several lines run one after the other"},"timeout_seconds":{"type":"integer","description":"How long to wait for each command (default 30, at most 300)"}`, "command"),
 			Annotations: &mcp.Annotations{Destructive: true, OpenWorld: true}},
 		{Name: "read_output", Title: "Read the output",
@@ -191,6 +195,7 @@ func (h *mcpTools) Tools() []mcp.Tool {
 			Description: "Stops working with the open session. The tab stays open in YACM for the user.",
 			InputSchema: schema(``),
 			Annotations: &mcp.Annotations{ReadOnly: true}},
+		yacmHelpTool,
 	}
 }
 
@@ -201,8 +206,12 @@ func (h *mcpTools) Call(ctx context.Context, c mcp.Client, name string, args jso
 	if h.client == "" {
 		h.client = "AI assistant"
 	}
+	if name == "yacm_help" {
+		// The guide is the same for everyone and touches no session.
+		return yacmHelp(args)
+	}
 	if !h.a.store.Settings().AIConnector {
-		return "The AI connector is off in YACM (Settings > Integrations).", true
+		return "The AI connector is off in YACM (Settings > AI).", true
 	}
 	var p struct {
 		Filter  string `json:"filter"`
@@ -217,6 +226,8 @@ func (h *mcpTools) Call(ctx context.Context, c mcp.Client, name string, args jso
 		}
 	}
 	switch name {
+	case "current_session":
+		return h.current(ctx)
 	case "list_sessions":
 		return h.list(p.Filter)
 	case "open_session":
@@ -239,14 +250,8 @@ func (h *mcpTools) Call(ctx context.Context, c mcp.Client, name string, args jso
 
 // aiSession says whether the assistant can use a session at all.
 func aiSession(n *store.Node) bool {
-	if n == nil || n.IsGroup || n.Session == nil {
-		return false
-	}
-	switch n.Session.Protocol {
-	case store.ProtoSSH, store.ProtoTelnet, store.ProtoSerial, store.ProtoIPMI:
-		return true
-	}
-	return false // the local shell, desktops and unknown types stay out
+	// Desktops, web pages and unknown types stay out.
+	return n != nil && !n.IsGroup && n.Session != nil && store.AIProtocol(n.Session.Protocol)
 }
 
 func (h *mcpTools) path(n *store.Node) string {
@@ -303,6 +308,56 @@ func (h *mcpTools) list(filter string) (string, bool) {
 	}
 	b, _ := json.MarshalIndent(out, "", " ")
 	return string(b), false
+}
+
+// current binds the assistant to the tab the user looks at, as open does
+// with a tab already open, and returns its screen.
+func (h *mcpTools) current(ctx context.Context) (string, bool) {
+	h.a.mcpMu.Lock()
+	id := h.a.aiFocus
+	h.a.mcpMu.Unlock()
+	t, err := h.a.getTab(id)
+	if err != nil {
+		h.audit("current_session", "", "", "refused", "no session tab")
+		return "The user is not looking at a session tab in YACM. Ask which device, or use list_sessions.", true
+	}
+	t.mu.Lock()
+	node, state := t.node, t.state
+	t.mu.Unlock()
+	var pick *aiSessionInfo
+	for _, s := range h.sessions() {
+		if node != nil && s.ID == node.ID {
+			pick = &s
+			break
+		}
+	}
+	if pick == nil {
+		name := "this tab"
+		if node != nil {
+			name = node.Name
+		}
+		h.audit("current_session", name, "", "refused", "not open to AI assistants")
+		return fmt.Sprintf("The user looks at %s, which AI assistants may not use: the session or its group gives them no access (in YACM: AI assistants may run, in Edit > Connection or Edit group and defaults), or it is not a saved SSH, telnet, serial or IPMI session. Tell the user.", name), true
+	}
+	if state != "connected" {
+		return fmt.Sprintf("%s is not connected: ask the user to reconnect its tab.", pick.Path), true
+	}
+	h.unbindLocked()
+	h.tab, h.access = t, pick.Access
+	h.tap = newAITap()
+	if screen, err := h.a.askUI(ctx, "ai:screen", map[string]string{"tabId": t.id}, 3*time.Second); err == nil {
+		h.tap.seed(screen)
+	}
+	t.mu.Lock()
+	t.ai = h.tap
+	t.mu.Unlock()
+	h.a.emit("ai:session", map[string]any{"tabId": t.id, "client": h.client, "on": true})
+	h.audit("current_session", pick.Path, "", "done", "")
+	host := ""
+	if pick.Host != "" {
+		host = ", host " + pick.Host
+	}
+	return fmt.Sprintf("Working in the tab of %s (%s%s, access: %s), which the user looks at. What the tab shows:\n%s", pick.Path, pick.Protocol, host, pick.Access, h.tap.text(80)), false
 }
 
 func (h *mcpTools) open(ctx context.Context, which string) (string, bool) {
@@ -385,33 +440,6 @@ func (h *mcpTools) unbindLocked() {
 	h.tab, h.tap = nil, nil
 }
 
-// readOnlyCommand says whether a read-only session takes a command:
-// show, display, get and similar, ping and traceroute, paging settings;
-// no chaining, redirection or substitution.
-var readOnlyCommand = regexp.MustCompile(`(?i)^\s*(show|sh|sho|display|dis|disp|get|ping|traceroute|tracert|trace|mtr|terminal\s+(length|width|pager)|screen-length\s+0|set\s+cli\s+screen-length|who|whoami|uptime|hostname|date|dir|more\s+[\w:/.-]+|ip\s+(addr|address|route|link|neigh)(\s+show)?|ifconfig|uname|df|free|netstat|ss|arp|nslookup|dig|host)\b`)
-
-var unsafeShell = regexp.MustCompile("[;&><`$\\\\]|\\|\\|")
-
-func readOnly(cmd string) bool {
-	c := strings.TrimSpace(cmd)
-	if c == "" || !readOnlyCommand.MatchString(c) || unsafeShell.MatchString(c) {
-		return false
-	}
-	// A pipe only to the output filters of network devices.
-	for _, part := range strings.Split(c, "|")[1:] {
-		f := strings.Fields(part)
-		if len(f) == 0 {
-			return false
-		}
-		switch strings.ToLower(f[0]) {
-		case "include", "inc", "i", "exclude", "exc", "e", "begin", "b", "section", "sec", "s", "count", "match", "except", "find", "grep", "no-more", "display", "json", "head", "tail", "last", "wc", "sort", "uniq":
-		default:
-			return false
-		}
-	}
-	return true
-}
-
 func (h *mcpTools) run(ctx context.Context, command string, timeout int) (string, bool) {
 	if h.tab == nil {
 		return "No session is open: use open_session first.", true
@@ -465,6 +493,8 @@ func (h *mcpTools) run(ctx context.Context, command string, timeout int) (string
 		timeout = 30
 	}
 	wait := time.Duration(min(timeout, 300)) * time.Second
+	t.aiRun.Lock()
+	defer t.aiRun.Unlock()
 	var out strings.Builder
 	for _, l := range lines {
 		h.tap.reset()
@@ -499,23 +529,7 @@ func (h *mcpTools) read(n int) (string, bool) {
 
 // audit writes one line to mcp-audit.log.
 func (h *mcpTools) audit(tool, session, detail, decision, note string) {
-	rec := map[string]any{"time": time.Now().UTC().Format(time.RFC3339), "client": h.client, "tool": tool, "decision": decision}
-	if session != "" {
-		rec["session"] = session
-	}
-	if detail != "" {
-		rec["command"] = detail
-	}
-	if note != "" {
-		rec["note"] = note
-	}
-	b, _ := json.Marshal(rec)
-	f, err := os.OpenFile(filepath.Join(h.a.mcpDir(), mcpAudit), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
-	if err != nil {
-		return
-	}
-	defer f.Close()
-	_, _ = f.Write(append(b, '\n'))
+	aiAudit(h.a, h.client, tool, session, detail, decision, note)
 }
 
 // ---- The tab side ----
@@ -583,6 +597,32 @@ func (p *aiTap) feed(b []byte) {
 
 // anyKeyRe is a pager that does not draw dashes.
 var anyKeyRe = regexp.MustCompile(`(?i)(press any key to continue|--\s*more\s*--|lines \d+-\d+)[^\n]{0,20}$`)
+
+// seed puts what the tab already shows (plain text) before what comes.
+func (p *aiTap) seed(text string) {
+	if strings.TrimSpace(text) == "" {
+		return
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	lines := strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n")
+	for len(lines) > 0 && strings.TrimSpace(lines[len(lines)-1]) == "" {
+		lines = lines[:len(lines)-1]
+	}
+	if len(lines) > aiKeepLines {
+		lines = lines[len(lines)-aiKeepLines:]
+	}
+	for i := range lines {
+		lines[i] = strings.TrimRight(lines[i], " \t")
+	}
+	// The last line is the prompt the device is waiting at.
+	if n := len(lines); n > 0 {
+		p.line = append(p.line[:0], lines[n-1]...)
+		lines = lines[:n-1]
+	}
+	p.lines = append(lines, p.lines...)
+	p.cur = len(p.lines)
+}
 
 // reset starts the output of a new command.
 func (p *aiTap) reset() {
@@ -690,6 +730,16 @@ func (a *App) connectedTab(nodeID string) *tab {
 
 // askUIOpen has the UI open a session in a new tab and returns the tab id.
 func (a *App) askUIOpen(ctx context.Context, nodeID string) (string, error) {
+	tabID, err := a.askUI(ctx, "ai:open", map[string]string{"nodeId": nodeID}, 30*time.Second)
+	if err == nil && tabID == "" {
+		err = errors.New("the session was not opened")
+	}
+	return tabID, err
+}
+
+// askUI sends the UI an event with an id and waits for its answer
+// (AIOpened, AIScreen).
+func (a *App) askUI(ctx context.Context, event string, data map[string]string, most time.Duration) (string, error) {
 	id := store.NewID()
 	ch := make(chan string, 1)
 	a.mcpMu.Lock()
@@ -703,18 +753,27 @@ func (a *App) askUIOpen(ctx context.Context, nodeID string) (string, error) {
 		delete(a.mcpOpens, id)
 		a.mcpMu.Unlock()
 	}()
-	a.emit("ai:open", map[string]string{"id": id, "nodeId": nodeID})
+	data["id"] = id
+	a.emit(event, data)
 	select {
-	case tabID := <-ch:
-		if tabID == "" {
-			return "", errors.New("the session was not opened")
-		}
-		return tabID, nil
+	case answer := <-ch:
+		return answer, nil
 	case <-ctx.Done():
 		return "", ctx.Err()
-	case <-time.After(30 * time.Second):
+	case <-time.After(most):
 		return "", errors.New("YACM's window did not answer")
 	}
+}
+
+// AIScreen is the UI's answer to "ai:screen": what a tab shows.
+func (a *App) AIScreen(id, text string) { a.AIOpened(id, text) }
+
+// AIFocus is the UI saying which terminal tab the user looks at: the one
+// current_session uses. An agent's own tab does not count.
+func (a *App) AIFocus(tabID string) {
+	a.mcpMu.Lock()
+	a.aiFocus = tabID
+	a.mcpMu.Unlock()
 }
 
 // AIOpened is the UI saying which tab it opened for an assistant ("" if

@@ -378,6 +378,7 @@ func (a *App) SaveSettings(s store.Settings) error {
 	if err := a.store.SetSettings(s); err != nil {
 		return err
 	}
+	a.aiForgetKeys(s)
 	a.kh = sshconn.NewKnownHosts(filepath.Join(a.dataDir, "known_hosts"), s.UseSystemKnownHost)
 	a.kh.Warn = func(m string) { applog.Warnf("trusted host keys: %s", m) }
 	if a.lockedBy == nil {

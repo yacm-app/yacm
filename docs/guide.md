@@ -351,8 +351,10 @@ Hovering shows each label.
   example `show tech-support` into `tech-support_<hostname>_<date>.txt`. A
   list of common commands per vendor (Cisco, Arista, Juniper, Huawei, Linux)
   fills it in; the terminal shows one line saying where the output went.
-- **File servers** (the server icon on the left edge): TFTP, HTTP and
-  SCP/SFTP servers on this computer for devices that copy by themselves
+- **File servers** (the server icon on the left edge, or right click a tab
+  > File servers…; they open in a tab of their own, so the session stays in
+  reach while you build the command): TFTP, HTTP and SCP/SFTP servers on
+  this computer for devices that copy by themselves
   (`copy tftp:`, `copy http:`, `copy scp:`, `copy sftp:`; SFTP runs on the
   SCP server, with the same port and login), on one shared folder (by
   default its own, *YACM file servers* in Downloads, never Downloads or the
@@ -396,7 +398,7 @@ Hovering shows each label.
   (`-D`, a SOCKS5, SOCKS4a and HTTP proxy), started when the session
   connects, with traffic and errors in *Tunnels* in the status bar, and
   tunnels for one connection only. Local tunnels listen on 127.0.0.1 unless
-  you allow other computers. *File servers and tunnels* on the left edge
+  you allow other computers. The *File servers* tab (left edge)
   lists the tunnels of all sessions, with Stop and Go to tab.
 - **Outbound proxy**: reach the device, or its first SSH jump host, through
   a company SOCKS5 or HTTP proxy, for SSH and telnet sessions, with its login
@@ -433,14 +435,20 @@ Hovering shows each label.
   first. Select text > *Save as command* keeps it.
 - **Split view**: two sessions side by side, stacked, or four in a grid. Drag
   a tab or pane title onto another pane to move or swap sessions, or use the
-  tab menu or Ctrl+Shift+Alt+arrow (⌘⌥+arrow on a Mac).
+  tab menu or Ctrl+Shift+Alt+arrow (⌘⌥+arrow on a Mac). Drag the bar between
+  panes (or use the arrow keys on it) to give one side more room; a double
+  click puts it back in the middle.
 - **Terminal colours** per session, per group and as the default, for example
   a dark red background for production. Colours the device sends and
   highlighting stay as they are.
 - **Safe pasting**: a confirmation before pasting more than one line, an
   optional pause between pasted lines for slow consoles (globally and per
   session), and a right-click menu with Copy, Paste and *Copy and paste*. Right
-  click can also paste at once (Settings > Terminal).
+  click can also paste at once (Settings > Terminal). A program that takes the
+  mouse (`mc`, `htop`) selects text itself; to select for YACM's Copy, hold
+  Shift while dragging (Option on a Mac). In an AI agent's terminal the mouse
+  selects for YACM as usual (agents need no clicks), and what the agent
+  copies by itself goes to the clipboard too.
 - **Break**: *Send break* in the tab and terminal menus and Ctrl+Break (⌘. on
   a Mac) send a serial line break, telnet BRK or SSH break request (for
   ROMMON and password recovery, also through console servers).
@@ -471,6 +479,91 @@ Hovering shows each label.
   `show configuration` (IOS, NX-OS, ASA, Junos, EOS) are written as `*****`
   in the log; the terminal shows them as they are.
 
+## AI chat
+
+The AI panel beside the terminal has two sides: **Chat** and **Agent**
+(below). The chat is like the chat in VS Code: the AI sees what the tab
+shows, runs commands in it and explains what it finds. Open the panel with
+**Ctrl+Shift+I** (**Cmd+I** on a Mac), the **AI** button on the left, the tab
+menu > **Open beside > AI**, or right click a session in the list > **Open
+beside > AI** (it connects the session first); select output in the
+terminal and right click > **Ask AI about the selection** to ask about that
+part.
+
+- **What goes where.** What you ask and what the session shows goes to the
+  service you choose. YACM masks the passwords and keys it knows, but
+  configurations and output can hold other things your company keeps
+  private. Before the first use of each service YACM asks once (**Settings >
+  AI > Ask again** asks again); the line under the message field says where
+  the chat goes. A server on this computer (Ollama, LM Studio) keeps
+  everything here and is not asked about.
+
+- Set it up in **Settings > AI**: add one or more
+  providers (**Anthropic**, **OpenAI**, or an **OpenAI-compatible server**
+  such as GitHub Models, Azure OpenAI, OpenRouter, Ollama or LM Studio), each
+  with its API key and the models you want to choose from (**Load models**
+  lists what the key may use; type part of a name). Two accounts of the same
+  provider can be added, each with a name. The keys are kept in the vault.
+  Use is billed to each provider's API account; Claude Max, Ultra and Team
+  plans include monthly API credits once a Claude Console organization is
+  linked to the plan.
+- The model name under the message field switches between the models of all
+  providers: the choice holds for this tab from its next question on (the
+  conversation goes on with the new model) and for new chats.
+- Each tab has its own conversation; **New chat** starts over. When you ask
+  the first question, the chat takes what the tab shows and its recent
+  scrollback, and follows the output from then on.
+- Commands: show commands (as for AI assistants below) run at once in
+  sessions where **AI assistants may run** allows at least show commands.
+  Every other command, and every command in other sessions, appears
+  in the chat with **Run** and **Skip** and is sent only when you click
+  **Run**. Pagers are answered by themselves; a command ends when the prompt
+  comes back.
+- A code block in an answer has **Copy**, and **Insert** for one command
+  (it goes to the prompt; you press Enter) or **Send all** for several lines:
+  after you confirm, they go to the device one at a time, each after the
+  prompt comes back, with pagers answered (pasted at once, a `--More--`
+  would take the first letter of the next line). A question from the device,
+  such as copy's `Destination filename`, stops it for you to answer.
+- What the session prints goes to the provider you chose, with passwords and
+  keys masked as in session logs. Passwords themselves are never sent. Every
+  command goes into `mcp-audit.log`, marked `YACM chat`.
+- **Questions about YACM.** Ask the chat how to set something up in YACM or
+  why YACM does something: it looks it up in this guide, which is built into
+  YACM (*Looked in the YACM guide* in the chat).
+
+## AI agents beside a session
+
+An AI agent that runs in a terminal (Claude Code, Codex, Gemini CLI, GitHub
+Copilot CLI or Grok Build) can work beside a session: in the AI panel,
+choose **Agent**, pick the agent and, if you like, its model (Claude Code:
+opus, sonnet or haiku; the others take the model's name; empty: the
+agent's own default), and click **Start**. The agent runs right there in
+the panel, beside the session, as the agents in VS Code's side bar do.
+These are programs for the command line, not the desktop apps of the same
+companies.
+
+- Install the agent yourself and sign in to it with your own account or
+  subscription (Claude Pro or Max, ChatGPT, Google, Copilot, SuperGrok); YACM
+  never sees that sign-in. **Settings > AI > AI agents** shows
+  which agents YACM found and takes the path of one it did not find.
+- The agent works on devices only through YACM's AI connector (below), which
+  YACM offers to turn on: **current_session** connects it to the session you
+  look at, with what its screen shows, and the group's rules, your approval
+  of other commands and the audit log apply as for any assistant. When you
+  show another session, that one becomes the agent's current session. The
+  agent can also look things up in this guide (**yacm_help**, below), so it
+  can help with YACM itself.
+- One agent runs in the panel at a time. It keeps running when you switch
+  to **Chat**, close the panel or open another tab. The bar under it has
+  **Stop**, **Restart** (both end its conversation) and **Open as tab**,
+  which moves the running agent into a tab of its own beside the session
+  (split view), for more room. Drag the panel's edge to make it wider.
+- YACM starts the agent in a folder of its own (`ai-agent` in the data
+  folder) with its instructions (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`) and
+  YACM's MCP server set up for it; the agent may ask once whether to trust
+  that folder.
+
 ## AI assistants (MCP)
 
 An AI assistant on this computer, such as Claude Desktop or another program
@@ -479,7 +572,7 @@ YACM: find a device, open its session, run show commands and read what the
 device printed. It works the way you would: in a tab you can see, logged in
 by YACM.
 
-- Turn it on in **Settings > Integrations > AI assistants (MCP)** and add the
+- Turn it on in **Settings > AI > AI connector (MCP)** and add the
   configuration shown there to the assistant. For Claude Desktop, **Add to
   Claude Desktop** writes it into `claude_desktop_config.json` (on Windows
   also the copy the Microsoft Store version reads) and keeps the file as it
@@ -490,12 +583,18 @@ by YACM.
   requests to the running YACM over a local socket with a token in your data
   folder. Nothing listens on the network.
 - Each group decides what an assistant may do in its sessions (**Edit group
-  > AI assistants may run**): **Nothing** (the default; the sessions are not
+  and defaults > AI assistants may run**), and a session can decide for
+  itself (**Edit > Connection > AI assistants may run**, also for many
+  sessions at once with Edit all sessions in it): **Nothing** (the default; the sessions are not
   even listed), **Show commands only** (show, display, get, ping, traceroute
-  and similar, with output filters after `|`; no `;`, redirection or
-  substitution), or **other commands after I approve them** (each batch of
-  commands is shown in a dialog and sent only when you click Send to the
-  device). Subgroups inherit; team library sessions are never offered.
+  and commands that only read on Linux, macOS and Windows, such as `ps`,
+  `df`, `top -b`, `ip route show`, `ss`, `ipconfig /all`, `route print` and
+  PowerShell's `Get-…`; output filters after `|`; several of them joined
+  with `;`; systemd tools with `--no-pager`; no redirection or
+  substitution, and no options that change something, such as
+  `ip link set` or `date -s`), or **other commands after I approve them**
+  (each batch of commands is shown in a dialog and sent only when you click
+  Send to the device). Subgroups inherit; team library sessions are never offered.
 - The assistant never sees passwords or keys. Passwords and secrets in the
   output are masked as in session logs.
 - One session at a time. Pagers (`--More--`) are answered by themselves; a
@@ -503,8 +602,18 @@ by YACM.
   an assistant works in it, and you can type in it as usual.
 - Every action (listing, opening, commands with what was decided) goes into
   `mcp-audit.log` in the data folder, one JSON line each, in UTC.
-- SSH, telnet, serial and IPMI sessions only; local terminals, RDP and VNC
-  are not offered.
+- Terminal sessions only: SSH, telnet, serial, IPMI and local ones (a shell
+  on this computer, a Docker container, a Kubernetes pod); RDP, VNC and web
+  sessions are not offered. In a local session the assistant runs commands
+  on your computer, as you, so give it **Nothing** or approve each command
+  unless show commands (`Get-…`, `dir`, `hostname` …) are all you want it to
+  run there.
+- **yacm_help** searches this guide, built into YACM in the version you
+  run, so an assistant can answer questions about YACM itself: where an
+  option is, how to set something up, why something does not work. It
+  touches no session and works even when YACM is not running or the AI
+  connector is off. The guide, the import and export guide and the security
+  document are also offered as MCP resources (`yacm://docs/guide`).
 
 ## Team libraries
 

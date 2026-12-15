@@ -270,8 +270,20 @@ const (
 	AIApprove = "approve"
 )
 
-// AIAccess is what an AI assistant may do in a node: its own setting or
-// the nearest group's, "none" at the top. Team library nodes are "none".
+// AIProtocol tells whether AI assistants can work in a session of this
+// type at all (a text console, local shells included); the setting means
+// nothing on desktops and web pages.
+func AIProtocol(p Protocol) bool {
+	switch p {
+	case ProtoSSH, ProtoTelnet, ProtoSerial, ProtoIPMI, ProtoLocal:
+		return true
+	}
+	return false
+}
+
+// AIAccess is what an AI assistant may do in a node: its own setting (a
+// session's or a group's) or the nearest group's, "none" at the top. Team
+// library nodes are "none".
 func (s *Store) AIAccess(id string) string {
 	s.mu.RLock()
 	defer s.mu.RUnlock()

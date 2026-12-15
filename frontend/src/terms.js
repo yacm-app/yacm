@@ -14,6 +14,11 @@ import { openPalette, editLibrary } from './snippets.js';
 import { xtermTheme, colorsFor } from './termcolors.js';
 
 const tabs = new Map(); // tabId -> Tab
+// hosted are terminals outside the tab bar: an AI agent running in the AI
+// panel (startHostedAgent). They get output and status like tabs.
+/** @type {Map<string, Tab>} */
+const hosted = new Map();
+const anyTab = id => tabs.get(id) || hosted.get(id);
 let order = [];
 let active = null;
 const broadcast = { on: false, ids: new Set() };
@@ -25,7 +30,18 @@ const LAYOUTS = {
   '2h': [[0, 0, 1, .5], [0, .5, 1, .5]],
   '4': [[0, 0, .5, .5], [.5, 0, .5, .5], [0, .5, .5, .5], [.5, .5, .5, .5]],
 };
-const view = { layout: '1', panes: [null], focus: 0 };
+const view = { layout: '1', panes: [null], focus: 0, x: .5, y: .5 };
+
+// paneRects are the panes of the layout with the dividers where the user
+// dragged them (view.x between left and right, view.y between top and
+// bottom).
+function paneRects(layout) {
+  const { x, y } = view;
+  if (layout === '2v') return [[0, 0, x, 1], [x, 0, 1 - x, 1]];
+  if (layout === '2h') return [[0, 0, 1, y], [0, y, 1, 1 - y]];
+  if (layout === '4') return [[0, 0, x, y], [x, 0, 1 - x, y], [0, y, x, 1 - y], [x, y, 1 - x, 1 - y]];
+  return LAYOUTS[layout];
+}
 
 // Pane names per layout, for "Move to" and the keyboard.
 const PANE_NAMES = {
@@ -119,6 +135,9 @@ class Tab {
     /** @type {Record<string, number>} */ this.alertLast = {};
     /** @type {any[]} */ this.tunnels = []; // tunnel statuses (tab:tunnels)
     /** @type {string} */ this.quick = ''; // quick connect spec
+    /** @type {string} */ this.agent = ''; // an AI agent's tab: which agent (openAgent)
+    /** @type {string} */ this.agentModel = ''; // and the model it started with
+    /** @type {{ ended?: (msg: string) => void } | null} */ this.hosted = null; // in the AI panel, not a tab
     this.instance = 1; // (2), (3) … for the same session open more than once
     this.activity = false; // new output while the tab was not on screen
     this.noActivity = false; // not marked for this tab (from its menu)
@@ -137,6 +156,9 @@ class Tab {
       theme: xtermTheme(termTheme[state.settings.theme === 'light' ? 'light' : 'dark'], node),
       rightClickSelectsWord: false,
       macOptionIsMeta: true,
+      // A program that takes the mouse (Codex, mc, htop) gets clicks and
+      // drags; Shift+drag (Option+drag on a Mac) still selects here.
+      macOptionClickForcesSelection: true,
       convertEol: false,
       // Links a device sends (OSC 8) open like the addresses in the text:
       // only http(s), only with Ctrl/Cmd-click, in the browser. The link
@@ -246,6 +268,7 @@ class Tab {
   write(bytes) {
     const text = this.decoder.decode(bytes, { stream: true });
     this.term.write(this.hl ? this.hl.process(text) : text);
+    if (this.hosted) return;
     if (this.alertRules.length) this.scanAlerts(text);
     if (!this.activity && isNews(this, text)) { this.activity = true; renderTabbar(); }
   }
@@ -282,7 +305,7 @@ class Tab {
       if (sk) {
         if (sk === 'c') { if (t.hasSelection()) runtime.copy(t.getSelection()); return false; }
         if (sk === 'v') { this.nativePasteUntil = Date.now() + 500; this.pasteFromClipboard(); return false; }
-        if (['f', 'w', 'n', 'b', 'r', 'o', 'palette', '+', '-', '0', 'prevtab', 'nexttab'].includes(sk)) return false; // app shortcuts
+        if (['f', 'w', 'n', 'b', 'r', 'o', 'i', 'palette', '+', '-', '0', 'prevtab', 'nexttab'].includes(sk)) return false; // app shortcuts
         if (e.metaKey) return false; // other Cmd keys never go to the device
       }
       if (paneMoveKey(e)) return false; // handled by globalKeys
@@ -291,20 +314,66 @@ class Tab {
       if (pageScroll(t, e)) return false;
       return true;
     });
+    // An AI agent (Claude Code, Codex …) takes the mouse and makes its own
+    // selection, which YACM's Copy cannot see. In an agent's terminal the
+    // left button selects for YACM, as Shift+drag (Option+drag on a Mac)
+    // does anywhere; the wheel still scrolls the agent. Agents are driven
+    // by the keyboard and need no clicks.
+    this.el.addEventListener('mousedown', e => {
+      if (!this.agent || e.button !== 0 || e.shiftKey || e.altKey || /** @type {any} */ (e).yacmSelect) return;
+      if (t.modes.mouseTrackingMode === 'none' || !(e.target instanceof Element) || !e.target.closest('.xterm-screen')) return;
+      e.stopImmediatePropagation();
+      e.preventDefault();
+      t.clearSelection(); // a forced click must not extend an old selection
+      const forced = new MouseEvent('mousedown', {
+        bubbles: true, cancelable: true, composed: true, view: window, detail: e.detail,
+        screenX: e.screenX, screenY: e.screenY, clientX: e.clientX, clientY: e.clientY,
+        ctrlKey: e.ctrlKey, metaKey: e.metaKey, button: 0, buttons: e.buttons,
+        shiftKey: !IS_MAC, altKey: IS_MAC,
+      });
+      /** @type {any} */ (forced).yacmSelect = true;
+      e.target.dispatchEvent(forced);
+    }, true);
+    // An agent copies its own selection or answer with OSC 52: that goes on
+    // the clipboard. Only for agents (a device could fill the clipboard
+    // unasked), and only writing: a request to read it gets nothing.
+    t.parser.registerOscHandler(52, data => {
+      if (!this.agent) return false;
+      const b64 = data.slice(data.indexOf(';') + 1);
+      if (b64 && b64 !== '?' && data.includes(';')) {
+        try { runtime.copy(new TextDecoder().decode(b64ToBytes(b64))); } catch { /* not base64 */ }
+      }
+      return true;
+    });
     // Right click opens a menu, so nothing is sent by accident. Settings can
     // switch to the PuTTY habit: right click without a selection pastes.
     this.el.addEventListener('contextmenu', e => {
       e.preventDefault();
       const sel = t.hasSelection() ? t.getSelection() : '';
       if (!sel && state.settings.rightClick === 'paste') { this.pasteFromClipboard(); return; }
+      // Copy: while a program (mc, htop) takes the mouse, its own selection
+      // is not YACM's; the menu says how to select here. Agents need no
+      // hint, the left button selects there.
+      const copyKey = !sel && !this.agent && t.modes.mouseTrackingMode !== 'none' ? (IS_MAC ? 'Option+drag selects' : 'Shift+drag selects') : KEY.copy;
+      if (this.hosted) {
+        contextMenu(e.clientX, e.clientY, [
+          { label: 'Copy', key: copyKey, action: () => runtime.copy(sel), disabled: !sel },
+          { label: 'Paste', key: KEY.paste, action: () => this.pasteFromClipboard(), disabled: this.state !== 'connected' },
+          '-',
+          { label: 'Select all', action: () => t.selectAll() },
+          { label: 'Clear scrollback', action: () => t.clear() },
+        ]);
+        return;
+      }
       contextMenu(e.clientX, e.clientY, [
-        { label: 'Copy', key: KEY.copy, action: () => runtime.copy(sel), disabled: !sel },
+        { label: 'Copy', key: copyKey, action: () => runtime.copy(sel), disabled: !sel },
         { label: 'Paste', key: KEY.paste, action: () => this.pasteFromClipboard(), disabled: this.state !== 'connected' },
         { label: 'Copy and paste', action: () => { runtime.copy(sel); this.paste(sel); }, disabled: !sel || this.state !== 'connected' },
         '-',
         { label: 'Send saved command…', key: KEY.palette, action: () => { focusTab(this.id); openPalette(); }, disabled: this.state !== 'connected' },
         { label: 'Save as command…', action: () => editLibrary(null, { add: sel }), disabled: !sel.trim() },
         { label: 'Highlight this', action: () => this.addAdhoc(sel.split('\n')[0].slice(0, 200)), disabled: !sel.trim() },
+        { label: sel.trim() ? 'Ask AI about the selection' : 'Ask AI about this session', key: KEY.ai, action: () => aiHooks.open?.(this.id, sel.trim() ? sel : '') },
         '-',
         breakItem(this),
         '-',
@@ -429,7 +498,7 @@ class Tab {
   // also while Type to many is on: only its command field sends to many.
   input(d) {
     if (this.state !== 'connected') {
-      if ((this.state === 'closed' || this.state === 'error') && d === '\r') reconnect(this.id);
+      if (!this.hosted && (this.state === 'closed' || this.state === 'error') && d === '\r') reconnect(this.id);
       return;
     }
     this.lastInput = Date.now();
@@ -442,6 +511,7 @@ class Tab {
   }
 
   showOverlay(kind, msg) {
+    if (this.hosted) { this.hosted.ended?.(msg); return; } // the AI panel shows it
     this.hideOverlay();
     const o = h('div', { class: `term-overlay ${kind}` },
       h('span', { class: 'msg', text: msg }),
@@ -500,7 +570,7 @@ class Tab {
     }
   }
 
-  paintLabel() { paintPaneLabel(this); }
+  paintLabel() { if (!this.hosted) paintPaneLabel(this); }
 
   dispose() {
     this.pasting && (this.pasting.stop = true);
@@ -586,6 +656,12 @@ const isSession = t => isTerm(t) || t?.kind === 'vnc' || t?.kind === 'rdp' || t?
 /** @type {Record<string, (node: any, opts: { after?: string, approve?: boolean }) => Promise<string>>} */
 export const paneOpeners = {};
 
+// aiHooks connect the AI chat (ai.js) without an import cycle: open(id,
+// quote) shows the chat for a tab, active(id) follows the tab on screen,
+// closed(id) forgets a tab, key() is Ctrl+Shift+I / Cmd+I.
+/** @type {{ open?: (id: string, quote?: string) => void, active?: (id: string|null) => void, closed?: (id: string) => void, key?: () => void }} */
+export const aiHooks = {};
+
 // ---------- public API ----------
 
 export function initTerms() {
@@ -602,17 +678,21 @@ export function initTerms() {
     if (working) toast(`${t.ai} is working in ${tabName(t)}.`);
     renderTabbar();
   });
-  on('tab:data', ({ tabId, data }) => tabs.get(tabId)?.write(b64ToBytes(data)));
-  on('tab:log', ({ tabId, text }) => tabs.get(tabId)?.log(text));
+  on('tab:data', ({ tabId, data }) => anyTab(tabId)?.write(b64ToBytes(data)));
+  on('tab:log', ({ tabId, text }) => anyTab(tabId)?.log(text));
   on('tab:status', st => {
-    const t = tabs.get(st.tabId);
+    const t = anyTab(st.tabId);
     if (!t) return;
     t.state = st.state;
     if (st.summary !== undefined && st.summary !== '') t.summary = st.summary;
     t.message = st.message || '';
     if (st.state === 'connected') { t.hideOverlay(); t.expect = null; if (t.connectedAt === 0 || st.summary) t.connectedAt = Date.now(); }
     if (st.state === 'error') { t.log(`\x1b[0;31m${st.message}`); t.showOverlay('error', st.message); }
-    if (st.state === 'closed') { const m = st.message || 'connection closed'; t.log(m); t.showOverlay('', `${m[0].toUpperCase()}${m.slice(1)}. Press Enter to reconnect.`); }
+    if (st.state === 'closed') {
+      const m = st.message || 'connection closed';
+      t.log(m);
+      if (t.hosted) t.hosted.ended?.(m); else t.showOverlay('', `${m[0].toUpperCase()}${m.slice(1)}. Press Enter to reconnect.`);
+    }
     t.paintLabel();
     renderTabbar();
     if (t.id === active) renderStatus();
@@ -756,6 +836,14 @@ async function confirmBefore(node) {
   });
 }
 
+// terminalOf is the open terminal tab of a session (the one used last), if any.
+/** @param {string} nodeId */
+export function terminalOf(nodeId) {
+  let found = '';
+  for (const id of order) if (tabs.get(id)?.node?.id === nodeId && isTerm(tabs.get(id))) found = id;
+  return found;
+}
+
 /** @param {string} nodeId @param {{ after?: string, ticket?: string }} [opts] */
 export async function openSession(nodeId, { after, ticket } = {}) {
   const node = state.byId.get(nodeId);
@@ -859,6 +947,83 @@ export async function openQuick(spec, { after } = {}) {
   }
 }
 
+// paneBeside makes the next tab open beside the active one: in split view
+// in a pane other than the active one, otherwise two side by side.
+function paneBeside() {
+  if (view.layout === '1' && active) setLayout('2v', true);
+  if (view.layout !== '1') {
+    const free = view.panes.indexOf(null);
+    const other = view.panes.findIndex(id => id !== active);
+    view.focus = free >= 0 ? free : other >= 0 ? other : view.focus;
+  }
+}
+
+// startHostedAgent starts an AI agent (openAgent) in a terminal inside host,
+// the AI panel, instead of a tab. on.ended(message) when its program ends.
+export async function startHostedAgent(agent, name, model, host, on = {}) {
+  const node = { id: `agent-${agent}`, name, agent, session: { protocol: 'local', local: { kind: 'shell' } } };
+  const t = new Tab(crypto.randomUUID(), node);
+  t.agent = agent;
+  t.agentModel = model;
+  t.hosted = on;
+  hosted.set(t.id, t);
+  host.replaceChildren(t.el);
+  t.el.hidden = false;
+  t.fitAndResize();
+  try {
+    await api.Connect({ nodeId: '', tabId: t.id, cols: t.term.cols, rows: t.term.rows, approveBefore: false, quick: '', agent, agentModel: model });
+  } catch (e) {
+    stopHosted(t.id);
+    throw e;
+  }
+  return t;
+}
+
+// stopHosted ends a hosted agent and removes its terminal.
+export function stopHosted(id) {
+  const t = hosted.get(id);
+  if (!t) return;
+  hosted.delete(id);
+  api.CloseTab(id).catch(() => {});
+  t.dispose();
+}
+
+// tabFromHosted moves a running hosted agent into a tab of its own, beside
+// the tab besideId (Open as tab).
+export function tabFromHosted(id, besideId) {
+  const t = hosted.get(id);
+  if (!t) return;
+  hosted.delete(id);
+  t.hosted = null;
+  t.el.hidden = true;
+  document.getElementById('terms').append(t.el);
+  if (tabs.has(besideId)) activate(besideId);
+  paneBeside();
+  t.instance = instanceOf(t.node);
+  addTab(t.id, t.node, besideId, t);
+  if (t.state === 'closed' || t.state === 'error') t.showOverlay('', `${t.node.name} ended. Press Enter to start it again.`);
+}
+
+// openAgent starts an AI agent (Claude Code, Codex …) in a local tab beside
+// a terminal tab: the session on the left, the agent on the right. YACM
+// gives the agent its MCP connector; current_session is the session the
+// user looks at.
+export async function openAgent(agent, name, besideId, model = '') {
+  if (tabs.has(besideId)) activate(besideId);
+  paneBeside();
+  const node = { id: `agent-${agent}`, name, agent, session: { protocol: 'local', local: { kind: 'shell' } } };
+  const t = addTab(crypto.randomUUID(), node, besideId);
+  t.agent = agent;
+  t.agentModel = model;
+  t.fitAndResize();
+  try {
+    await api.Connect({ nodeId: '', tabId: t.id, cols: t.term.cols, rows: t.term.rows, approveBefore: false, quick: '', agent, agentModel: model });
+  } catch (e) {
+    closeTab(t.id);
+    toast(errMsg(e), 'error', 9000);
+  }
+}
+
 // cloneSession opens a second connection to the device of a tab, right
 // after it. It logs in again (a password that is asked for is asked again).
 export async function cloneSession(id) {
@@ -866,6 +1031,7 @@ export async function cloneSession(id) {
   if (!t) return;
   if (t.node.session?.protocol === 'serial') { toast('A serial port can be open in one tab only.'); return; }
   if (t.quick) return openQuick(t.quick, { after: id });
+  if (t.agent) return openAgent(t.agent, t.node.name, id, t.agentModel);
   if (!state.byId.has(t.node.id)) { toast('This session no longer exists.'); return; }
   return openSession(t.node.id, { after: id });
 }
@@ -873,12 +1039,7 @@ export async function cloneSession(id) {
 // openBeside opens a session next to the current tab: in split view in a
 // pane other than the active one, otherwise it switches to two side by side.
 export async function openBeside(nodeId) {
-  if (view.layout === '1' && active) setLayout('2v', true);
-  if (view.layout !== '1') {
-    const free = view.panes.indexOf(null);
-    const other = view.panes.findIndex(id => id !== active);
-    view.focus = free >= 0 ? free : other >= 0 ? other : view.focus;
-  }
+  paneBeside();
   return openSession(nodeId);
 }
 
@@ -924,7 +1085,7 @@ export async function reconnect(id) {
 export function closeTab(id) {
   const t = tabs.get(id);
   if (!t) return;
-  if (isTerm(t)) api.CloseTab(id).catch(() => {});
+  if (isTerm(t)) { api.CloseTab(id).catch(() => {}); aiHooks.closed?.(id); }
   t.dispose();
   tabs.delete(id);
   broadcast.ids.delete(id);
@@ -1216,7 +1377,7 @@ function applyView() {
   const split = view.layout !== '1';
   box.classList.toggle('split', split);
   box.querySelectorAll('.pane-empty').forEach(p => p.remove());
-  const rects = LAYOUTS[view.layout];
+  const rects = paneRects(view.layout);
   const gap = split ? 3 : 0;
   const place = (el, [x, y, w, hgt]) => {
     if (!split) { el.style.left = el.style.top = el.style.width = el.style.height = ''; return; }
@@ -1231,7 +1392,10 @@ function applyView() {
     t.el.classList.toggle('focused', split && tid === active);
     if (i >= 0) place(t.el, rects[i]);
   }
+  box.querySelectorAll('.pane-divider').forEach(d => d.remove());
   if (split) {
+    if (view.layout === '2v' || view.layout === '4') box.append(divider('x'));
+    if (view.layout === '2h' || view.layout === '4') box.append(divider('y'));
     view.panes.forEach((id, i) => {
       if (id) return;
       const ph = h('div', { class: `pane-empty${i === view.focus ? ' focused' : ''}`, text: 'Click a tab above or drag it here' });
@@ -1249,6 +1413,69 @@ function applyView() {
   renderTabbar();
   renderStatus();
   requestAnimationFrame(fitVisible);
+  aiHooks.active?.(active);
+}
+
+// divider is the bar between panes in split view: drag it (or use the
+// arrow keys) to give one side more room; a double click puts it back in
+// the middle.
+function divider(axis) {
+  const box = /** @type {HTMLElement} */ (document.getElementById('terms'));
+  const vertical = axis === 'x';
+  const d = h('div', { class: `pane-divider ${vertical ? 'vertical' : 'horizontal'}`, role: 'separator', tabindex: 0,
+    'aria-orientation': vertical ? 'vertical' : 'horizontal', 'aria-label': vertical ? 'Resize the left and right panes' : 'Resize the top and bottom panes',
+    title: 'Drag to resize. Double-click to reset.' });
+  const place = () => { d.style[vertical ? 'left' : 'top'] = `calc(${view[axis] * 100}% - 3px)`; };
+  let frame = 0;
+  const set = v => {
+    view[axis] = Math.min(.85, Math.max(.15, v));
+    place();
+    applyPanes();
+    cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(fitVisible);
+  };
+  d.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    d.setPointerCapture(e.pointerId);
+    d.classList.add('dragging');
+    document.body.classList.add(vertical ? 'resizing' : 'resizing-rows');
+    const r = box.getBoundingClientRect();
+    const move = ev => set(vertical ? (ev.clientX - r.left) / r.width : (ev.clientY - r.top) / r.height);
+    const up = () => {
+      d.removeEventListener('pointermove', move);
+      d.classList.remove('dragging');
+      document.body.classList.remove('resizing', 'resizing-rows');
+      requestAnimationFrame(fitVisible);
+    };
+    d.addEventListener('pointermove', move);
+    d.addEventListener('pointerup', up, { once: true });
+    d.addEventListener('pointercancel', up, { once: true });
+  });
+  d.addEventListener('dblclick', () => set(.5));
+  d.addEventListener('keydown', e => {
+    const step = { ArrowLeft: -.02, ArrowUp: -.02, ArrowRight: .02, ArrowDown: .02 }[e.key];
+    if (step === undefined || (vertical ? /Up|Down/ : /Left|Right/).test(e.key)) return;
+    e.preventDefault();
+    set(view[axis] + step);
+  });
+  place();
+  return d;
+}
+
+// applyPanes moves the panes to the dividers without redrawing the rest.
+function applyPanes() {
+  const rects = paneRects(view.layout);
+  const gap = 3;
+  const place = (el, [x, y, w, hgt]) => {
+    el.style.left = `calc(${x * 100}% + ${x ? gap : 0}px)`;
+    el.style.top = `calc(${y * 100}% + ${y ? gap : 0}px)`;
+    el.style.width = `calc(${w * 100}% - ${x ? gap : 0}px - ${x + w < 1 ? gap : 0}px)`;
+    el.style.height = `calc(${hgt * 100}% - ${y ? gap : 0}px - ${y + hgt < 1 ? gap : 0}px)`;
+  };
+  view.panes.forEach((id, i) => { const t = id && tabs.get(id); if (t) place(t.el, rects[i]); });
+  const empties = document.querySelectorAll('#terms .pane-empty');
+  let k = 0;
+  view.panes.forEach((id, i) => { if (!id && empties[k]) { place(/** @type {HTMLElement} */ (empties[k]), rects[i]); k++; } });
 }
 
 export function hasTabs() { return tabs.size > 0; }
@@ -1263,7 +1490,7 @@ export function fontWeights() {
 export function applySettings() {
   applyTreeZoom();
   const weights = fontWeights();
-  for (const t of tabs.values()) {
+  for (const t of [...tabs.values(), ...hosted.values()]) {
     t.applyColors();
     if (!isTerm(t)) { t.paintLabel(); continue; }
     if (t.term.options.fontWeight !== weights.fontWeight) Object.assign(t.term.options, weights);
@@ -1365,7 +1592,8 @@ function renderTabbar() {
       const serial = t.node.session?.protocol === 'serial';
       contextMenu(e.clientX, e.clientY, [
         { label: 'Clone session', action: () => cloneSession(id), disabled: serial || isNewerType(t.node), title: serial ? 'A serial port can be open in one tab only' : 'A second connection to the same device' },
-        { label: 'Files and tunnels', items: fileItems(t) },
+        t.agent ? null : { label: 'Open beside', items: besideItems(t) },
+        { label: 'Copy files', items: fileItems(t) },
         breakItem(t),
         '-',
         { label: 'Reconnect', action: () => reconnect(id), disabled: t.state === 'connected' || t.state === 'connecting' },
@@ -1414,17 +1642,26 @@ function wheelTabbar(e) {
 
 // fileItems are the file transfer entries of a terminal tab (menus, the
 // Files button). files.js is loaded on first use.
+// besideItems open what goes with a session next to it: the Files tab, its
+// tunnels and the AI panel. The session's menu in the tree has the same.
+export function besideItems(t) {
+  const ssh = t.node.session?.protocol === 'ssh';
+  return [
+    { label: 'Files', action: () => import('./files.js').then(m => m.openFilesFromTab(t.id)).catch(e => toast(errMsg(e), 'error')), disabled: !ssh || isNewerType(t.node), title: ssh ? 'This computer and the device side by side (SFTP or SCP)' : 'Needs an SSH session' },
+    { label: 'Tunnels…', action: () => import('./tunnels.js').then(m => m.openTunnels(t.id)).catch(e => toast(errMsg(e), 'error')), disabled: !ssh, title: ssh ? 'Port forwards through this connection (-L, -R, SOCKS/HTTP proxy)' : 'Needs an SSH session' },
+    { label: 'AI', key: KEY.ai, action: () => aiHooks.open?.(t.id), title: 'The AI panel: a chat about this session, or an agent beside it' },
+  ];
+}
+
 function fileItems(t) {
   const ssh = t.node.session?.protocol === 'ssh';
   const live = ssh && t.state === 'connected';
-  const why = !ssh ? 'Needs an SSH session. For telnet and serial, let the device copy from the file servers (next entry)' : live ? undefined : 'Connect first';
+  const why = !ssh ? 'Needs an SSH session. For telnet and serial, let the device copy from the file servers (last entry)' : live ? undefined : 'Connect first';
   const run = fn => () => import('./files.js').then(m => m[fn](t.id)).catch(e => toast(errMsg(e), 'error'));
   return [
     { label: 'Send file…', action: run('sendFile'), disabled: !live, title: why || 'Copy files from this computer to the device (SCP or SFTP, through the jump hosts)' },
     { label: 'Get file…', action: run('getFile'), disabled: !live, title: why || 'Copy a file from the device to this computer' },
     { label: 'Save command output to file…', action: run('commandToFile'), disabled: t.state !== 'connected', title: t.state === 'connected' ? 'Types one command (show tech-support, show running-config …) into the session and saves what it prints, --More-- answered' : 'Connect first' },
-    { label: 'Browse files', action: run('openFilesFromTab'), disabled: !ssh || isNewerType(t.node), title: !ssh ? why : 'Opens a Files tab: this computer and the device side by side' },
-    { label: 'Tunnels…', action: () => import('./tunnels.js').then(m => m.openTunnels(t.id)).catch(e => toast(errMsg(e), 'error')), disabled: !ssh, title: ssh ? 'Port forwards through this connection (-L, -R, SOCKS/HTTP proxy)' : 'Needs an SSH session' },
     '-',
     { label: 'File servers…', action: () => import('./servers.js').then(m => m.openServers({ tabId: t.id })).catch(e => toast(errMsg(e), 'error')), title: 'TFTP, HTTP and SCP/SFTP servers on this computer the device copies from and to, with the command to type' },
   ];
@@ -1719,6 +1956,15 @@ function renderBroadcast() {
 
 function globalKeys(e) {
   if (anyDialogOpen()) return;
+  // In the AI panel's agent only the panel key and the font size act; tab
+  // keys (close, reconnect …) would hit the session tab instead.
+  const ht = [...hosted.values()].find(x => x.el.contains(/** @type {Node} */ (e.target)));
+  if (ht) {
+    const sk = shortcut(e);
+    if (sk === 'i') { e.preventDefault(); aiHooks.key?.(); }
+    if (sk === '+' || sk === '-' || sk === '0') { e.preventDefault(); ht.zoom(sk === '+' ? 1 : sk === '-' ? -1 : 0); }
+    return;
+  }
   if (inSidebar() && (e.ctrlKey || e.metaKey) && !e.altKey) {
     // In the session list Ctrl + / - / 0 (with or without Shift) size the
     // list, not the terminal.
@@ -1762,6 +2008,7 @@ function globalKeys(e) {
     if (sk === 'f' && t) { e.preventDefault(); find(t); }
     if (sk === 'b' && t) { e.preventDefault(); toggleBroadcast(); }
     if (sk === 'r' && cur) { e.preventDefault(); reconnect(cur.id); }
+    if (sk === 'i') { e.preventDefault(); aiHooks.key?.(); }
     if (sk === 'palette' && t) { e.preventDefault(); openPalette(); }
     if (sk === '+' && t) { e.preventDefault(); t.zoom(1); }
     if (sk === '-' && t) { e.preventDefault(); t.zoom(-1); }

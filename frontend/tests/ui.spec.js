@@ -60,7 +60,7 @@ test('Ctrl+click selects several sessions for editing together', async ({ page }
 test('settings are organised in tabs and save the reopen option', async ({ page }) => {
   const errors = await open(page);
   await page.click('#btn-settings');
-  const names = ['General', 'Appearance', 'Terminal', 'Connections', 'Highlighting', 'Session logs', 'Security', 'Data and backups', 'Team libraries', 'Integrations', 'About'];
+  const names = ['General', 'Appearance', 'Terminal', 'Connections', 'Highlighting', 'Session logs', 'Security', 'Data and backups', 'Team libraries', 'AI', 'Integrations', 'About'];
   await expect(page.getByRole('dialog', { name: 'Settings' }).locator('.editor > nav button')).toHaveText(names);
   // General opens first: starting YACM and session names.
   await page.getByText('Reopen the sessions that were open when YACM closed').click();
@@ -417,7 +417,7 @@ test('the tab menu offers Clone session instead of font sizes', async ({ page })
   // The tab menu: files in one submenu, Send break, no Disconnect in the status bar.
   await page.locator('.tab', { hasText: 'core-sw2' }).click({ button: 'right' });
   await expect(page.locator('.menu').first()).toContainText('Send break');
-  await page.locator('.menu').first().getByText('Files and tunnels').hover();
+  await page.locator('.menu').first().getByText('Copy files').hover();
   await expect(page.locator('.menu.submenu')).toContainText('Get file…');
   await expect(page.locator('.menu.submenu')).toContainText('File servers…');
   await page.locator('.menu.submenu').getByText('Get file…').hover();
@@ -488,7 +488,7 @@ test('secure defaults: export asks for the master password, file servers share t
   await expect(dlg).toContainText('Enter your master password to export passwords.');
   await page.keyboard.press('Escape');
   await page.click('#btn-servers');
-  const srv = page.getByRole('dialog', { name: 'File servers and tunnels' });
+  const srv = page.locator('.term.servers-tab');
   await expect(srv.getByLabel('HTTP lists the folder')).not.toBeChecked();
   await expect(srv.getByPlaceholder('Folder the devices copy from and to')).toHaveValue('/home/ivan/Downloads/YACM file servers');
   expect(errors).toEqual([]);
@@ -519,6 +519,37 @@ test('terminal colours: session, group and Settings default with the apply quest
   expect(bulk[0].args[0].change).toEqual({ termBackground: 'theme' });
   const saved = await calls(page, 'SaveSettings');
   expect(saved.at(-1).args[0].termBackground).toBe('#0f1d33');
+  expect(errors).toEqual([]);
+});
+
+test('split panes: the divider resizes them and a double click resets it', async ({ page }) => {
+  const errors = await open(page);
+  await connectTabs(page, ['core-sw1', 'core-sw2']);
+  await page.click('.layout-btn[data-layout="2v"]');
+  const widths = () => page.evaluate(() => [...document.querySelectorAll('.term:not([hidden])')]
+    .sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left).map(t => Math.round(t.getBoundingClientRect().width)));
+  const div = page.locator('.pane-divider.vertical');
+  await expect(div).toHaveCount(1);
+  const [l0, r0] = await widths();
+  expect(Math.abs(l0 - r0)).toBeLessThan(4);
+  const box = await div.boundingBox();
+  const terms = await page.locator('#terms').boundingBox();
+  await page.mouse.move(box.x + 3, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(terms.x + terms.width * 0.3, box.y + box.height / 2, { steps: 5 });
+  await page.mouse.up();
+  const [l1, r1] = await widths();
+  expect(l1).toBeLessThan(r1 - 100);
+  // The keyboard moves it too; a double click puts it back in the middle.
+  await div.focus();
+  await page.keyboard.press('ArrowRight');
+  expect((await widths())[0]).toBeGreaterThan(l1);
+  await div.dblclick();
+  const [l2, r2] = await widths();
+  expect(Math.abs(l2 - r2)).toBeLessThan(4);
+  // One pane: no divider.
+  await page.click('.layout-btn[data-layout="1"]');
+  await expect(div).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 
@@ -767,7 +798,8 @@ test('favourites show at the top of the tree and of Go to session', async ({ pag
 test('the file browser lists both sides and sends a file with an MD5 check', async ({ page }) => {
   const errors = await open(page);
   await page.locator('#tree .row.session', { hasText: 'core-sw1' }).click({ button: 'right' });
-  await page.getByRole('menuitem', { name: 'Browse files' }).click();
+  await page.getByRole('menuitem', { name: 'Open beside' }).hover();
+  await page.getByRole('menuitem', { name: 'Files', exact: true }).click();
   const tab = page.locator('.term.files-tab');
   await expect(tab.locator('.files-pane.remote .row')).toHaveCount(3);
   await expect(tab.locator('.files-pane.local .row')).toHaveCount(1);
@@ -782,7 +814,8 @@ test('the file browser lists both sides and sends a file with an MD5 check', asy
   await expect(tab.locator('.xfer.done')).toContainText('done, MD5 OK');
   // Telnet sessions cannot open it.
   await page.locator('#tree .row.session', { hasText: 'old-router' }).click({ button: 'right' });
-  await expect(page.getByRole('menuitem', { name: 'Browse files' })).toBeDisabled();
+  await page.getByRole('menuitem', { name: 'Open beside' }).hover();
+  await expect(page.getByRole('menuitem', { name: 'Files', exact: true })).toBeDisabled();
   expect(errors).toEqual([]);
 });
 
@@ -792,7 +825,8 @@ test('the file browser copies folders, resumes, and offers sudo where writing is
     { name: 'notes.txt', path: '/srv/notes.txt', size: 120, dir: false, mod: '2026-10-20T09:12:33Z' },
   ] } });
   await page.locator('#tree .row.session', { hasText: 'core-sw1' }).click({ button: 'right' });
-  await page.getByRole('menuitem', { name: 'Browse files' }).click();
+  await page.getByRole('menuitem', { name: 'Open beside' }).hover();
+  await page.getByRole('menuitem', { name: 'Files', exact: true }).click();
   const tab = page.locator('.term.files-tab');
   await expect(tab.locator('.files-pane.remote .row')).toHaveCount(2);
   // A folder from the device.
@@ -869,7 +903,7 @@ test('a telnet session keeps its own outbound proxy when saved', async ({ page }
   expect(errors).toEqual([]);
 });
 
-test('the file servers dialog starts a server and builds the device command', async ({ page }) => {
+test('the File servers tab starts a server and builds the device command', async ({ page }) => {
   const errors = await open(page);
   await page.click('#btn-servers');
   await page.locator('.srv-row', { hasText: 'SCP' }).locator('input.switch').check();
@@ -1024,13 +1058,14 @@ test('File servers lists the tunnels of all sessions and stops them', async ({ p
   await expect(page.locator('#btn-servers')).toHaveAttribute('data-tip', /1 tunnel running/);
   await expect(page.locator('#btn-servers')).toHaveClass(/live/);
   await page.click('#btn-servers');
-  const dlg = page.getByRole('dialog', { name: 'File servers and tunnels' });
+  const dlg = page.locator('.term.servers-tab');
   const row = dlg.locator('.tun-row', { hasText: 'core-sw1' });
   await expect(row).toContainText('127.0.0.1:8443 → 10.0.0.1:443');
   await row.getByRole('button', { name: 'Stop' }).click();
   expect((await calls(page, 'TunnelStop')).at(-1).args).toEqual([tabId, 't1']);
   await row.getByRole('button', { name: 'Go to tab' }).click();
-  await expect(dlg).toHaveCount(0);
+  await expect(dlg).toBeHidden();
+  await expect(page.locator('.tab.active')).toContainText('core-sw1');
   expect(errors).toEqual([]);
 });
 
@@ -1066,8 +1101,8 @@ test('Break: the status bar of a serial console, the menus and Ctrl+Break for al
 test('the bar on the left: icons with labels, the session list folds away and back', async ({ page }) => {
   const errors = await open(page);
   const bar = page.locator('#activity');
-  await expect(bar.locator('.act-btn')).toHaveCount(6);
-  for (const label of ['Sessions', 'Saved commands', 'Credential profiles', 'File servers and tunnels', 'Settings', 'Lock']) {
+  await expect(bar.locator('.act-btn')).toHaveCount(7);
+  for (const label of ['Sessions', 'Saved commands', 'Credential profiles', 'File servers and tunnels', 'AI (Ctrl+Shift+I)', 'Settings', 'Lock']) {
     await expect(bar.getByRole('button', { name: label, exact: true })).toBeVisible();
   }
   await bar.getByRole('button', { name: 'Settings', exact: true }).click();
@@ -1116,7 +1151,7 @@ test('File servers types into the session in front, and the device check is not 
   const errors = await open(page);
   await connectTabs(page, ['core-sw1']);
   await page.click('#btn-servers');
-  const dlg = page.getByRole('dialog', { name: 'File servers and tunnels' });
+  const dlg = page.locator('.term.servers-tab');
   const type = dlg.getByRole('button', { name: 'Type into core-sw1' });
   await expect(type).toBeEnabled();
   await expect(dlg.getByLabel('Session to type into')).toHaveValue(/.+/);
@@ -1128,6 +1163,14 @@ test('File servers types into the session in front, and the device check is not 
   await expect(page.locator('#toasts')).not.toContainText('stopped');
   await page.click('#btn-servers');
   await expect(page.locator('.srv-ev.checked')).toContainText('stopped by the device');
+  // One tab for all servers: the button brings it back to the front.
+  await expect(page.locator('.term.servers-tab')).toHaveCount(1);
+  await expect(page.locator('.tab', { hasText: 'File servers' })).toHaveCount(1);
+  await expect(page.locator('.tab.active')).toContainText('File servers');
+  // Closing the tab leaves the servers running.
+  await page.locator('.tab', { hasText: 'File servers' }).getByRole('button', { name: 'Close tab' }).click();
+  await expect(page.locator('.term.servers-tab')).toHaveCount(0);
+  expect(await calls(page, 'FileServerStop')).toEqual([]);
   expect(errors).toEqual([]);
 });
 
@@ -1210,7 +1253,8 @@ test('Page Up and Page Down scroll the terminal, except in full-screen programs'
 test('file names with spaces go to a device with underscores', async ({ page }) => {
   const errors = await open(page, { local: [{ name: 'cbr copy.txt', path: '/home/ivan/Downloads/cbr copy.txt', size: 732, dir: false, mod: '2026-11-03T12:00:00Z' }] });
   await page.locator('#tree .row.session', { hasText: 'core-sw1' }).click({ button: 'right' });
-  await page.getByRole('menuitem', { name: 'Browse files' }).click();
+  await page.getByRole('menuitem', { name: 'Open beside' }).hover();
+  await page.getByRole('menuitem', { name: 'Files', exact: true }).click();
   const tab = page.locator('.term.files-tab');
   await tab.locator('.files-pane.local .row', { hasText: 'cbr copy.txt' }).dblclick();
   const dlg = page.getByRole('dialog', { name: 'Spaces in file names' });
@@ -2002,7 +2046,7 @@ test('the FTP server runs with a login and the command carries it', async ({ pag
   const errors = await open(page);
   await connectTabs(page, ['core-sw1']);
   await page.click('#btn-servers');
-  const dlg = page.getByRole('dialog', { name: 'File servers and tunnels' });
+  const dlg = page.locator('.term.servers-tab');
   const row = dlg.locator('.srv-row').last();
   await expect(row).toContainText('Not encrypted');
   await dlg.getByLabel('FTP data ports').fill('50000-50010');
@@ -2321,7 +2365,8 @@ test('a web session is set up and its page follows the tab', async ({ page }) =>
 test("AI assistants: the connector setting, a group's access, approval and the tab badge", async ({ page }) => {
   const errors = await open(page);
   await page.click('#btn-settings');
-  await page.getByRole('button', { name: 'Integrations', exact: true }).click();
+  await page.getByRole('button', { name: 'AI', exact: true }).click();
+  await expect(page.locator('.ai-notice')).toContainText('What goes to an AI service');
   await expect(page.locator('.mcp-config')).toContainText('"command": "/opt/yacm/yacm"');
   // Claude Desktop: YACM adds itself to its configuration, and takes itself out.
   await expect(page.getByText('YACM is not in Claude Desktop’s configuration yet.')).toBeVisible();
@@ -2364,5 +2409,350 @@ test("AI assistants: the connector setting, a group's access, approval and the t
 
   await page.evaluate(id => window.__emit('ai:session', { tabId: id, on: false }), tabId);
   await expect(page.locator('.tab .ai-badge')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test('AI chat: providers in Settings, ask beside the tab, switch the model, approve, insert and send', async ({ page }) => {
+  const errors = await open(page);
+  // Not set up: the panel offers the settings.
+  const [tabId] = await connectTabs(page, ['core-sw1']);
+  await page.click('#btn-ai');
+  await expect(page.locator('#ai-panel')).toBeVisible();
+  await expect(page.locator('#ai-panel .ai-sub')).toHaveText('core-sw1');
+  await page.locator('#ai-panel').getByRole('button', { name: 'Set up', exact: true }).click();
+  const dlg = page.locator('.dialog, dialog').filter({ hasText: 'AI chat' }).first();
+  // Two providers: Anthropic with a key and two models, a local server.
+  await dlg.getByRole('button', { name: 'Anthropic (Claude)' }).click();
+  const anth = dlg.locator('.ai-prov').nth(0);
+  await anth.getByRole('textbox', { name: 'API key' }).fill('sk-ant-test');
+  await anth.getByRole('button', { name: 'Save key' }).click();
+  await expect(anth.getByText('API key stored in the vault')).toBeVisible();
+  await anth.getByRole('button', { name: 'Load models' }).click();
+  await expect(anth.locator('datalist option')).toHaveCount(2);
+  const add = anth.getByRole('combobox', { name: 'Model to add' });
+  await add.fill('claude-alpha');
+  await add.press('Enter');
+  await add.fill('claude-beta');
+  await anth.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(anth.locator('.ai-mchip')).toHaveText(['claude-alpha×', 'claude-beta×']);
+  await dlg.getByRole('button', { name: 'OpenAI-compatible server' }).click();
+  const local = dlg.locator('.ai-prov').nth(1);
+  await local.getByRole('textbox', { name: 'Provider name' }).fill('Ollama');
+  // A compatible server needs its address.
+  await local.getByRole('combobox', { name: 'Model to add' }).fill('llama4');
+  await local.getByRole('combobox', { name: 'Model to add' }).press('Enter');
+  await page.getByRole('button', { name: 'Save settings' }).click();
+  await expect(page.getByText('The OpenAI-compatible server needs its address')).toBeVisible();
+  await local.getByRole('textbox', { name: 'Server address' }).fill('http://localhost:11434/v1');
+  await page.getByRole('button', { name: 'Save settings' }).click();
+  const st = (await calls(page, 'SaveSettings')).at(-1).args[0];
+  const anthID = (await calls(page, 'AIChatSaveKey'))[0].args[0];
+  expect(st.aiProviders).toEqual([
+    { id: anthID, kind: 'anthropic', models: ['claude-alpha', 'claude-beta'] },
+    expect.objectContaining({ kind: 'compatible', name: 'Ollama', url: 'http://localhost:11434/v1', models: ['llama4'] }),
+  ]);
+
+  // Ask: the screen goes with the first question, to the first model.
+  const model = page.locator('#ai-panel .ai-model');
+  await expect(model).toHaveText('Anthropic · claude-alpha ▾');
+  await expect(page.locator('#ai-panel .ai-data')).toHaveText('Goes to Anthropic through your API key. Passwords and keys YACM knows are masked.');
+  await page.locator('#ai-panel textarea').fill('Why is Gi0/1 down?');
+  await page.locator('#ai-panel textarea').press('Enter');
+  // Once for each service: what the session shows goes to it.
+  const warn = page.locator('.dialog, dialog').filter({ hasText: 'Send session output to Anthropic?' });
+  await expect(warn).toContainText('A local model (Ollama, LM Studio) keeps everything on this computer.');
+  await warn.getByRole('button', { name: 'Continue' }).click();
+  await expect.poll(async () => (await calls(page, 'AIChatSend')).length).toBe(1);
+  expect((await calls(page, 'SaveSettings')).at(-1).args[0].aiAcknowledged).toEqual([anthID]);
+  expect((await calls(page, 'AIChatOpen'))[0].args[0]).toBe(tabId);
+  expect((await calls(page, 'AIChatSend'))[0].args).toEqual([tabId, 'Why is Gi0/1 down?', anthID, 'claude-alpha']);
+  await expect(page.locator('#ai-panel .ai-msg.user')).toHaveText('Why is Gi0/1 down?');
+  await expect(page.locator('#ai-panel').getByRole('button', { name: 'Stop' })).toBeVisible();
+
+  const emit = ev => page.evaluate(e => window.__emit('aichat', e), { tabId, ...ev });
+  await emit({ kind: 'tool', callId: 'c1', name: 'run_command', status: 'running', commands: ['show interfaces Gi0/1'] });
+  await emit({ kind: 'tool', callId: 'c1', name: 'run_command', status: 'done', commands: ['show interfaces Gi0/1'] });
+  await expect(page.locator('#ai-panel .ai-tool')).toContainText('Ran show interfaces Gi0/1');
+  await emit({ kind: 'tool', callId: 'h1', name: 'yacm_help', status: 'done' });
+  await expect(page.locator('#ai-panel .ai-tool').nth(1)).toHaveText('Looked in the YACM guide');
+  await emit({ kind: 'approve', callId: 'c2', commands: ['interface Gi0/1', 'no shutdown'] });
+  const ask = page.locator('#ai-panel .ai-ask');
+  await expect(ask).toContainText('Run these 2 commands on core-sw1?');
+  await ask.getByRole('button', { name: 'Run' }).click();
+  expect((await calls(page, 'AIChatApprove')).at(-1).args).toEqual([tabId, 'c2', true]);
+  await emit({ kind: 'text', text: 'The port was **shut down**. ' });
+  await emit({ kind: 'text', text: 'To save it:\n\n```\nwrite memory\n```\n\nThen check:\n\n```\nshow interfaces status\nshow interfaces counters errors\n```\n' });
+  await emit({ kind: 'done' });
+  const bot = page.locator('#ai-panel .ai-msg.bot');
+  await expect(bot.locator('strong')).toHaveText('shut down');
+  await expect(bot.locator('.ai-code pre')).toHaveText(['write memory', 'show interfaces status\nshow interfaces counters errors']);
+  await expect(page.locator('#ai-panel').getByRole('button', { name: 'Send', exact: true })).toBeVisible();
+  // Right click copies a code block, the message, or the selected text.
+  await bot.locator('.ai-code pre').nth(1).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Copy code' }).click();
+  expect(await page.evaluate(() => window.__clipboard)).toBe('show interfaces status\nshow interfaces counters errors');
+  await bot.locator('strong').click({ button: 'right' });
+  await expect(page.getByRole('menuitem', { name: 'Copy', exact: true })).toBeDisabled();
+  await page.getByRole('menuitem', { name: 'Copy message' }).click();
+  expect(await page.evaluate(() => window.__clipboard)).toContain('The port was shut down.');
+  await bot.locator('strong').dblclick();
+  await bot.locator('strong').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Copy', exact: true }).click();
+  expect(await page.evaluate(() => window.__clipboard)).toMatch(/shut|down/);
+  // Insert puts one command at the prompt (no Enter) …
+  await bot.locator('.ai-code').nth(0).getByRole('button', { name: 'Insert' }).click();
+  await expect.poll(async () => (await calls(page, 'Write')).map(c => c.args[1]).join('')).toContain('write memory');
+  expect((await calls(page, 'Write')).map(c => c.args[1]).join('')).not.toContain('\r');
+  // … several lines go to the backend, one after the other prompt.
+  await bot.locator('.ai-code').nth(1).getByRole('button', { name: 'Send all' }).click();
+  await page.locator('.dialog, dialog').filter({ hasText: 'Send 2 lines to core-sw1?' }).getByRole('button', { name: 'Send' }).click();
+  await expect.poll(async () => (await calls(page, 'AIChatInsert')).length).toBe(1);
+  expect((await calls(page, 'AIChatInsert'))[0].args).toEqual([tabId, 'show interfaces status\nshow interfaces counters errors']);
+
+  // Another model for the next question: noted in the chat, the default too.
+  await model.click();
+  await expect(page.getByRole('menuitem', { name: /Ollama/ })).toBeVisible();
+  await page.getByRole('menuitem', { name: /claude-beta/ }).click();
+  await expect(model).toHaveText('Anthropic · claude-beta ▾');
+  await expect(page.locator('#ai-panel .ai-note')).toHaveText('Now with Anthropic · claude-beta.');
+  // A server on this computer: nothing leaves it, so no question.
+  await model.click();
+  await page.getByRole('menuitem', { name: /llama4/ }).click();
+  await expect(page.locator('#ai-panel .ai-data')).toHaveText('Stays on this computer.');
+  await model.click();
+  await page.getByRole('menuitem', { name: /claude-beta/ }).click();
+  expect((await calls(page, 'SaveSettings')).at(-1).args[0]).toMatchObject({ aiChatProvider: anthID, aiChatModel: 'claude-beta' });
+  await page.locator('#ai-panel textarea').fill('And now?');
+  await page.locator('#ai-panel textarea').press('Enter');
+  await expect.poll(async () => (await calls(page, 'AIChatSend')).length).toBe(2);
+  await expect(warn).toHaveCount(0);
+  expect((await calls(page, 'AIChatSend'))[1].args).toEqual([tabId, 'And now?', anthID, 'claude-beta']);
+  await emit({ kind: 'done' });
+
+  // New chat starts over; the shortcut closes the panel from inside it.
+  await page.locator('#ai-panel').getByRole('button', { name: 'New chat' }).click();
+  expect((await calls(page, 'AIChatReset')).length).toBe(1);
+  await expect(page.locator('#ai-panel .ai-msg')).toHaveCount(0);
+  await page.locator('#ai-panel textarea').press('Control+Shift+I');
+  await expect(page.locator('#ai-panel')).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
+test('AI agent: Claude Code runs in the AI panel, with the AI connector, follows the session in focus and moves to a tab', async ({ page }) => {
+  const errors = await open(page);
+  const [tabId] = await connectTabs(page, ['core-sw1']);
+  await expect.poll(async () => (await calls(page, 'AIFocus')).map(c => c.args[0])).toEqual([tabId]);
+  await page.evaluate(id => window.__emit('tab:data', { tabId: id, data: btoa('core-sw1#show clock\r\n*10:00:00 UTC\r\ncore-sw1#') }), tabId);
+
+  // The tab menu opens what goes with the session beside it.
+  await page.locator('.tab', { hasText: 'core-sw1' }).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Open beside' }).hover();
+  await expect(page.getByRole('menuitem', { name: 'Files', exact: true })).toBeVisible();
+  await page.getByRole('menuitem', { name: /^AI/ }).click();
+  await expect(page.locator('#ai-panel')).toBeVisible();
+  // The Agent side: Codex is not installed, Claude Code starts with a model.
+  await page.locator('#ai-panel').getByRole('tab', { name: 'Agent' }).click();
+  const box = page.locator('#ai-panel .ai-agents-box');
+  await expect(box.locator('.ai-agent-row')).toHaveCount(3);
+  await expect(box.locator('.ai-agent-row').nth(1)).toContainText('Get it');
+  await box.getByRole('radio').nth(1).check();
+  await expect(page.locator('#ai-panel').getByRole('button', { name: 'Start', exact: true })).toBeDisabled();
+  await box.getByRole('radio').nth(0).check();
+  await expect(page.locator('#ai-panel .ai-data').last()).toContainText('Claude Code sends its work to Anthropic');
+  await page.locator('#ai-panel .ai-agent-model').fill('sonnet');
+  await page.locator('#ai-panel').getByRole('button', { name: 'Start', exact: true }).click();
+  await page.locator('.dialog, dialog').filter({ hasText: 'Send session output to Anthropic?' }).getByRole('button', { name: 'Continue' }).click();
+  // The connector is off, so YACM asks to turn it on.
+  await page.getByRole('button', { name: 'Turn on and start' }).click();
+  await expect.poll(async () => (await calls(page, 'Connect')).length).toBe(2);
+  expect((await calls(page, 'SaveSettings')).map(c => c.args[0]).find(x => x.aiAcknowledged)?.aiAcknowledged).toEqual(['agent:claude']);
+  expect((await calls(page, 'SaveSettings')).map(c => c.args[0]).find(x => x.aiAgentModels)?.aiAgentModels).toEqual({ claude: 'sonnet' });
+  expect((await calls(page, 'SaveSettings')).map(c => c.args[0]).some(x => x.aiConnector === true)).toBe(true);
+  const agentCall = (await calls(page, 'Connect')).at(-1).args[0];
+  expect(agentCall).toMatchObject({ agent: 'claude', agentModel: 'sonnet', nodeId: '', quick: '' });
+  const agentId = agentCall.tabId;
+  // The agent runs in the panel, not in a tab of its own.
+  const panel = page.locator('#ai-panel');
+  const term = panel.locator('.ai-agent-term .term');
+  await expect(term).toBeVisible();
+  await expect(page.locator('.tab', { hasText: 'Claude Code' })).toHaveCount(0);
+  await expect(page.locator('#terms')).not.toHaveClass(/split/);
+  await expect(panel.locator('.ai-agent-pick')).toHaveText('Claude Code · sonnet');
+  // The agent is a tab in the panel's header, with a dot while it runs.
+  await expect(panel.getByRole('tab', { name: 'Claude Code' })).toHaveClass(/running/);
+  await expect(panel.getByRole('tab', { name: '+', exact: true })).toBeVisible();
+  await page.evaluate(id => window.__emit('tab:status', { tabId: id, state: 'connected' }), agentId);
+  await page.evaluate(id => window.__emit('tab:data', { tabId: id, data: btoa('Claude Code is ready') }), agentId);
+  await expect(term).toContainText('Claude Code is ready');
+  await term.click();
+  await page.keyboard.type('hi');
+  await expect.poll(async () => (await calls(page, 'Write')).filter(c => c.args[0] === agentId).map(c => c.args[1]).join('')).toBe('hi');
+  // Tab keys in the agent do not reach the session's tab.
+  await page.keyboard.press('Control+Shift+W');
+  await expect(page.locator('.tab')).toHaveCount(1);
+  expect(await calls(page, 'CloseTab')).toEqual([]);
+  // Chat and back, or closing the panel: the agent keeps running.
+  await panel.getByRole('tab', { name: 'Chat' }).click();
+  await expect(term).toBeHidden();
+  await panel.getByRole('tab', { name: 'Claude Code' }).click();
+  await expect(term).toContainText('Claude Code is ready');
+  await panel.getByRole('button', { name: 'Close the AI panel' }).click();
+  await page.locator('#btn-ai').click();
+  await expect(term).toContainText('Claude Code is ready');
+  expect((await calls(page, 'Connect')).length).toBe(2);
+  // The agent is not the session in focus; the session stays it.
+  expect((await calls(page, 'AIFocus')).map(c => c.args[0])).toEqual([tabId]);
+  // current_session asks for the screen of the session.
+  await page.evaluate(id => window.__emit('ai:screen', { id: 'q1', tabId: id }), tabId);
+  await expect.poll(async () => (await calls(page, 'AIScreen')).length).toBe(1);
+  const [qid, screen] = (await calls(page, 'AIScreen'))[0].args;
+  expect(qid).toBe('q1');
+  expect(screen).toContain('*10:00:00 UTC');
+
+  // The agent takes the mouse (as Codex and Claude Code do): a plain drag
+  // still selects for YACM, nothing of it goes to the agent, and Copy
+  // copies it.
+  await page.evaluate(id => window.__emit('tab:data', { tabId: id, data: btoa('\x1b[?1000h\x1b[?1002h\x1b[?1006h') }), agentId);
+  const writesBefore = (await calls(page, 'Write')).filter(c => c.args[0] === agentId).length;
+  const scr = await term.locator('.xterm-screen').boundingBox();
+  await page.mouse.move(scr.x + 2, scr.y + 5);
+  await page.mouse.down();
+  await page.mouse.move(scr.x + 120, scr.y + 5, { steps: 5 });
+  await page.mouse.up();
+  expect((await calls(page, 'Write')).filter(c => c.args[0] === agentId).length).toBe(writesBefore);
+  await term.click({ button: 'right', position: { x: 40, y: 5 } });
+  const copyItem = page.getByRole('menuitem', { name: /^Copy/ }).first();
+  await expect(copyItem).toBeEnabled();
+  await expect(copyItem.locator('kbd')).not.toHaveText('Shift+drag selects');
+  await copyItem.click();
+  expect(await page.evaluate(() => window.__clipboard)).toContain('Claude');
+  // What the agent copies by itself (OSC 52) lands on the clipboard.
+  await page.evaluate(id => window.__emit('tab:data', { tabId: id, data: btoa('\x1b]52;c;' + btoa('copied by the agent') + '\x07') }), agentId);
+  await expect.poll(() => page.evaluate(() => window.__clipboard)).toBe('copied by the agent');
+  await page.evaluate(id => window.__emit('tab:data', { tabId: id, data: btoa('\x1b[?1000l\x1b[?1002l\x1b[?1006l') }), agentId);
+
+  // A second agent beside it: + starts Gemini CLI in its own tab; Claude
+  // Code keeps running, and the list shows it runs (Show, not Start).
+  await panel.getByRole('tab', { name: '+', exact: true }).click();
+  await expect(box.locator('.ai-agent-row').nth(0)).toContainText('running');
+  await box.getByRole('radio').nth(0).check();
+  await expect(panel.getByRole('button', { name: 'Show', exact: true })).toBeVisible();
+  await box.getByRole('radio').nth(2).check();
+  await panel.getByRole('button', { name: 'Start', exact: true }).click();
+  await page.locator('.dialog, dialog').filter({ hasText: 'Send session output to Google?' }).getByRole('button', { name: 'Continue' }).click();
+  await expect.poll(async () => (await calls(page, 'Connect')).length).toBe(3);
+  const geminiId = (await calls(page, 'Connect')).at(-1).args[0].tabId;
+  expect((await calls(page, 'Connect')).at(-1).args[0].agent).toBe('gemini');
+  await page.evaluate(id => window.__emit('tab:data', { tabId: id, data: btoa('Gemini is ready') }), geminiId);
+  const geminiTerm = panel.locator('.ai-agent-term:not([hidden]) .term');
+  await expect(geminiTerm).toContainText('Gemini is ready');
+  await expect(term.first()).toBeHidden();
+  await panel.getByRole('tab', { name: 'Claude Code' }).click();
+  await expect(panel.locator('.ai-agent-term:not([hidden]) .term')).toContainText('Claude Code is ready');
+  await expect(panel.locator('.ai-agent-pick')).toHaveText('Claude Code · sonnet');
+  // × on Gemini's tab stops it, after asking; Claude Code stays.
+  await panel.getByRole('button', { name: 'Stop Gemini CLI' }).click();
+  await page.locator('.dialog, dialog').filter({ hasText: 'Stop Gemini CLI?' }).getByRole('button', { name: 'Stop' }).click();
+  await expect(panel.getByRole('tab', { name: 'Gemini CLI' })).toHaveCount(0);
+  expect((await calls(page, 'CloseTab')).map(c => c.args[0])).toEqual([geminiId]);
+  await expect(panel.locator('.ai-agent-term:not([hidden]) .term')).toContainText('Claude Code is ready');
+
+  // When its program ends: Restart starts it again.
+  await page.evaluate(id => window.__emit('tab:status', { tabId: id, state: 'closed', message: 'the program ended' }), agentId);
+  await expect(panel.locator('.ai-agent-pick')).toHaveText('Claude Code ended');
+  await expect(panel.locator('.ai-data').last()).toHaveText('The program ended.');
+  await expect(panel.getByRole('tab', { name: 'Claude Code' })).toHaveClass(/ended/);
+  await panel.getByRole('button', { name: 'Restart' }).click();
+  await expect.poll(async () => (await calls(page, 'Connect')).length).toBe(4);
+  expect((await calls(page, 'CloseTab')).map(c => c.args[0])).toEqual([geminiId, agentId]);
+  const againId = (await calls(page, 'Connect')).at(-1).args[0].tabId;
+  await expect(panel.locator('.ai-agent-pick')).toHaveText('Claude Code · sonnet');
+
+  // Open as tab: the running agent moves beside the session, the panel closes.
+  await panel.getByRole('button', { name: 'Open as tab' }).click();
+  await expect(page.locator('#ai-panel')).toBeHidden();
+  await expect(page.locator('#terms')).toHaveClass(/split/);
+  await expect(page.locator('.tab', { hasText: 'Claude Code' })).toBeVisible();
+  expect((await calls(page, 'Connect')).length).toBe(4);
+  expect((await calls(page, 'CloseTab')).map(c => c.args[0])).toEqual([geminiId, agentId]);
+  expect((await calls(page, 'AIFocus')).map(c => c.args[0])).toEqual([tabId]);
+  // The agent's tab menu has no Open beside of its own.
+  await page.locator('.tab', { hasText: 'Claude Code' }).click({ button: 'right' });
+  await expect(page.getByRole('menuitem', { name: 'Open beside' })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+
+  // Stop ends it, after asking.
+  await page.locator('.tab', { hasText: 'core-sw1' }).click();
+  await page.locator('#btn-ai').click();
+  await panel.getByRole('tab', { name: '+ Agent' }).click();
+  await box.getByRole('radio').nth(0).check();
+  await expect(panel.getByRole('button', { name: 'Start', exact: true })).toBeEnabled();
+  await panel.getByRole('button', { name: 'Start', exact: true }).click();
+  await expect.poll(async () => (await calls(page, 'Connect')).length).toBe(5);
+  const thirdId = (await calls(page, 'Connect')).at(-1).args[0].tabId;
+  await panel.getByRole('button', { name: 'Stop', exact: true }).click();
+  await page.locator('.dialog, dialog').filter({ hasText: 'Stop Claude Code?' }).getByRole('button', { name: 'Stop' }).click();
+  await expect(panel.locator('.ai-agents-box')).toBeVisible();
+  expect((await calls(page, 'CloseTab')).map(c => c.args[0])).toEqual([geminiId, agentId, thirdId]);
+  expect(againId).not.toBe(thirdId);
+
+  // Settings: where each agent is, in the AI tab.
+  await page.click('#btn-settings');
+  await page.getByRole('button', { name: 'AI', exact: true }).click();
+  const rows = page.locator('.ai-agent');
+  await expect(rows.nth(0)).toContainText('found');
+  await expect(rows.nth(1).locator('.pill')).toHaveText('not found');
+  await rows.nth(1).getByRole('textbox', { name: 'Where Codex is' }).fill('/opt/codex/bin/codex');
+  await page.getByRole('button', { name: 'Save settings' }).click();
+  expect((await calls(page, 'SaveSettings')).at(-1).args[0].aiAgentPaths).toEqual({ codex: '/opt/codex/bin/codex' });
+  expect(errors).toEqual([]);
+});
+
+test('AI access: a session sets its own, or many sessions at once', async ({ page }) => {
+  const nodes = [
+    { id: 'g1', parentId: '', name: 'Core', isGroup: true, expanded: true, order: 0, aiAccess: 'approve' },
+    { id: 's1', parentId: 'g1', name: 'core-sw1', order: 0, session: { protocol: 'ssh', host: '10.0.0.1', port: 22 } },
+    { id: 's2', parentId: 'g1', name: 'core-sw2', order: 1, session: { protocol: 'ssh', host: '10.0.0.2', port: 22 } },
+    { id: 'v1', parentId: 'g1', name: 'console-pc', order: 2, session: { protocol: 'vnc', host: '10.0.0.9', port: 5900 } },
+    { id: 'l1', parentId: 'g1', name: 'scripts', order: 3, session: { protocol: 'local', local: { kind: 'shell', shell: 'pwsh' } } },
+  ];
+  const errors = await open(page, { nodes, settings: { aiConnector: true } });
+  await page.locator('#tree .row', { hasText: 'core-sw1' }).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: /^Edit/ }).first().click();
+  const sel = page.locator('label.field', { hasText: 'AI assistants may run' }).locator('select');
+  await expect(sel.locator('option').first()).toHaveText('Same as the group: Show commands; other commands after I approve them (from Core)');
+  await sel.selectOption('none');
+  await page.getByRole('button', { name: 'Save session' }).click();
+  expect((await calls(page, 'SaveNode')).at(-1).args[0].aiAccess).toBe('none');
+
+  // A local shell has it too, with a word on what that means.
+  await page.locator('#tree .row', { hasText: 'scripts' }).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: /^Edit/ }).first().click();
+  await expect(page.locator('label.field', { hasText: 'AI assistants may run' })).toContainText('they run commands on this computer, as you');
+  await page.getByRole('button', { name: 'Cancel' }).click();
+
+  // A desktop session has no such setting.
+  await page.locator('#tree .row', { hasText: 'console-pc' }).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: /^Edit/ }).first().click();
+  await expect(page.locator('.dialog').filter({ hasText: 'Connection type' })).toBeVisible();
+  await expect(page.locator('label.field', { hasText: 'AI assistants may run' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Cancel' }).click();
+
+  // Many at once: the desktop session is left out.
+  await page.locator('#tree .row', { hasText: 'core-sw1' }).click();
+  for (const name of ['core-sw2', 'console-pc']) await page.locator('#tree .row', { hasText: name }).click({ modifiers: ['Control'] });
+  await page.locator('#tree .row', { hasText: 'core-sw2' }).click({ button: 'right' });
+  await page.getByText(/Edit 3 sessions together/).click();
+  const dlg = page.locator('.dialog').filter({ hasText: 'Edit 3 sessions together' });
+  const many = dlg.locator('label.field', { hasText: 'AI assistants may run' });
+  await expect(many).toContainText('Desktop and web sessions are left out.');
+  await many.locator('select').selectOption('read');
+  await dlg.getByRole('button', { name: 'Save sessions' }).click();
+  const sum = page.getByRole('dialog', { name: 'Change 1 setting in 3 sessions?' });
+  await expect(sum).toContainText('AI assistants');
+  await sum.getByRole('button', { name: 'Change them' }).click();
+  const req = (await calls(page, 'PatchSessions')).at(-1).args[0];
+  expect(req.patch.aiAccess).toBe('read');
+  expect(req.patch.set).toEqual([]);
   expect(errors).toEqual([]);
 });

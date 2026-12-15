@@ -3,7 +3,7 @@
 
 // Settings, import, lock screen.
 import { api, state, reload, runtime, KNOWN_PROTOCOLS } from './api.js';
-import { h, openDialog, field, check, seg, errMsg, toast, uuid, confirmDialog, plural, IS_MAC } from './ui.js';
+import { h, openDialog, field, check, seg, errMsg, toast, uuid, confirmDialog, plural, IS_MAC, KEY } from './ui.js';
 import { Highlighter, compileRules, HL_COLORS } from './highlight.js';
 import { picker as termPicker, preview as termPreview, resolve as termResolve, THEME_COLORS } from './termcolors.js';
 import { showLegal, PROJECT_URL, SUPPORT_URL } from './legal.js';
@@ -101,6 +101,9 @@ export async function openSettings(onApply, startTab) {
   let kh = await api.KnownHostEntries().catch(() => []);
   const netbox = await api.NetBoxDefaults().catch(() => ({}));
   const mcpInfo = (await api.AIConnectorInfo().catch(() => null)) || { command: 'yacm', args: ['mcp'], audit: '' };
+  const aiInfo = (await api.AIChatInfo().catch(() => null)) || { keys: {}, vaultLocked: false };
+  /** @type {{ id: string, name: string, path: string, custom: string, install: string }[]} */
+  const agentInfo = (await api.AIAgents().catch(() => null)) || [];
   const hint = text => h('p', { class: 'lead', text });
 
   // ---- Appearance ----
@@ -366,16 +369,116 @@ export async function openSettings(onApply, startTab) {
       cd.added || cd.other ? h('button', { type: 'button', class: 'btn small', text: 'Remove',
         on: { click: () => change(() => api.RemoveFromClaudeDesktop(), 'YACM is removed from Claude Desktop. Start Claude Desktop again.') } }) : null].filter(Boolean));
   };
-  const integrations = () => [
-    h('h3', { text: 'Password managers' }),
-    h('p', { class: 'lead', text: 'Credential profiles can take their password from KeePass or Bitwarden instead of the YACM vault (Credential profiles > Password kept in). YACM only reads them, asks for the master password when a session first needs it, and locks them with the vault.' }),
-    fileRow('KeePass database (.kdbx)', 'keepassFile', 'kdbx', 'C:\\Users\\you\\Documents\\network.kdbx'),
-    fileRow('KeePass key file (if the database uses one)', 'keepassKeyFile', '', 'Optional'),
-    fileRow('Bitwarden command line program (empty: bw on the PATH)', 'bitwardenProgram', '', 'bw'),
-    pmStatus,
-    (paintPM(), null),
-    h('h3', { text: 'AI assistants (MCP)', style: { marginTop: '18px' } }),
-    hint('Lets an AI assistant on this computer (Claude Desktop or another MCP client) use your sessions: list them, open one in a tab you can see, run show commands and read the output. It never sees passwords; secrets in the output are masked. Each group decides what the assistant may do there (Edit group > AI assistants): nothing (the default), show commands only, or other commands after you approve each one. Every action is written to the audit log.'),
+  // The AI chat beside the tabs: providers, their API keys (in the vault)
+  // and the models offered in the chat. A test build's single provider
+  // comes from AIChatInfo until the list is saved.
+  st.aiProviders = structuredClone(st.aiProviders?.length ? st.aiProviders : aiInfo.providers || []);
+  const aiKeys = { ...(aiInfo.keys || {}) };
+  const KIND_NAMES = { anthropic: 'Anthropic (Claude)', openai: 'OpenAI', compatible: 'OpenAI-compatible server' };
+  const KEY_HINTS = {
+    anthropic: 'From the Claude Console (platform.claude.com). Claude Max, Ultra and Team plans include monthly API credits: link a Console organization in claude.ai under Settings > Billing.',
+    openai: 'From platform.openai.com (API keys).',
+    compatible: 'GitHub Models: a GitHub token with Models access. Azure OpenAI: the key of the resource. Ollama and LM Studio need none.',
+  };
+  const aiList = h('div', { class: 'ai-provs' });
+  const provCard = p => {
+    p.models = p.models || [];
+    const keyInput = h('input', { type: 'password', autocomplete: 'off', spellcheck: false, 'aria-label': 'API key', placeholder: 'Paste the API key' });
+    const keyRow = h('div');
+    const saveKey = async value => {
+      try {
+        await api.AIChatSaveKey(p.id, value);
+        aiKeys[p.id] = !!value;
+        keyInput.value = '';
+        toast(value ? 'API key saved in the vault.' : 'API key removed.');
+        paintKey();
+      } catch (e) { toast(errMsg(e), 'error'); }
+    };
+    const paintKey = () => keyRow.replaceChildren(aiKeys[p.id]
+      ? h('div', { style: { display: 'flex', gap: '10px', alignItems: 'center' } }, h('span', { class: 'pill ok', text: 'API key stored in the vault' }),
+        h('button', { type: 'button', class: 'btn small', text: 'Remove key', on: { click: () => saveKey('') } }))
+      : h('div', { class: 'with-btn' }, keyInput,
+        h('button', { type: 'button', class: 'btn small', text: 'Save key', on: { click: () => { if (keyInput.value.trim()) saveKey(keyInput.value.trim()); else keyInput.focus(); } } })));
+    paintKey();
+    const known = h('datalist', { id: `ai-models-${p.id}` });
+    const modelIn = h('input', { type: 'text', spellcheck: false, list: known.id, 'aria-label': 'Model to add', placeholder: 'Model name (Load models lists them)' });
+    const chips = h('div', { class: 'ai-mchips' });
+    const paintChips = () => chips.replaceChildren(...(p.models.length
+      ? p.models.map(m => h('span', { class: 'ai-mchip' }, h('span', { text: m }),
+        h('button', { type: 'button', text: '×', 'aria-label': `Remove ${m}`, title: 'Remove', on: { click: () => { p.models = p.models.filter(x => x !== m); paintChips(); } } })))
+      : [h('span', { class: 'hint', text: 'No model yet: add the ones you want to choose from in the chat.' })]));
+    paintChips();
+    const addModel = () => {
+      const m = modelIn.value.trim();
+      if (m && !p.models.includes(m)) p.models.push(m);
+      modelIn.value = '';
+      paintChips();
+      modelIn.focus();
+    };
+    // Enter adds the model (and the API key field saves the key) instead of
+    // saving the whole dialog.
+    modelIn.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); addModel(); } });
+    keyInput.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); if (keyInput.value.trim()) saveKey(keyInput.value.trim()); } });
+    const loadModels = async () => {
+      try {
+        const list = await api.AIChatModels(p.kind, p.url || '', p.id, keyInput.value.trim());
+        known.replaceChildren(...list.map(m => h('option', { value: m })));
+        toast(list.length ? `${list.length} models: type part of a name to pick one.` : 'The provider listed no models: type the name.');
+        modelIn.focus();
+      } catch (e) { toast(errMsg(e), 'error'); }
+    };
+    const url = h('input', { type: 'text', value: p.url || '', spellcheck: false, 'aria-label': 'Server address', placeholder: 'https://models.github.ai/inference', on: { input: e => (p.url = e.target.value.trim()) } });
+    return h('div', { class: 'ai-prov' },
+      h('div', { class: 'ai-prov-head' },
+        h('strong', { text: KIND_NAMES[p.kind] || p.kind }),
+        h('input', { type: 'text', value: p.name || '', spellcheck: false, 'aria-label': 'Provider name', placeholder: 'Name in the chat (optional)', on: { input: e => (p.name = e.target.value.trim()) } }),
+        h('button', { type: 'button', class: 'btn small', text: 'Remove', title: 'Take this provider out; its key leaves the vault when you save', on: { click: () => { st.aiProviders = st.aiProviders.filter(x => x !== p); paintAI(); } } })),
+      p.kind === 'compatible' ? field('Server address', url, 'GitHub Models: https://models.github.ai/inference · Azure OpenAI: https://NAME.openai.azure.com/openai/v1 · OpenRouter: https://openrouter.ai/api/v1 · Ollama: http://localhost:11434/v1 · LM Studio: http://localhost:1234/v1') : null,
+      h('div', { class: 'field' }, h('span', { text: 'API key' }), keyRow, h('span', { class: 'hint', text: aiInfo.vaultLocked ? 'Unlock the vault first: the key is kept in it.' : KEY_HINTS[p.kind] || '' })),
+      h('div', { class: 'field' }, h('span', { text: 'Models in the chat' }), chips,
+        h('div', { class: 'with-btn' }, modelIn,
+          h('button', { type: 'button', class: 'btn small', text: 'Add', on: { click: addModel } }),
+          h('button', { type: 'button', class: 'btn small', text: 'Load models', on: { click: loadModels } })), known));
+  };
+  const paintAI = () => aiList.replaceChildren(...st.aiProviders.map(provCard));
+  paintAI();
+  const addProvider = kind => {
+    st.aiProviders.push({ id: uuid(), kind, models: [] });
+    paintAI();
+    /** @type {HTMLInputElement} */ (aiList.lastElementChild?.querySelector('input[type=password], input[aria-label="Server address"]'))?.focus();
+  };
+  const aiAdd = h('div', { class: 'ai-prov-add' }, h('span', { text: 'Add a provider:' }),
+    ...['anthropic', 'openai', 'compatible'].map(k => h('button', { type: 'button', class: 'btn small', text: KIND_NAMES[k], on: { click: () => addProvider(k) } })));
+
+  // AI agents in a terminal tab: where each program is.
+  st.aiAgentPaths = { ...(st.aiAgentPaths || {}) };
+  const agentRows = agentInfo.map(g => {
+    const inp = h('input', { type: 'text', value: g.custom || '', spellcheck: false, class: 'mono-input', 'aria-label': `Where ${g.name} is`,
+      placeholder: g.path && !g.custom ? g.path : 'Not found: install it, or give the path to the program',
+      on: { input: e => { const v = e.target.value.trim(); if (v) st.aiAgentPaths[g.id] = v; else delete st.aiAgentPaths[g.id]; } } });
+    return h('div', { class: 'ai-agent' },
+      h('span', { class: 'ai-agent-name', text: g.name }),
+      h('span', { class: g.path ? 'pill ok' : 'pill', text: g.path ? 'found' : 'not found' }),
+      inp,
+      h('button', { type: 'button', class: 'btn small', text: 'Browse', on: { click: async () => { const f = await api.ChooseFile(`${g.name} program`, ''); if (f) { inp.value = f; st.aiAgentPaths[g.id] = f; } } } }),
+      h('a', { href: '#', class: 'ai-agent-get', text: g.path ? 'Website' : 'Get it', title: g.install, on: { click: e => { e.preventDefault(); runtime.openURL(g.install); } } }));
+  });
+
+  // ---- AI: the chat, the agents and the connector, with what leaves the computer ----
+  const aiPane = () => [
+    h('div', { class: 'ai-notice' },
+      h('strong', { text: 'What goes to an AI service' }),
+      h('p', { text: 'The AI chat and the agents send what you ask and what the session shows to the service you choose (Anthropic, OpenAI, Google, GitHub, xAI or the server you set). YACM masks the passwords and keys it knows, but configurations and output can hold other things your company keeps private: addresses, names, customers. Follow your company\'s rules on AI services; a local model (Ollama, LM Studio) keeps everything on this computer. YACM asks once before the first use of each service.' }),
+      h('button', { type: 'button', class: 'btn small', text: 'Ask again', title: 'Ask before the next use of each service again', on: { click: () => { st.aiAcknowledged = []; toast('YACM will ask again before each service is first used.'); } } })),
+    h('h3', { text: 'AI chat', style: { marginTop: '18px' } }),
+    hint(`A chat beside the terminal (${KEY.ai}, the AI button on the left, or the tab menu > Open beside > AI). The AI sees what the tab shows and runs commands there: show commands at once where the session or its group lets AI assistants read (AI assistants may run), any other command only after you click Run in the chat. It uses your own API keys, as many providers as you like; you switch between their models in the chat. Use goes to each provider's API account. Every command is written to the audit log.`),
+    aiList,
+    aiAdd,
+    h('h3', { text: 'AI agents', style: { marginTop: '18px' } }),
+    hint('Claude Code, Codex, Gemini CLI, GitHub Copilot CLI or Grok Build: programs for the command line, not the desktop apps of the same companies. The AI panel runs them beside the session, several at once, each on its own tab in the panel, with the model you choose (Open as tab gives one a tab of its own). Install the agent and sign in to it with your own subscription; YACM never sees that sign-in. The agent works through the AI connector below, under the same rules: the group\'s AI access, your approval of other commands, the audit log. It starts in a folder of its own (ai-agent in the data folder): it may ask once whether to trust it.'),
+    h('div', { class: 'ai-agents' }, ...agentRows),
+    h('h3', { text: 'AI connector (MCP)', style: { marginTop: '18px' } }),
+    hint('Lets an AI assistant on this computer (Claude Desktop, the agents above or another MCP client) use your sessions: list them, open one in a tab you can see, run show commands and read the output. It never sees passwords; secrets in the output are masked. Each group, or a single session, decides what the assistant may do there (AI assistants may run, in Edit group and defaults or Edit > Connection): nothing (the default), show commands only, or other commands after you approve each one. Every action is written to the audit log.'),
     check('Let AI assistants connect', h('input', { type: 'checkbox', checked: !!st.aiConnector, on: { change: e => (st.aiConnector = e.target.checked) } }),
       'Only programs on this computer, through the command below. Nothing listens on the network.'),
     h('p', { class: 'lead', style: { marginBottom: '0' }, text: 'Claude Desktop: YACM adds itself to its configuration (claude_desktop_config.json; the file as it was is kept as claude_desktop_config.json.bak). Quit Claude Desktop first, also from the tray or menu bar, and start it again afterwards.' }),
@@ -386,6 +489,16 @@ export async function openSettings(onApply, startTab) {
       h('div', { class: 'mcp-config', style: { flex: '1' }, text: mcpConfig() }),
       h('button', { type: 'button', class: 'btn small', text: 'Copy', on: { click: () => { runtime.copy(mcpConfig()); toast('Copied.'); } } })),
     mcpInfo.audit ? hint(`Audit log: ${mcpInfo.audit}`) : null,
+  ];
+
+  const integrations = () => [
+    h('h3', { text: 'Password managers' }),
+    h('p', { class: 'lead', text: 'Credential profiles can take their password from KeePass or Bitwarden instead of the YACM vault (Credential profiles > Password kept in). YACM only reads them, asks for the master password when a session first needs it, and locks them with the vault.' }),
+    fileRow('KeePass database (.kdbx)', 'keepassFile', 'kdbx', 'C:\\Users\\you\\Documents\\network.kdbx'),
+    fileRow('KeePass key file (if the database uses one)', 'keepassKeyFile', '', 'Optional'),
+    fileRow('Bitwarden command line program (empty: bw on the PATH)', 'bitwardenProgram', '', 'bw'),
+    pmStatus,
+    (paintPM(), null),
     h('h3', { text: 'NetBox', style: { marginTop: '18px' } }),
     hint('Used by Import > From NetBox to create sessions from the devices and virtual machines in NetBox.'),
     field('NetBox address', nbURL), nbToken,
@@ -434,6 +547,7 @@ export async function openSettings(onApply, startTab) {
     { id: 'security', label: 'Security', render: security },
     { id: 'data', label: 'Data and backups', render: () => [...(extraSections.find(x => x.id === 'data')?.render(ctx) || []), ...backups()] },
     ...extraSections.filter(x => x.id !== 'data').map(x => ({ id: x.id, label: x.label, render: () => x.render(ctx) })),
+    { id: 'ai', label: 'AI', render: aiPane },
     { id: 'integrations', label: 'Integrations', render: integrations },
     { id: 'about', label: 'About', render: aboutPane },
   ];
@@ -470,6 +584,11 @@ export async function openSettings(onApply, startTab) {
       }
       // Team libraries change through their own buttons while this is open.
       st.teamLibraries = structuredClone(state.settings.teamLibraries || []);
+      const noURL = (st.aiProviders || []).find(p => p.kind === 'compatible' && !p.url);
+      if (noURL) {
+        show('ai');
+        throw new Error('The OpenAI-compatible server needs its address (AI chat).');
+      }
       if (!(await askTerminalColours(st))) return false;
       await api.SaveSettings(st);
       await reload();

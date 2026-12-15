@@ -3,11 +3,13 @@
 
 // File servers: TFTP, HTTP, SCP/SFTP and FTP on this computer, for devices that
 // copy files themselves (copy tftp: flash:, copy flash: scp:). One shared folder,
-// a list of what devices did, and ready commands for the device.
+// a list of what devices did, and ready commands for the device. They live in
+// a tab of their own, so the session stays usable while the command for the
+// device is typed there.
 import { api, on, state } from './api.js';
-import { h, toast, errMsg, openDialog, field, check, seg, confirmDialog } from './ui.js';
+import { h, toast, errMsg, field, check, seg, confirmDialog } from './ui.js';
 import { fmtBytes } from './files.js';
-import { tabById, terminalTabs, activate, activeTerminal, tabName } from './terms.js';
+import { tabById, terminalTabs, activate, activeTerminal, tabName, paneShell, addPaneTab, paintPaneLabel, refreshTab } from './terms.js';
 import { TYPE, tunnelText } from './tunnels.js';
 
 const LS = {
@@ -36,7 +38,8 @@ const serverOf = kind => kind === 'sftp' ? 'scp' : kind;
 
 let statuses = [];
 const activity = [];
-let renderOpen = null; // refreshes the open dialog
+let renderOpen = null; // repaints the File servers tab
+/** @type {any} */ let serversTab = null; // the File servers tab, while open
 
 export function initServers() {
   on('fileserver:idle', kind => toast(`The ${kind.toUpperCase()} server switched itself off after ${LS.get('idle', '1') === '1' ? '15 minutes' : 'a while'} without transfers.`, 'info', 8000));
@@ -47,7 +50,8 @@ export function initServers() {
     const row = { ...ev, key, at: Date.now() };
     if (i >= 0) activity[i] = row; else activity.unshift(row);
     activity.length = Math.min(activity.length, 60);
-    if (!renderOpen && (ev.state === 'done' || ev.state === 'error')) {
+    // The tab shows it; otherwise (or with the tab behind another) a toast.
+    if ((!serversTab || serversTab.el.hidden) && (ev.state === 'done' || ev.state === 'error')) {
       const what = ev.upload ? `${ev.remote} sent ${ev.file}` : `${ev.remote} got ${ev.file}`;
       toast(ev.state === 'done' ? `${what} (${ev.kind.toUpperCase()}, ${fmtBytes(ev.done)}).` : `${ev.kind.toUpperCase()} ${ev.file} from ${ev.remote}: ${ev.error}`, ev.state === 'done' ? 'info' : 'error', 7000);
     }
@@ -178,10 +182,17 @@ async function allowPort(port) {
   }
 }
 
-// ---- dialog ---------------------------------------------------------------
+// ---- the File servers tab ---------------------------------------------------
 
 /** @param {{ tabId?: string }} [opts] */
 export async function openServers({ tabId } = {}) {
+  // One tab for all servers: it comes to the front, with the session it was
+  // opened from as the one to type into.
+  if (serversTab) {
+    if (tabId) serversTab.target(tabId);
+    activate(serversTab.id);
+    return;
+  }
   statuses = (await api.FileServerStatuses().catch(() => statuses)) || [];
   const addrs = await api.LocalAddresses().catch(() => []);
   // The session the command is typed into: the one it was opened from, else
@@ -252,7 +263,7 @@ export async function openServers({ tabId } = {}) {
     }
     statuses = (await api.FileServerStatuses()) || [];
     paintButton();
-    paint();
+    renderOpen?.();
   };
   // Settings changed while servers run: restart them with the new ones.
   const restart = async () => {
@@ -261,7 +272,7 @@ export async function openServers({ tabId } = {}) {
       try { await api.FileServerStart({ ...cfgFor(s.kind), user: s.user || '', password: s.password || '' }); } catch (e) { toast(errMsg(e), 'error', 9000); }
     }
     statuses = (await api.FileServerStatuses()) || [];
-    paint();
+    renderOpen?.();
   };
   [upload, overwrite, bind, allow, idle, pasv].forEach(el => el.addEventListener('change', restart));
   folder.addEventListener('change', restart);
@@ -377,7 +388,7 @@ export async function openServers({ tabId } = {}) {
   const helperNote = h('p', { class: 'hint' });
   const typeBtn = h('button', { type: 'button', class: 'btn small primary', text: 'Type into the session', title: 'Types the command into the session without pressing Enter', on: { click: () => {
     if (!tab) return;
-    api.SendText([tab.id], out.textContent, false, false).then(() => { dlg.close(); tab.focus(); }).catch(e => toast(errMsg(e), 'error'));
+    api.SendText([tab.id], out.textContent, false, false).then(() => { activate(tab.id); tab.focus(); }).catch(e => toast(errMsg(e), 'error'));
   } } });
   const copyBtn = h('button', { type: 'button', class: 'btn small', text: 'Copy', on: { click: () => navigator.clipboard?.writeText(out.textContent).then(() => toast('Copied.')).catch(() => {}) } });
   fileInp.addEventListener('input', () => { deviceFs = ''; LS.set('helperFile', fileInp.value); paintHelper(); });
@@ -427,31 +438,80 @@ export async function openServers({ tabId } = {}) {
       h('div', { class: 'what' },
         h('div', {}, h('b', { text: tabName(t) }), ' · ', h('span', { text: s.name || TYPE[s.type] || 'Tunnel' }), ' ', h('span', { class: 'mono', text: tunnelText(s) })),
         s.error ? h('div', { class: 'err', text: s.error }) : h('div', { class: 'hint', text: `${s.conns} open, ${s.total} so far · ↓ ${fmtBytes(s.in)} ↑ ${fmtBytes(s.out)}${s.last ? ` · last ${s.last}` : ''}` })),
-      h('button', { class: 'btn small', text: 'Go to tab', on: { click: () => { dlg.close(); activate(t.id); } } }),
+      h('button', { class: 'btn small', text: 'Go to tab', on: { click: () => activate(t.id) } }),
       s.state === 'running' ? h('button', { class: 'btn small', text: 'Stop', on: { click: () => api.TunnelStop(t.id, s.id).then(paintTunnels).catch(e => toast(errMsg(e), 'error')) } }) : null))
       : [h('p', { class: 'hint', text: 'No tunnels running. Start one in an SSH session (Files ▾ > Tunnels…) or save tunnels with the session (Edit > Tunnels and proxy).' })]));
   };
   const tunTimer = setInterval(paintTunnels, 2000);
   paintTunnels();
 
-  renderOpen = paint;
+  // The status bar says which servers run: repainted when that changes.
+  let shown = '';
+  renderOpen = () => {
+    paint();
+    const now = running().map(x => `${x.kind}:${x.port}`).join(',');
+    if (now !== shown && serversTab) { shown = now; refreshTab(serversTab); }
+  };
   paint();
-  const dlg = openDialog({
-    title: 'File servers and tunnels',
-    sub: 'Servers for devices that copy files themselves; they run until you switch them off or quit YACM. Below them, the tunnels of all sessions.',
-    wide: true,
-    body: h('div', { class: 'servers' },
+  const section = (title, sub, ...body) => h('section', { class: 'srv-section' }, h('h3', { text: title }), sub ? h('p', { class: 'hint', text: sub }) : null, ...body);
+  const t = {
+    id: crypto.randomUUID(), kind: 'servers', node: { id: '', name: 'File servers' }, state: 'connected', message: '',
+    /** @type {any} */ el: null, /** @type {any} */ label: null,
+    focus() { this.el.focus(); },
+    fitAndResize() {},
+    applyColors() {},
+    paintLabel() { paintPaneLabel(this); },
+    reconnect() {},
+    busy() { return ''; }, // the servers go on running without the tab
+    menuItems() {
+      return [{ label: 'Switch off all servers', disabled: !running().length, action: async () => {
+        for (const x of running()) await api.FileServerStop(x.kind).catch(e => toast(errMsg(e), 'error'));
+        statuses = (await api.FileServerStatuses().catch(() => statuses)) || [];
+        paintButton();
+        renderOpen?.();
+      } }];
+    },
+    renderStatus(bar) {
+      const n = running();
+      bar.append(h('div', { class: 'facts' }, h('span', { class: 'fact' }, h('b', { text: 'Servers' }),
+        h('span', { text: n.length ? n.map(x => `${x.kind.toUpperCase()} ${x.port}`).join(', ') : 'none running' }))));
+    },
+    // target makes a session the one the command is typed into.
+    async target(id) {
+      const to = tabById(id);
+      if (!to || to.kind !== 'terminal') return;
+      tab = to;
+      fillTargets();
+      route = await routeFor(tab);
+      for (const k of Object.keys(via)) delete via[k];
+      fillAddresses();
+      paintHelper();
+    },
+    dispose() {
+      renderOpen = null;
+      serversTab = null;
+      clearInterval(tunTimer);
+      remember();
+      this.el.remove();
+    },
+  };
+  paneShell(t, 'servers-tab');
+  t.el.tabIndex = -1;
+  t.el.append(h('div', { class: 'servers servers-page' },
+    h('div', { class: 'srv-intro' },
+      h('h2', { text: 'File servers and tunnels' }),
+      h('p', { class: 'hint', text: 'Servers on this computer for devices that copy files themselves (copy tftp: flash:, copy flash: scp:). They run until you switch them off or quit YACM; closing this tab leaves them running.' })),
+    section('Shared folder and access', '',
       h('div', { class: 'srv-folder' }, field('Shared folder', h('div', { class: 'inline' }, folder, pick))),
-      h('div', { class: 'srv-opts' }, check('Devices may upload files', upload), check('Replace existing files', overwrite), check('HTTP lists the folder', listing), check('Switch off after 15 minutes without transfers', idle), field('Listen on', bind)),
-      field('Devices allowed', allow, 'Addresses or networks, separated by commas. Others are refused.'),
-      rows,
-      h('p', { class: 'hint', text: addrs.length ? `Addresses of this computer: ${addrs.map(a => a.ip).join(', ')}` : 'This computer has no network address right now.' }),
-      h('h3', { text: 'Command for the device' }), helper,
-      h('h3', { text: 'Tunnels in your sessions' }), tunList,
-      h('h3', { text: 'Activity' }), log),
-    buttons: [{ label: 'Close', default: true }],
-    onClose: () => { renderOpen = null; clearInterval(tunTimer); remember(); },
-  });
+      h('div', { class: 'srv-opts' }, check('Devices may upload files', upload), check('Replace existing files', overwrite), check('HTTP lists the folder', listing), check('Switch off after 15 minutes without transfers', idle)),
+      h('div', { class: 'srv-opts' }, field('Listen on', bind), field('Devices allowed', allow, 'Addresses or networks, separated by commas. Others are refused.'))),
+    section('Servers', addrs.length ? `Addresses of this computer: ${addrs.map(a => a.ip).join(', ')}` : 'This computer has no network address right now.', rows),
+    section('Command for the device', 'What the device types to copy from or to these servers; Type into puts it at the prompt of the session without pressing Enter.', helper),
+    h('div', { class: 'srv-two' },
+      section('Tunnels in your sessions', '', tunList),
+      section('Activity', '', log))));
+  serversTab = t;
+  addPaneTab(t, tabId || activeTerminal()?.id);
 }
 
 export function runningServers() { return running(); }
