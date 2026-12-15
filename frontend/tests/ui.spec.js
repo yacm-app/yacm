@@ -2095,7 +2095,11 @@ test('a VNC session is set up with its own settings', async ({ page }) => {
 test('a VNC tab shows the remote desktop and sends the mouse and the keys', async ({ page }) => {
   const errors = await open(page, { nodes: [
     { id: 'v1', parentId: '', name: 'lab desktop', order: 0, session: { protocol: 'vnc', host: '10.1.1.30', port: 5900 } },
+    { id: 'v2', parentId: '', name: 'other desktop', order: 1, session: { protocol: 'vnc', host: '10.1.1.31', port: 5901 } },
   ] });
+  // The tree leaves out the usual port of the connection type.
+  await expect(page.locator('#tree .row.session', { hasText: 'lab desktop' }).locator('.host')).toHaveText('10.1.1.30');
+  await expect(page.locator('#tree .row.session', { hasText: 'other desktop' }).locator('.host')).toHaveText('10.1.1.31:5901');
   await page.locator('#tree .row.session', { hasText: 'lab desktop' }).dblclick();
   const tab = page.locator('.term.vnc-tab');
   await expect(tab).toContainText('Connecting to lab desktop');

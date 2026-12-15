@@ -280,7 +280,8 @@ export function hostOf(n) {
   if (!s) return '';
   if (s.protocol === 'serial') return s.serial?.device || '';
   if (s.protocol === 'local') return localLabel(s.local);
-  return s.host + (s.port && s.port !== ({ ssh: 22, telnet: 23, ipmi: 623 }[s.protocol]) ? ':' + s.port : '');
+  const def = s.protocol === 'web' ? (s.web?.scheme === 'http' ? 80 : 443) : { ssh: 22, telnet: 23, ipmi: 623, rdp: 3389, vnc: 5900 }[s.protocol];
+  return s.host + (s.port && s.port !== def ? ':' + s.port : '');
 }
 
 // counts caches session counts for one render of the tree.
