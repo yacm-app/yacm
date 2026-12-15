@@ -1,6 +1,6 @@
 # Linux node of the YACM test lab: jump hosts and end points (SSH, SFTP, an
 # internal web server). What a node does comes from ROLES (see entrypoint.sh).
-FROM ubuntu:24.04@sha256:fe81560990fae86dc4743202b2cb4d3df98d0bcf949173cecef15ce1127ef852
+FROM ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391
 RUN apt-get update \
  && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
       openssh-server openssh-sftp-server iproute2 iputils-ping curl netcat-openbsd \

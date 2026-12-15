@@ -13,7 +13,7 @@ require (
 	github.com/wailsapp/wails/v2 v2.17.1
 	go.bug.st/serial v1.8.0
 	golang.org/x/crypto v0.60.0
-	golang.org/x/sys v0.50.0
+	golang.org/x/sys v0.51.0
 )
 
 require (
