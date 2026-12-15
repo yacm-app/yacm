@@ -414,8 +414,15 @@ ul.summary { margin: 4px 0 10px; padding-left: 20px; }
 .lock { position: fixed; inset: 0; z-index: 80; background: var(--bg-app); display: grid; grid-template-columns: minmax(320px, 440px); align-content: center; justify-content: center; padding: 24px; }
 .lock h1 { font-size: 34px; font-weight: 600; margin: 0 0 14px; letter-spacing: -0.01em; display: flex; align-items: center; gap: 12px; }
 .lock p { color: var(--muted); margin: 0 0 18px; }
-.lock .actions { display: flex; gap: 8px; align-items: center; margin-top: 4px; }
-.lock .skip { margin-left: auto; }
+.lock .actions { display: grid; gap: 8px; margin-top: 6px; }
+.lock .actions .btn { width: 100%; height: 36px; justify-content: center; }
+.lock .actions .hello-btn { display: inline-flex; align-items: center; gap: 8px; }
+.lock .actions .hello-btn[hidden] { display: none; }
+.lock .actions .hello-btn svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linecap: round; }
+.lock .skip { justify-self: center; margin-top: 2px; }
+.lock .lock-confirm { display: flex; gap: 8px; align-items: center; }
+.lock .lock-confirm .btn { width: auto; }
+.lock .lock-confirm .hint { margin-right: auto; }
 .logo { width: 46px; height: 38px; flex: none; }
 .logo .jack { fill: var(--bg-input); stroke: var(--text); stroke-width: 12; stroke-linejoin: round; }
 .logo .pin { fill: none; stroke-width: 16; stroke-linecap: round; }

@@ -94,11 +94,14 @@ async function refreshLockButton() {
 const guardSessions = () => ({ guard: hasTabs() && state.vault.exists ? state.settings.lockSessions || '' : '', closeSessions: closeAllTabs });
 
 async function lockOrUnlock() {
-  if (state.vault.exists && state.vault.unlocked) {
+  // Locking shows the lock screen without asking Windows Hello / Touch ID
+  // (it would unlock again at once); a click to unlock asks.
+  const locking = state.vault.exists && state.vault.unlocked;
+  if (locking) {
     await api.LockVault();
     await refreshLockButton();
   }
-  await lockScreen(guardSessions());
+  await lockScreen({ ask: !locking, ...guardSessions() });
   await refreshLockButton();
 }
 
@@ -138,7 +141,7 @@ async function boot() {
   watchDataStatus();
   state.vault = await api.GetVaultStatus();
   // A read-only window cannot create a vault, only unlock an existing one.
-  if (!state.vault.unlocked && !(data.readOnly && !state.vault.exists)) await lockScreen();
+  if (!state.vault.unlocked && !(data.readOnly && !state.vault.exists)) await lockScreen({ ask: true });
   await refreshLockButton();
 
   initPrompts();

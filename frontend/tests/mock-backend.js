@@ -42,6 +42,7 @@
     GetState: () => ({ nodes: structuredClone(nodes), settings: structuredClone(settings), clusters: clusters(), credentials: [], teamSnippets: cfg.teamSnippets || [], teamLibraries: [] }),
     GetVaultStatus: () => ({ exists: true, unlocked: !vault.locked, secrets: 0, dataDir: '/data' }),
     UnlockVault: pw => { if (pw === 'wrong') throw new Error('wrong master password or damaged vault'); vault.locked = false; },
+    LockVault: () => { vault.locked = true; },
     QuickUnlockStatus: () => (cfg.quick ? { supported: true, name: 'Windows Hello', available: true, reason: '', enabled: vault.quick, interrupted: cfg.quick === 'interrupted' } : { supported: false }),
     EnableQuickUnlock: () => { vault.quick = true; },
     DisableQuickUnlock: () => { vault.quick = false; },
