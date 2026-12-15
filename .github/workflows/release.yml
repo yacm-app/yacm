@@ -142,7 +142,8 @@ jobs:
           V=$(sed -n 's/^[[:space:]]*appVersion = "\(.*\)"/\1/p' core/version.go)
           mkdir -p store test
           for a in x64 arm64; do
-            unzip -q "in/yacm-$V-windows-$a.zip" -d in
+            # Runner images from December 2026 on have no unzip.
+            pwsh -NoProfile -Command "Expand-Archive -LiteralPath 'in/yacm-$V-windows-$a.zip' -DestinationPath in -Force"
             bash build/windows/msix.sh "in/yacm-$V-windows-$a/YACM.exe" "$a" "$V" "test/yacm-$V-$a.msix" "in/yacm-$V-windows-$a/THIRD-PARTY-NOTICES.txt"
           done
           bash build/windows/msix.sh bundle "$V" "store/yacm-$V-store.msixbundle" "test/yacm-$V-x64.msix" "test/yacm-$V-arm64.msix"
