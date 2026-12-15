@@ -85,6 +85,12 @@ jobs:
       - name: go vet
         run: go vet ./...
 
+      # The app as released, with its native parts (the web views in
+      # Objective-C); go test builds without them.
+      - name: Desktop build (macOS)
+        if: runner.os == 'macOS'
+        run: go build -tags desktop,production -o /dev/null .
+
       # Real RDP server for the RDP tests (they skip without it).
       - name: RDP test server
         if: runner.os == 'Linux'

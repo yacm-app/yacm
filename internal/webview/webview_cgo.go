@@ -1,14 +1,19 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 The YACM Authors. Additional terms under GPLv3 section 7: see NOTICE.md.
 
-//go:build linux && desktop && webkit2_41 && cgo
+//go:build (linux && desktop && webkit2_41 && cgo) || (darwin && desktop && cgo)
 
 package webview
 
+// The native side is webview_gtk.c (WebKitGTK) on Linux and
+// webview_darwin.m (WKWebView) on macOS, with the same C functions.
+
 /*
 #cgo linux pkg-config: gtk+-3.0 webkit2gtk-4.1
+#cgo darwin CFLAGS: -x objective-c -fobjc-arc
+#cgo darwin LDFLAGS: -framework Cocoa -framework WebKit -framework Network -framework Security
 #include <stdlib.h>
-#include "webview_gtk.h"
+#include "webview_native.h"
 */
 import "C"
 

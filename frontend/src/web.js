@@ -5,7 +5,7 @@
 // system's web engine that the backend (core/app_web.go) lays over the body
 // of this tab; this side tells it where the body is and hides it while a
 // dialog, a menu or the lock screen is in front (nothing can be drawn over
-// it). On Windows and macOS the page opens in the browser for now.
+// it).
 import { api, on } from './api.js';
 import { h, toast, errMsg, icon } from './ui.js';
 import { addPaneTab, paneShell, paintPaneLabel, refreshTab, activate, paneOpeners } from './terms.js';

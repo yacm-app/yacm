@@ -159,8 +159,7 @@ hardware, get the separate demo download for your system
   Sharing; through jump hosts, with the clipboard both ways and the
   remote mouse pointer.
 - **Web pages of devices** (firewalls, iDRAC, controllers) in a tab, through
-  jump hosts, with their own cookies and a login filled from the vault
-  (Linux; Windows and macOS open the browser for now).
+  jump hosts, with their own cookies and a login filled from the vault.
 - **Login automation**: wait-for/send rules with hidden values in the vault,
   including a Cisco enable preset.
 - **Reconnect after a reload** and **anti-idle** that types `!` only at a
