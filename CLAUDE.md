@@ -108,7 +108,7 @@ dependencies must be permissively licensed (`tools/licensecheck`).
   `clab`): `make -C testlab/clab e2e`; `tools/mklab` writes its sessions
   file; the Lab workflow runs it on a GitHub runner.
 - `cmd/yacm-demo-device` local fake Cisco-like device for testing;
-  `tools/mkdemo` writes `demo.yacm`; `tools/winres` regenerates the
+  `tools/mkdemo` writes `demo.yacm`; `tools/mkshots` writes `shots.yacm`, the sessions of the website screenshots (`shots.sh` starts their demo devices on loopback addresses); `tools/winres` regenerates the
   `rsrc_windows_*.syso` resources (run after a version bump).
 - `frontend/src`: `main.js`, `tree.js`, `editor.js`, `terms.js`,
   `settings.js`, `transfer.js` (import/export), `teamui.js`, `datafolder.js`,
