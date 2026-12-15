@@ -85,7 +85,7 @@ type AIChatInfo struct {
 	Ready       bool               `json:"ready"` // a provider that can answer, with a model
 }
 
-// aiProviders are the providers set up. Test builds before 1.3.0-rc.4
+// aiProviders are the providers set up. Test builds before 1.3.0
 // kept one provider's kind in aiChatProvider: it becomes a provider whose
 // ID is the kind, so its key in the vault is found.
 func aiProviders(st store.Settings) []store.AIProvider {
