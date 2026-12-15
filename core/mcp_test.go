@@ -11,9 +11,11 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/yacm-app/yacm/internal/fakedevice"
 	"github.com/yacm-app/yacm/internal/mcp"
@@ -142,6 +144,22 @@ func TestAIConnectorSession(t *testing.T) {
 	out, bad := call("run_command", `{"command":"show version"}`)
 	if bad || !strings.Contains(out, "line 1\n") || !strings.Contains(out, "line 30\n") || strings.Contains(out, "More") || !strings.HasSuffix(out, "R1#") {
 		t.Fatalf("show version: %v\n%s", bad, out)
+	}
+	// While another assistant (or the chat) runs a command in the tab, this
+	// one waits its turn.
+	h.tab.aiRun.Lock()
+	done := make(chan string)
+	go func() { o, _ := call("run_command", `{"command":"show clock"}`); done <- o }()
+	time.Sleep(300 * time.Millisecond)
+	mu.Lock()
+	early := slices.Contains(sent, "show clock")
+	mu.Unlock()
+	h.tab.aiRun.Unlock()
+	if early {
+		t.Fatal("a command ran while another held the tab")
+	}
+	if o := <-done; !strings.Contains(o, "show clock") {
+		t.Fatalf("after its turn: %s", o)
 	}
 	out, _ = call("run_command", `{"command":"show run | inc secret"}`)
 	if strings.Contains(out, "hunter2") || strings.Contains(out, "abcdefghijklmnop") {

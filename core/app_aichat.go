@@ -576,6 +576,8 @@ func (a *App) chatRunCommand(ctx context.Context, t *tab, c *chat, gen int, acce
 	wait := time.Duration(min(timeout, 300)) * time.Second
 	c.run.Lock()
 	defer c.run.Unlock()
+	t.aiRun.Lock()
+	defer t.aiRun.Unlock()
 	var out strings.Builder
 	for _, l := range lines {
 		c.tap.reset()
@@ -627,6 +629,8 @@ func (a *App) AIChatInsert(tabID, text string) (AIInsert, error) {
 	c := a.chatOf(tabID)
 	c.run.Lock()
 	defer c.run.Unlock()
+	t.aiRun.Lock()
+	defer t.aiRun.Unlock()
 	var res AIInsert
 	for i, l := range lines {
 		t.mu.Lock()

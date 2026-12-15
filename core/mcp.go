@@ -520,6 +520,8 @@ func (h *mcpTools) run(ctx context.Context, command string, timeout int) (string
 		timeout = 30
 	}
 	wait := time.Duration(min(timeout, 300)) * time.Second
+	t.aiRun.Lock()
+	defer t.aiRun.Unlock()
 	var out strings.Builder
 	for _, l := range lines {
 		h.tap.reset()

@@ -34,9 +34,13 @@ type conn interface {
 }
 
 type tab struct {
-	id     string
-	node   *store.Node
-	mu     sync.Mutex
+	id   string
+	node *store.Node
+	mu   sync.Mutex
+	// aiRun lets one AI command run in the tab at a time: two agents, or
+	// an agent and the chat, working on the same session take turns, so
+	// their commands and output do not mix.
+	aiRun  sync.Mutex
 	conn   conn
 	engine *expect.Engine
 	cancel context.CancelFunc
