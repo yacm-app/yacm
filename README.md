@@ -131,11 +131,12 @@ hardware, get the separate demo download for your system
   host, date and the change or ticket number YACM asks for when connecting.
 - **AI chat, agents and assistants with guard rails**: a chat beside the
   terminal (your own API keys for Anthropic, OpenAI and OpenAI-compatible
-  servers), Claude Code, Codex, Gemini CLI, Copilot CLI or Grok Build in a
-  tab beside the session with your own subscription, and the MCP connector
-  for Claude Desktop and other clients. They see the session and run show
-  commands; other commands only after you approve them, per group; no
-  passwords handed out; every command in an audit log.
+  servers), Claude Code, Codex, Gemini CLI, Copilot CLI or Grok Build in
+  the AI panel beside the session, several at once, with your own
+  subscription, and the MCP connector for Claude Desktop and other clients.
+  They see the session and run show commands; other commands only after you
+  approve them, per group or session; no passwords handed out; every
+  command in an audit log.
 - **Import** from other programs, CSV and Excel lists and NetBox, with
   passwords moved into the vault, and folders that stay in step with NetBox
   ([details](docs/import-export.md)).
