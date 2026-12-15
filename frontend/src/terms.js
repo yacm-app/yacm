@@ -303,15 +303,47 @@ class Tab {
       if (pageScroll(t, e)) return false;
       return true;
     });
+    // An AI agent (Claude Code, Codex …) takes the mouse and makes its own
+    // selection, which YACM's Copy cannot see. In an agent's terminal the
+    // left button selects for YACM, as Shift+drag (Option+drag on a Mac)
+    // does anywhere; the wheel still scrolls the agent. Agents are driven
+    // by the keyboard and need no clicks.
+    this.el.addEventListener('mousedown', e => {
+      if (!this.agent || e.button !== 0 || e.shiftKey || e.altKey || /** @type {any} */ (e).yacmSelect) return;
+      if (t.modes.mouseTrackingMode === 'none' || !(e.target instanceof Element) || !e.target.closest('.xterm-screen')) return;
+      e.stopImmediatePropagation();
+      e.preventDefault();
+      t.clearSelection(); // a forced click must not extend an old selection
+      const forced = new MouseEvent('mousedown', {
+        bubbles: true, cancelable: true, composed: true, view: window, detail: e.detail,
+        screenX: e.screenX, screenY: e.screenY, clientX: e.clientX, clientY: e.clientY,
+        ctrlKey: e.ctrlKey, metaKey: e.metaKey, button: 0, buttons: e.buttons,
+        shiftKey: !IS_MAC, altKey: IS_MAC,
+      });
+      /** @type {any} */ (forced).yacmSelect = true;
+      e.target.dispatchEvent(forced);
+    }, true);
+    // An agent copies its own selection or answer with OSC 52: that goes on
+    // the clipboard. Only for agents (a device could fill the clipboard
+    // unasked), and only writing: a request to read it gets nothing.
+    t.parser.registerOscHandler(52, data => {
+      if (!this.agent) return false;
+      const b64 = data.slice(data.indexOf(';') + 1);
+      if (b64 && b64 !== '?' && data.includes(';')) {
+        try { runtime.copy(new TextDecoder().decode(b64ToBytes(b64))); } catch { /* not base64 */ }
+      }
+      return true;
+    });
     // Right click opens a menu, so nothing is sent by accident. Settings can
     // switch to the PuTTY habit: right click without a selection pastes.
     this.el.addEventListener('contextmenu', e => {
       e.preventDefault();
       const sel = t.hasSelection() ? t.getSelection() : '';
       if (!sel && state.settings.rightClick === 'paste') { this.pasteFromClipboard(); return; }
-      // Copy: while the program takes the mouse, its own selection is not
-      // YACM's; the menu says how to select here.
-      const copyKey = !sel && t.modes.mouseTrackingMode !== 'none' ? (IS_MAC ? 'Option+drag selects' : 'Shift+drag selects') : KEY.copy;
+      // Copy: while a program (mc, htop) takes the mouse, its own selection
+      // is not YACM's; the menu says how to select here. Agents need no
+      // hint, the left button selects there.
+      const copyKey = !sel && !this.agent && t.modes.mouseTrackingMode !== 'none' ? (IS_MAC ? 'Option+drag selects' : 'Shift+drag selects') : KEY.copy;
       if (this.hosted) {
         contextMenu(e.clientX, e.clientY, [
           { label: 'Copy', key: copyKey, action: () => runtime.copy(sel), disabled: !sel },

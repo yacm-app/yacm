@@ -2541,24 +2541,27 @@ test('AI agent: Claude Code runs in the AI panel, with the AI connector, follows
   expect(qid).toBe('q1');
   expect(screen).toContain('*10:00:00 UTC');
 
-  // A program that takes the mouse: Copy says how to select for YACM.
-  await page.evaluate(id => window.__emit('tab:data', { tabId: id, data: btoa('\x1b[?1000h\x1b[?1006h') }), agentId);
-  await term.click({ button: 'right' });
-  const copyItem = page.getByRole('menuitem', { name: /^Copy/ }).first();
-  await expect(copyItem).toBeDisabled();
-  await expect(copyItem.locator('kbd')).toHaveText('Shift+drag selects');
-  await page.keyboard.press('Escape');
-  // Shift+drag selects for YACM, and Copy copies it.
+  // The agent takes the mouse (as Codex and Claude Code do): a plain drag
+  // still selects for YACM, nothing of it goes to the agent, and Copy
+  // copies it.
+  await page.evaluate(id => window.__emit('tab:data', { tabId: id, data: btoa('\x1b[?1000h\x1b[?1002h\x1b[?1006h') }), agentId);
+  const writesBefore = (await calls(page, 'Write')).filter(c => c.args[0] === agentId).length;
   const scr = await term.locator('.xterm-screen').boundingBox();
-  await page.keyboard.down('Shift');
   await page.mouse.move(scr.x + 2, scr.y + 5);
   await page.mouse.down();
   await page.mouse.move(scr.x + 120, scr.y + 5, { steps: 5 });
   await page.mouse.up();
-  await page.keyboard.up('Shift');
+  expect((await calls(page, 'Write')).filter(c => c.args[0] === agentId).length).toBe(writesBefore);
   await term.click({ button: 'right', position: { x: 40, y: 5 } });
-  await page.getByRole('menuitem', { name: /^Copy/ }).first().click();
+  const copyItem = page.getByRole('menuitem', { name: /^Copy/ }).first();
+  await expect(copyItem).toBeEnabled();
+  await expect(copyItem.locator('kbd')).not.toHaveText('Shift+drag selects');
+  await copyItem.click();
   expect(await page.evaluate(() => window.__clipboard)).toContain('Claude');
+  // What the agent copies by itself (OSC 52) lands on the clipboard.
+  await page.evaluate(id => window.__emit('tab:data', { tabId: id, data: btoa('\x1b]52;c;' + btoa('copied by the agent') + '\x07') }), agentId);
+  await expect.poll(() => page.evaluate(() => window.__clipboard)).toBe('copied by the agent');
+  await page.evaluate(id => window.__emit('tab:data', { tabId: id, data: btoa('\x1b[?1000l\x1b[?1002l\x1b[?1006l') }), agentId);
 
   // When its program ends: Restart starts it again.
   await page.evaluate(id => window.__emit('tab:status', { tabId: id, state: 'closed', message: 'the program ended' }), agentId);
