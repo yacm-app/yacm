@@ -6,9 +6,11 @@
 package webview
 
 // Browser views over YACM's window with WebView2, the engine Wails uses for
-// YACM's own window. Each view is a WebView2 controller in YACM's window,
-// above Wails' own, with its own environment: its user data folder (one per
-// session: cookies, storage, cache) and, for jump hosts, a proxy.
+// YACM's own window. Each view is a WebView2 controller in a child window of
+// its own, kept above Wails' view (a new child window would go below it),
+// with its own environment: its user data folder (one per session: cookies,
+// storage, cache) and, for jump hosts, a proxy. What WebView2 reports goes
+// into yacm.log.
 //
 // WebView2 must be used from the thread that runs the window. Every call
 // from Go is queued for it: YACM's window procedure is subclassed and runs
@@ -29,6 +31,7 @@ import (
 
 	"github.com/wailsapp/go-webview2/pkg/combridge"
 	"github.com/wailsapp/go-webview2/webviewloader"
+	"github.com/yacm-app/yacm/internal/applog"
 	"golang.org/x/sys/windows"
 )
 
@@ -49,13 +52,67 @@ var (
 	procPostMessageW             = user32.NewProc("PostMessageW")
 	procRegisterWindowMessageW   = user32.NewProc("RegisterWindowMessageW")
 	procGetDpiForWindow          = user32.NewProc("GetDpiForWindow")
+	procRegisterClassExW         = user32.NewProc("RegisterClassExW")
+	procCreateWindowExW          = user32.NewProc("CreateWindowExW")
+	procDestroyWindow            = user32.NewProc("DestroyWindow")
+	procSetWindowPos             = user32.NewProc("SetWindowPos")
+	procShowWindow               = user32.NewProc("ShowWindow")
+	procDefWindowProcW           = user32.NewProc("DefWindowProcW")
+	procGetModuleHandleW         = windows.NewLazySystemDLL("kernel32.dll").NewProc("GetModuleHandleW")
 )
 
 const (
 	gwlpWndProc  = ^uintptr(3) // GWLP_WNDPROC, -4
 	wmMove       = 0x0003
 	wmDpiChanged = 0x02E0
+
+	wsChild        = 0x40000000
+	wsClipChildren = 0x02000000
+	wsClipSiblings = 0x04000000
+	swpNoActivate  = 0x0010
+	swpShowWindow  = 0x0040
+	swHide         = 0
 )
+
+const hostClass = "YACMWebHost"
+
+// wndClassEx is WNDCLASSEXW.
+type wndClassEx struct {
+	size                uint32
+	style               uint32
+	wndProc             uintptr
+	clsExtra, wndExtra  int32
+	instance, icon      uintptr
+	cursor, background  uintptr
+	menuName, className *uint16
+	iconSm              uintptr
+}
+
+var hostClassOnce = sync.OnceValue(func() error {
+	name, _ := windows.UTF16PtrFromString(hostClass)
+	inst, _, _ := procGetModuleHandleW.Call(0)
+	wc := wndClassEx{wndProc: procDefWindowProcW.Addr(), instance: inst, className: name}
+	wc.size = uint32(unsafe.Sizeof(wc))
+	if r, _, err := procRegisterClassExW.Call(uintptr(unsafe.Pointer(&wc))); r == 0 {
+		return fmt.Errorf("RegisterClassEx: %v", err)
+	}
+	return nil
+})
+
+// newHost makes the hidden child window a view lives in.
+func newHost() (uintptr, error) {
+	if err := hostClassOnce(); err != nil {
+		return 0, err
+	}
+	name, _ := windows.UTF16PtrFromString(hostClass)
+	inst, _, _ := procGetModuleHandleW.Call(0)
+	h, _, err := procCreateWindowExW.Call(0, uintptr(unsafe.Pointer(name)), 0, wsChild|wsClipChildren|wsClipSiblings,
+		0, 0, 1, 1, ui.hwnd, 0, inst, 0)
+	if h == 0 {
+		return 0, fmt.Errorf("CreateWindowEx: %v", err)
+	}
+	return h, nil
+}
 
 // ---- the window's thread ----
 
@@ -316,6 +373,8 @@ type view struct {
 	cfg Config
 
 	// On the window's thread only:
+	host          uintptr // the child window of YACM's window the view is in
+	placed        bool
 	env, ctrl, wv *iunknown
 	handlers      []closer
 	closed        bool
@@ -339,6 +398,7 @@ func (v *view) fail(what string, hr uintptr) {
 	if hr != 0 {
 		msg = fmt.Sprintf("%s (0x%08x)", what, uint32(hr))
 	}
+	applog.Warnf("web %s: %s", v.id, msg)
 	v.send(Event{Kind: EventError, URI: v.cfg.URL, Error: msg})
 	v.send(Event{Kind: EventGone})
 }
@@ -383,7 +443,13 @@ func (d envDone) EnvironmentCompleted(code webviewloader.HRESULT, env *webviewlo
 	v.env = (*iunknown)(unsafe.Pointer(env))
 	h := combridge.New[hController](fn(v.controllerDone))
 	v.handlers = append(v.handlers, h)
-	if hr := v.env.call(3, ui.hwnd, h.Ref()); hr != 0 { // CreateCoreWebView2Controller
+	host, err := newHost()
+	if err != nil {
+		v.fail("the page's view could not be made: "+err.Error(), 0)
+		return 0
+	}
+	v.host = host
+	if hr := v.env.call(3, host, h.Ref()); hr != 0 { // CreateCoreWebView2Controller
 		v.fail("the page's view could not be made", hr)
 	}
 	return 0
@@ -397,6 +463,7 @@ func (v *view) create() {
 	if v.cfg.Proxy != "" {
 		args = "--proxy-server=" + v.cfg.Proxy
 	}
+	applog.Infof("web %s: WebView2 for %s (data %s, proxy %q)", v.id, v.cfg.URL, v.cfg.DataDir, v.cfg.Proxy)
 	err := webviewloader.CreateCoreWebView2EnvironmentWithOptions(envDone{v},
 		webviewloader.WithUserDataFolder(v.cfg.DataDir),
 		webviewloader.WithAdditionalBrowserArguments(args))
@@ -423,6 +490,7 @@ func (v *view) controllerDone(code, ctrl uintptr) uintptr {
 		v.fail("the page's view could not be made", 0)
 		return 0
 	}
+	applog.Infof("web %s: view ready", v.id)
 	c.call(4, 0) // IsVisible = false until placed
 	v.settings()
 	v.listen()
@@ -497,17 +565,26 @@ var webErrors = map[int32]string{
 	4: "the certificate was revoked", 5: "the certificate is not valid",
 }
 
+var iidNavCompletedArgs2 = mustGUID("{fdf8b738-ee1e-4db2-a329-8d7d7b74d792}")
+
 func (v *view) navCompleted(_, args uintptr) uintptr {
 	v.loading = false
 	a := ptr(args)
-	if a.flag(3) { // IsSuccess
+	ok := a.flag(3) // IsSuccess
+	var status, httpStatus int32
+	a.call(4, uintptr(unsafe.Pointer(&status))) // WebErrorStatus
+	if a2 := a.query(&iidNavCompletedArgs2); a2 != nil {
+		a2.call(6, uintptr(unsafe.Pointer(&httpStatus))) // HttpStatusCode
+		a2.release()
+	}
+	applog.Infof("web %s: %s loaded: success %v, error status %d, HTTP %d", v.id, v.wv.str(4), ok, status, httpStatus)
+	if ok {
 		clear(v.authTried)
 	} else {
-		var status int32
-		a.call(4, uintptr(unsafe.Pointer(&status))) // WebErrorStatus
 		cert := status >= 1 && status <= 5
-		// Cancelled, or a certificate YACM asks about itself.
-		if status != 14 && !(cert && v.tlsAsked) {
+		// Cancelled, a certificate YACM asks about itself (WebView2 reports
+		// the navigation before it asks), or the request YACM stopped for it.
+		if status != 14 && !cert && !(status == 9 && v.tlsAsked) {
 			msg := webErrors[status]
 			if msg == "" {
 				msg = fmt.Sprintf("the page did not load (error %d)", status)
@@ -522,6 +599,7 @@ func (v *view) navCompleted(_, args uintptr) uintptr {
 func (v *view) processFailed(_, args uintptr) uintptr {
 	var kind int32
 	ptr(args).call(3, uintptr(unsafe.Pointer(&kind))) // ProcessFailedKind
+	applog.Warnf("web %s: a WebView2 process ended (kind %d)", v.id, kind)
 	// The browser or the page's process ended.
 	if kind == 0 || kind == 1 {
 		v.send(Event{Kind: EventGone})
@@ -575,10 +653,14 @@ func (v *view) certError(_, args uintptr) uintptr {
 		c.release()
 	}
 	der := derOf(pemText)
+	var status int32
+	a.call(3, uintptr(unsafe.Pointer(&status))) // ErrorStatus
 	if ok := v.allowed[host]; ok != nil && der != nil && bytes.Equal(ok, der) {
+		applog.Infof("web %s: certificate of %s (error %d) accepted before", v.id, host, status)
 		a.call(7, 0) // Action = ALWAYS_ALLOW
 		return 0
 	}
+	applog.Infof("web %s: certificate of %s not trusted (error %d, %d bytes): asking", v.id, uri, status, len(der))
 	a.call(7, 1) // Action = CANCEL
 	v.tlsAsked = true
 	v.send(Event{Kind: EventTLS, URI: uri, Host: host, CertPEM: pemText})
@@ -602,13 +684,15 @@ func derOf(text string) []byte {
 }
 
 // applyPlace puts the view where the tab's body is: CSS pixels of YACM's
-// page, which fills the window's client area, to the window's pixels.
+// page, which fills the window's client area, to the window's pixels. The
+// host window goes to the top each time, above Wails' view.
 func (v *view) applyPlace() {
 	if v.ctrl == nil || v.closed {
 		return
 	}
 	if !v.visible || v.w < 1 || v.h < 1 {
 		v.ctrl.call(4, 0) // IsVisible
+		procShowWindow.Call(v.host, swHide)
 		return
 	}
 	scale := 1.0
@@ -618,8 +702,14 @@ func (v *view) applyPlace() {
 		}
 	}
 	px := func(n int) int32 { return int32(math.Round(float64(n) * scale)) }
-	putBounds(v.ctrl, rect{px(v.x), px(v.y), px(v.x + v.w), px(v.y + v.h)})
+	x, y, w, h := px(v.x), px(v.y), px(v.x+v.w)-px(v.x), px(v.y+v.h)-px(v.y)
+	procSetWindowPos.Call(v.host, 0, uintptr(x), uintptr(y), uintptr(w), uintptr(h), swpNoActivate|swpShowWindow) // HWND_TOP
+	putBounds(v.ctrl, rect{0, 0, w, h})
 	v.ctrl.call(4, 1) // IsVisible
+	if !v.placed {
+		v.placed = true
+		applog.Infof("web %s: shown at %d,%d %dx%d (scale %.2f)", v.id, x, y, w, h, scale)
+	}
 }
 
 type rect struct{ left, top, right, bottom int32 }
@@ -727,6 +817,10 @@ func Close(id string) {
 			}
 		}
 		v.wv, v.ctrl, v.env = nil, nil, nil
+		if v.host != 0 {
+			procDestroyWindow.Call(v.host)
+			v.host = 0
+		}
 		for _, h := range v.handlers {
 			h.Close()
 		}
