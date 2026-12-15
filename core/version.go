@@ -6,7 +6,7 @@ package core
 // The version is bumped here for a release (see CLAUDE.md, Releases).
 const (
 	appName    = "YACM"
-	appVersion = "1.3.0"
+	appVersion = "1.3.1-rc.1"
 )
 
 // Version is the YACM version of this build.
