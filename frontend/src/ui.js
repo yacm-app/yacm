@@ -340,6 +340,7 @@ const ICON_SHAPES = {
   reload: '<path d="M13 8a5 5 0 1 1-1.5-3.6"/><path d="M13 2.5v3h-3"/>',
   stop: '<path d="M4 4l8 8M12 4l-8 8"/>',
   home: '<path d="M2.5 7.5L8 3l5.5 4.5M4 6.5V13h3V9.5h2V13h3V6.5"/>',
+  servers: '<rect x="2.5" y="2.5" width="11" height="4.5" rx="1.2"/><rect x="2.5" y="9" width="11" height="4.5" rx="1.2"/><path d="M5 4.75h.01M5 11.25h.01M8 4.75h3M8 11.25h3"/>',
 };
 const SVG_NS = 'http://www.w3.org/2000/svg';
 function ensureIconSprite() {
