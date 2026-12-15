@@ -635,7 +635,7 @@ export async function editSession(node, parentId = '', startSection = '', multi 
       if (rest !== '/') { v.path = rest; path.value = rest; }
     });
     return [h('div', { class: 'grid2' }, field('Protocol', scheme), h('label', { class: 'field mono' }, h('span', { text: 'Path' }), path)),
-      h('p', { class: 'hint', style: { color: 'var(--faint)' }, text: 'The device’s web page (a firewall, iDRAC or iLO, a controller, MikroTik WebFig) opens in a tab, with its own cookies for this session. Through jump hosts it goes through a proxy YACM runs over the last one. A certificate the computer does not trust is shown once for you to accept, like a host key. On Windows and macOS the page opens in the browser for now.' })];
+      h('p', { class: 'hint', style: { color: 'var(--faint)' }, text: 'The device’s web page (a firewall, iDRAC or iLO, a controller, MikroTik WebFig) opens in a tab, with its own cookies for this session. Through jump hosts it goes through a proxy YACM runs over the last one. A certificate the computer does not trust is shown once for you to accept, like a host key.' })];
   }
 
   // rdpFields: the settings of an RDP session.

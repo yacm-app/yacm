@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 The YACM Authors. Additional terms under GPLv3 section 7: see NOTICE.md.
 
-//go:build !(linux && desktop && webkit2_41 && cgo)
+//go:build !(linux && desktop && webkit2_41 && cgo) && !(windows && desktop) && !(darwin && desktop && cgo)
 
 package webview
 
@@ -10,7 +10,7 @@ import "errors"
 // Available says whether web pages open in YACM's window here.
 const Available = false
 
-var errNo = errors.New("web pages open in a tab on Linux for now")
+var errNo = errors.New("web pages open in the browser in this build")
 
 // Open creates a hidden view.
 func Open(id string, c Config) error { return errNo }

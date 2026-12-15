@@ -10,7 +10,7 @@
 #include <string.h>
 #include <gtk/gtk.h>
 #include <webkit2/webkit2.h>
-#include "webview_gtk.h"
+#include "webview_native.h"
 #include "_cgo_export.h"
 
 typedef struct {
