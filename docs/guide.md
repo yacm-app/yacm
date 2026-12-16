@@ -536,7 +536,7 @@ part.
   why YACM does something: it looks it up in this guide, which is built into
   YACM (*Looked in the YACM guide* in the chat).
 - **Replies are written by AI** (the model you chose, through your own key)
-  and can be wrong. Right click a reply > **Report this reply** to tell the
+  and can be wrong. **Report** under a reply (or right click it) tells the
   YACM authors about a harmful or inappropriate one: it opens an email to
   support@yacm.app with the reply and the model, which you can edit before
   you send it (**Copy** if no mail program opens).

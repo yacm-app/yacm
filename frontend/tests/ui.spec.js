@@ -2515,6 +2515,14 @@ test('AI chat: providers in Settings, ask beside the tab, switch the model, appr
   expect(mail).toMatch(/^mailto:support@yacm\.app\?subject=YACM%20AI%20reply%20report&body=Rude%20/);
   expect(mail).not.toMatch(/[!'()*~ ]/);
   expect(decodeURIComponent(mail.split('&body=')[1])).toContain('fix it yourself!');
+  // The same in sight under the finished reply, with Copy beside it.
+  await bot.locator('.ai-msg-tools').getByRole('button', { name: 'Copy', exact: true }).click();
+  expect(await page.evaluate(() => window.__clipboard)).toMatch(/^The port was shut down\.[\s\S]*write memory/);
+  expect(await page.evaluate(() => window.__clipboard)).not.toMatch(/Report$/);
+  await bot.locator('.ai-msg-tools').getByRole('button', { name: 'Report', exact: true }).click();
+  await expect(report.locator('textarea')).toHaveValue(/The reply:\nThe port was \*\*shut down\*\*/);
+  await report.getByRole('button', { name: 'Cancel' }).click();
+  await expect(report).toBeHidden();
   // Insert puts one command at the prompt (no Enter) …
   await bot.locator('.ai-code').nth(0).getByRole('button', { name: 'Insert' }).click();
   await expect.poll(async () => (await calls(page, 'Write')).map(c => c.args[1]).join('')).toContain('write memory');

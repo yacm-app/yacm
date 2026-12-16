@@ -22,7 +22,7 @@ const KINDS = { anthropic: 'Anthropic', openai: 'OpenAI', compatible: 'OpenAI-co
 export const providerName = p => p.name || KINDS[p.kind] || p.kind;
 const EXAMPLES = ['What does this output tell us?', 'Check the interfaces for errors', 'Why is the BGP neighbour not up?'];
 
-/** @typedef {{ role: string, text?: string, callId?: string, name?: string, status?: string, commands?: string[], detail?: string, el?: HTMLElement, dirty?: boolean, model?: string }} Item */
+/** @typedef {{ role: string, text?: string, callId?: string, name?: string, status?: string, commands?: string[], detail?: string, el?: HTMLElement, dirty?: boolean, model?: string, streaming?: boolean }} Item */
 /** @type {Map<string, { items: Item[], busy: boolean, opened: boolean, draft: string, provider: string, model: string, sentWith: string }>} */
 const chats = new Map();
 /** @typedef {{ id: string, kind: string, name?: string, url?: string, models?: string[] }} Provider */
@@ -109,7 +109,7 @@ export function initAI() {
     contextMenu(e.clientX, e.clientY, [
       { label: 'Copy', action: () => runtime.copy(sel), disabled: !sel.trim() },
       ...(pre ? [{ label: 'Copy code', action: () => runtime.copy(pre.textContent || '') }] : []),
-      ...(msg ? [{ label: 'Copy message', action: () => runtime.copy(msg.innerText.trim()) }] : []),
+      ...(msg ? [{ label: 'Copy message', action: () => runtime.copy(msgText(msg)) }] : []),
       ...(msg?.classList.contains('bot') ? [{ label: 'Report this reply…', action: () => reportReply(msg) }] : []),
     ]);
   });
@@ -504,12 +504,35 @@ function build(it) {
   it.dirty = false;
   switch (it.role) {
     case 'user': return h('div', { class: 'ai-msg user', text: it.text });
-    case 'bot': return h('div', { class: 'ai-msg bot' }, ...md(it.text || ''));
+    case 'bot': return h('div', { class: 'ai-msg bot' }, ...md(it.text || ''), it.streaming ? null : replyTools(it));
     case 'error': return h('div', { class: 'ai-msg err', text: it.text });
     case 'note': return h('div', { class: 'ai-note', text: it.text });
     case 'tool': return tool(it);
   }
   return h('div');
+}
+
+// replyTools: Copy and Report under a finished reply. Report is in sight,
+// not only in the right-click menu: the Microsoft Store asks apps with
+// generative AI for a way to report a reply that users can find.
+function replyTools(it) {
+  return h('div', { class: 'ai-msg-tools' },
+    h('button', { type: 'button', text: 'Copy', title: 'Copy this reply', on: { click: () => { if (it.el) runtime.copy(msgText(it.el)); toast('Copied.'); } } }),
+    h('span', { 'aria-hidden': 'true', text: '·' }),
+    h('button', { type: 'button', text: 'Report', title: 'Report a harmful or inappropriate reply to the YACM authors', on: { click: () => reportReply(it.el) } }));
+}
+
+// msgText is a message as it reads, without the tools under it.
+function msgText(el) {
+  let text = el.innerText;
+  const tools = /** @type {HTMLElement | null} */ (el.querySelector('.ai-msg-tools'))?.innerText;
+  if (tools && text.endsWith(tools)) text = text.slice(0, -tools.length);
+  return text.trim();
+}
+
+// itemOf finds the chat item an element in the log shows.
+function itemOf(el) {
+  return [...chats.values()].flatMap(c => c.items).find(x => x.el === el);
 }
 
 function tool(it) {
@@ -568,10 +591,16 @@ function add(tabId, c, it) {
 function event(ev) {
   if (!chats.has(ev.tabId)) return;
   const c = chatFor(ev.tabId);
+  // Anything but more text ends the reply being written: it gets its tools.
+  const prev = c.items[c.items.length - 1];
+  if (ev.kind !== 'text' && prev?.role === 'bot' && prev.streaming) {
+    prev.streaming = false;
+    later(ev.tabId, prev);
+  }
   switch (ev.kind) {
     case 'text': {
       let last = c.items[c.items.length - 1];
-      if (!last || last.role !== 'bot') { last = { role: 'bot', text: '', model: c.sentWith || '' }; add(ev.tabId, c, last); }
+      if (!last || last.role !== 'bot') { last = { role: 'bot', text: '', model: c.sentWith || '', streaming: true }; add(ev.tabId, c, last); }
       last.text += ev.text;
       later(ev.tabId, last);
       break;
@@ -639,7 +668,7 @@ export const REPORT_TO = 'support@yacm.app';
 // the user can edit first. The reply was written by the user's own AI
 // provider; YACM passes it on only when the user sends the email.
 async function reportReply(el) {
-  const it = [...chats.values()].flatMap(c => c.items).find(x => x.el === el);
+  const it = itemOf(el);
   const reply = (it?.text || el.innerText || '').trim();
   const start = await api.GetStartInfo().catch(() => null);
   const text = h('textarea', { class: 'ai-report-text', rows: 10, spellcheck: false, 'aria-label': 'The report' });
