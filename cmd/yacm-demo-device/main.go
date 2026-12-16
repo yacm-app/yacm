@@ -3,7 +3,8 @@
 
 // Command yacm-demo-device is a small pretend router for trying YACM without
 // real hardware. It serves SSH (password, keyboard-interactive) and telnet
-// with a Cisco-like prompt, "enable" with a password and a few show commands,
+// with a Cisco-like prompt, "enable" with a password, show commands with IOS
+// short forms and pipes, and configuration mode for its interfaces,
 // and it only listens on this computer (127.0.0.1).
 //
 //	go run ./cmd/yacm-demo-device
@@ -217,6 +218,9 @@ func readLine(r *bufio.Reader, w io.Writer, echo bool) (string, error) {
 		case 0x03:
 			io.WriteString(w, "^C\r\n")
 			return "", nil
+		case 0x1a:
+			io.WriteString(w, "^Z\r\n")
+			return "\x1a", nil
 		default:
 			if c >= 0x20 {
 				b = append(b, c)
@@ -243,12 +247,12 @@ func shell(rw io.ReadWriter, host string, fs *fakedevice.FS) {
 		if err != nil {
 			return
 		}
-		cmd := strings.TrimSpace(line)
+		cmd := norm(line)
 		switch {
 		case cmd == "" || strings.HasPrefix(cmd, "!"): // "!" starts a comment, as on IOS
 		case cmd == "exit" || cmd == "logout" || cmd == "quit":
 			return
-		case cmd == "enable" || cmd == "en":
+		case cmd == "enable":
 			io.WriteString(rw, "Password: ")
 			pw, err := readLine(r, rw, false)
 			if err != nil {
@@ -285,11 +289,17 @@ func shell(rw io.ReadWriter, host string, fs *fakedevice.FS) {
 					length = n
 				}
 			}
-		case cmd == "conf t" || cmd == "configure terminal":
+		case cmd == "configure terminal" || cmd == "configure":
 			if !priv {
-				io.WriteString(rw, "% Invalid input detected at '^' marker.\r\n")
+				io.WriteString(rw, "% Invalid input detected at '^' marker.\r\n\r\n")
+			} else if !configure(rw, r, host, fs, length) {
+				return
+			}
+		case cmd == "write memory" || cmd == "write":
+			if !priv {
+				io.WriteString(rw, "% Invalid input detected at '^' marker.\r\n\r\n")
 			} else {
-				io.WriteString(rw, "Enter configuration commands, one per line.  End with CNTL/Z.\r\n")
+				io.WriteString(rw, "Building configuration...\r\n[OK]\r\n")
 			}
 		case priv && copyCommand(rw, r, cmd, fs):
 		case fileCommand(rw, r, cmd, priv, fs):
@@ -348,14 +358,45 @@ func runCommand(rw io.Writer, cmd, host string, priv bool, fs *fakedevice.FS) bo
 		}
 		return true
 	}
+	if i := strings.Index(cmd, "|"); i > 0 {
+		var buf strings.Builder
+		if !runCommand(&buf, strings.TrimSpace(cmd[:i]), host, priv, nil) {
+			return false
+		}
+		out, ok := filter(buf.String(), cmd[i+1:])
+		if !ok {
+			io.WriteString(rw, "% Invalid input detected at '^' marker.\r\n\r\n")
+			return true
+		}
+		io.WriteString(rw, out)
+		return true
+	}
+	cmd = normalize(cmd)
+	f := strings.Fields(cmd)
+	arg := func(n int) string { return strings.Join(f[min(n, len(f)):], " ") }
 	switch {
+	case cmd == "show interfaces description":
+		showIntDescription(rw)
+	case strings.HasPrefix(cmd, "show interfaces"):
+		if !showInterfaces(rw, arg(2)) {
+			io.WriteString(rw, "% Invalid input detected at '^' marker.\r\n\r\n")
+		}
+	case cmd == "show logging":
+		showLogging(rw)
+	case cmd == "show ip route":
+		showIPRoute(rw)
+	case cmd == "show cdp neighbors":
+		showCDP(rw)
+	case cmd == "show clock":
+		fmt.Fprintf(rw, "%s UTC %s\r\n", time.Now().UTC().Format("15:04:05.000"), time.Now().UTC().Format("Mon Jan 2 2006"))
+	case strings.HasPrefix(cmd, "show ip bgp neighbors"):
+		if !showBGPNeighbors(rw, arg(4)) {
+			io.WriteString(rw, "% No such neighbor or address family\r\n")
+		}
 	case strings.HasPrefix(cmd, "show ver") || strings.HasPrefix(cmd, "sh ver"):
 		fmt.Fprintf(rw, "Cisco IOS XE Software, Version 17.12.4\r\n%s uptime is 4 weeks, 2 days\r\nSystem image file is \"bootflash:packages.conf\"\r\n", host)
 	case strings.HasPrefix(cmd, "show ip int") || strings.HasPrefix(cmd, "sh ip int"):
-		io.WriteString(rw, "Interface              IP-Address      OK? Method Status                Protocol\r\n")
-		io.WriteString(rw, "GigabitEthernet1       10.0.0.1        YES NVRAM  up                    up      \r\n")
-		io.WriteString(rw, "GigabitEthernet2       192.0.2.1       YES NVRAM  \x1b[31madministratively down\x1b[0m down    \r\n")
-		io.WriteString(rw, "Loopback0              10.255.0.1      YES NVRAM  up                    up      \r\n")
+		showIPIntBrief(rw)
 	case strings.HasPrefix(cmd, "show ip bgp sum") || strings.HasPrefix(cmd, "sh ip bgp sum"):
 		io.WriteString(rw, "Neighbor        V    AS MsgRcvd MsgSent   TblVer  InQ OutQ Up/Down  State/PfxRcd\r\n10.255.0.2      4 65000   48211   48190     9921    0    0 4w2d          812\r\n10.255.0.3      4 65000   48201   48188     9921    0    0 4w2d          811\r\n")
 	case strings.HasPrefix(cmd, "show tech") || strings.HasPrefix(cmd, "sh tech"):
@@ -392,13 +433,7 @@ func runCommand(rw io.Writer, cmd, host string, priv bool, fs *fakedevice.FS) bo
 			io.WriteString(rw, "% Invalid input detected at '^' marker.\r\n\r\n")
 			return true
 		}
-		// Made-up secrets, so the log masking can be seen in a session log.
-		fmt.Fprintf(rw, "Building configuration...\r\n\r\nCurrent configuration : 1024 bytes\r\n!\r\nhostname %s\r\n!\r\n"+
-			"enable secret 9 $9$demoDEMOdemo$notARealHashJustForTesting1234\r\n"+
-			"username admin privilege 15 secret 5 $1$demo$notarealhash000\r\n!\r\n"+
-			"interface GigabitEthernet1\r\n ip address 10.0.0.1 255.255.255.0\r\n ip ospf message-digest-key 1 md5 7 0822455D0A16\r\n!\r\n"+
-			"router bgp 65000\r\n neighbor 10.255.0.2 remote-as 65000\r\n neighbor 10.255.0.2 password 7 045802150C2E\r\n!\r\n"+
-			"snmp-server community demo-community RO\r\ntacacs-server key 7 0822455D0A16\r\n!\r\nend\r\n\r\n", host)
+		runningConfig(rw, host)
 	default:
 		return false
 	}
