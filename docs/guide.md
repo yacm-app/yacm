@@ -829,7 +829,12 @@ SSH on 2222, SSH with old algorithms only (`diffie-hellman-group14-sha1`) on
 `secret`. It also works as a jump host for addresses on 127.0.0.1, so a session
 on port 2224 (or the telnet one on 2323) can jump through the one on 2222.
 After `enable`, `reload` drops every session and keeps the ports closed for 20
-seconds (`-reload-time` changes it), to try reconnecting after a reload. Its
+seconds (`-reload-time` changes it), to try reconnecting after a reload. It
+takes IOS short forms (`sh ip int br`) and `| include`, `| section`,
+`| begin`, `| exclude`, and has a small story to find, with the AI chat or by
+hand: GigabitEthernet2 was shut down, as `show logging`, `show interfaces`
+and the configuration tell, and `configure terminal` > `interface gi2` >
+`no shutdown` brings it up. Its
 `flash:` is a folder in the user cache folder (`-flash` changes it), with an
 SCP server, `dir`, `show file systems`, `verify /md5`, `delete`,
 `show tech | redirect flash:…` and `copy` to and from YACM's file servers.
