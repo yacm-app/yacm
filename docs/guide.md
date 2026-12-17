@@ -517,11 +517,15 @@ part.
 - Each tab has its own conversation; **New chat** starts over. When you ask
   the first question, the chat takes what the tab shows and its recent
   scrollback, and follows the output from then on.
-- Commands: show commands (as for AI assistants below) run at once in
-  sessions where **AI assistants may run** allows at least show commands.
-  Every other command, and every command in other sessions, appears
-  in the chat with **Run** and **Skip** and is sent only when you click
-  **Run**. Pagers are answered by themselves; a command ends when the prompt
+- Commands: the chat runs what **AI assistants may run** allows in the
+  session, the same as for agents and the AI connector. With **Nothing** it
+  runs nothing: it reads the tab and gives commands in code blocks. With
+  **Show commands only** show commands (as for AI assistants below) run at
+  once and the AI gives any other command in a code block. With **Show
+  commands; other commands after I approve them** every other command
+  appears in the chat with **Run** and **Skip** and is sent only when you
+  click **Run**. A command that was not run shows why, with a button to the
+  setting. Pagers are answered by themselves; a command ends when the prompt
   comes back.
 - A code block in an answer has **Copy**, and **Insert** for one command
   (it goes to the prompt; you press Enter) or **Send all** for several lines:
@@ -595,7 +599,7 @@ by YACM.
   and defaults > AI assistants may run**), and a session can decide for
   itself (**Edit > Connection > AI assistants may run**, also for many
   sessions at once with Edit all sessions in it): **Nothing** (the default; the sessions are not
-  even listed), **Show commands only** (show, display, get, ping, traceroute
+  even listed, and the AI chat only reads the tab), **Show commands only** (show, display, get, ping, traceroute
   and commands that only read on Linux, macOS and Windows, such as `ps`,
   `df`, `top -b`, `ip route show`, `ss`, `ipconfig /all`, `route print` and
   PowerShell's `Get-…`; output filters after `|`; several of them joined

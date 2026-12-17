@@ -322,7 +322,7 @@ func (a *App) chatEmit(tabID, kind string, data map[string]any) {
 }
 
 var chatTools = []aichat.Tool{
-	{Name: "run_command", Description: "Sends a command (or several, one per line) to the device in this tab and returns its output until the prompt comes back. Show/display commands run at once when the folder allows it; any other command waits until the user clicks Run in the chat. Paging is answered by itself; secrets in the output are masked.",
+	{Name: "run_command", Description: "Sends a command (or several, one per line) to the device in this tab and returns its output until the prompt comes back. What may run follows the session's setting AI assistants may run: nothing, show/display commands only, or show commands at once and the rest after the user clicks Run in the chat. Paging is answered by itself; secrets in the output are masked.",
 		Schema: schema(`"command":{"type":"string","description":"The command; several lines run one after the other"},"timeout_seconds":{"type":"integer","description":"How long to wait for each command (default 30, at most 300)"}`, "command")},
 	{Name: "read_output", Description: "Returns the last lines this tab printed (what the user sees and what came after), secrets masked.",
 		Schema: schema(`"lines":{"type":"integer","description":"How many lines (default 100, at most 2000)"}`)},
@@ -351,12 +351,18 @@ func (a *App) chatSystem(t *tab, access string) string {
 	b.WriteString(".\n")
 	// The model once listed commands in its answer and told the user to
 	// click Run on them; Run only exists for a run_command call.
-	b.WriteString("To run a command, call run_command yourself. YACM shows the call in the chat with Run and Skip when the user has to approve it; never tell the user to run commands, click Run or send them, and do not list commands you could run with the tool instead. Code blocks are for commands the user asked to copy or for configuration to review.\n")
+	// "include snmp|logging" reads to YACM as three pipes, so it is not sure
+	// such a command only reads.
+	const pipes = "YACM takes every | in a command as the start of a filter (include, exclude, section …), so a | inside a pattern, as in include snmp|logging, makes it no longer a show command; use one pattern per command instead.\n"
 	switch access {
-	case store.AIRead, store.AIApprove:
-		b.WriteString("Show/display commands run at once; every other command waits for the user's approval.\n")
+	case store.AIApprove:
+		b.WriteString("To run a command, call run_command yourself. Show/display commands run at once; every other command waits until the user clicks Run in the chat. Never tell the user to run commands, click Run or send them, and do not list commands you could run with the tool instead. Code blocks are for commands the user asked to copy or for configuration to review.\n")
+		b.WriteString(pipes)
+	case store.AIRead:
+		b.WriteString("To run a show/display command, call run_command yourself; never tell the user to run show commands. Other commands (configuration and anything that changes the device) may not run here: give them in a code block for the user to review; the user can insert them into the terminal.\n")
+		b.WriteString(pipes)
 	default:
-		b.WriteString("Every command, show commands too, waits for the user's approval, so ask for what you need in one call (several lines).\n")
+		b.WriteString("You may not run commands in this tab: the user does not let AI assistants run commands in this session. Read what the tab shows with read_output, and give the commands that would help in code blocks; the user can insert them into the terminal.\n")
 	}
 	b.WriteString("Use read_output to see what the tab printed before you start. Never ask for passwords: YACM logs in and masks secrets as *****. Before a command that changes the device, say what it does and why; prefer the smallest change. Answer briefly, in the user's language, with commands in code blocks.\n")
 	b.WriteString("For questions about YACM itself (where an option is, how to set something up, why YACM does something), call yacm_help: it searches YACM's own guide. Do not guess about YACM.\n")
@@ -540,12 +546,33 @@ func (a *App) chatRunCommand(ctx context.Context, t *tab, c *chat, gen int, acce
 		}
 	}
 	all := strings.Join(lines, "\n")
-	ask := access == store.AINone
+	// "AI assistants may run" means the same here as for agents and the AI
+	// connector: Nothing runs nothing, show commands only runs show
+	// commands only, and only the third level asks the user for the rest.
+	ask := false
+	var other []string
 	for _, l := range lines {
 		if !readOnly(l) {
-			ask = true
+			other = append(other, l)
 		}
 	}
+	if access == store.AINone || access == store.AIRead && len(other) > 0 {
+		note := "no access"
+		if access == store.AIRead {
+			note = "show commands only"
+		}
+		aiAudit(a, who, "run_command", t.node.Name, all, "refused", note)
+		nodeID := ""
+		if aiSession(t.node) {
+			nodeID = t.node.ID
+		}
+		a.chatSay(c, gen, t.id, "tool", map[string]any{"callId": callID, "name": "run_command", "status": "refused", "commands": lines, "access": access, "nodeId": nodeID})
+		if access == store.AIRead {
+			return fmt.Sprintf("Not run: in this session AI assistants may run show commands only, and these are not: %s. Give them to the user in a code block to review; the user can insert them into the terminal. YACM showed the user where to change this.", strings.Join(other, "; ")), true
+		}
+		return "Not run: AI assistants may not run commands in this session (the user set \"AI assistants may run\" to Nothing). Give the commands in a code block instead; the user can insert them into the terminal. YACM showed the user where to change this.", true
+	}
+	ask = len(other) > 0
 	decision := "allowed"
 	if ask {
 		ch := make(chan bool, 1)

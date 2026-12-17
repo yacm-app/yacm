@@ -3,9 +3,9 @@
 
 // The AI panel beside the tabs (Ctrl+Shift+I / Cmd+I, or the AI button on
 // the left). Chat: each terminal tab has its own conversation; the model sees
-// what the tab shows and runs commands there (app_aichat.go): show commands
-// at once where the group lets AI assistants read, anything else after a
-// click on Run here. Agents: agent programs (Claude Code, Codex …) run in
+// what the tab shows and runs commands there (app_aichat.go) as far as
+// "AI assistants may run" allows, the same as for agents: nothing, show
+// commands only, or show commands at once and the rest after a click on Run. Agents: agent programs (Claude Code, Codex …) run in
 // the panel itself (startHostedAgent), one of each kind, each in a tab of
 // the panel's header beside Chat; + starts one. They work on the session
 // the user looks at, and Open as tab moves one into a tab beside the
@@ -22,7 +22,7 @@ const KINDS = { anthropic: 'Anthropic', openai: 'OpenAI', compatible: 'OpenAI-co
 export const providerName = p => p.name || KINDS[p.kind] || p.kind;
 const EXAMPLES = ['What does this output tell us?', 'Check the interfaces for errors', 'Why is the BGP neighbour not up?'];
 
-/** @typedef {{ role: string, text?: string, callId?: string, name?: string, status?: string, commands?: string[], detail?: string, el?: HTMLElement, dirty?: boolean, model?: string, streaming?: boolean }} Item */
+/** @typedef {{ role: string, text?: string, callId?: string, name?: string, status?: string, commands?: string[], detail?: string, el?: HTMLElement, dirty?: boolean, model?: string, streaming?: boolean, access?: string, nodeId?: string }} Item */
 /** @type {Map<string, { items: Item[], busy: boolean, opened: boolean, draft: string, provider: string, model: string, sentWith: string }>} */
 const chats = new Map();
 /** @typedef {{ id: string, kind: string, name?: string, url?: string, models?: string[] }} Provider */
@@ -496,7 +496,7 @@ function intro() {
       h('button', { class: 'btn small primary', text: 'Set up', on: { click: setup } }));
   }
   return h('div', { class: 'ai-empty' },
-    h('p', { text: 'Ask about what this session shows. The AI reads the tab and runs commands in it: show commands at once where the session or its group lets AI assistants read (AI assistants may run), any other command only after you click Run. Passwords never reach it; secrets in the output are masked.' }),
+    h('p', { text: 'Ask about what this session shows. The AI reads the tab and runs commands in it as far as the session or its group lets AI assistants (AI assistants may run): nothing, show commands only, or show commands at once and any other command after you click Run. Passwords never reach it; secrets in the output are masked.' }),
     h('div', { class: 'ai-examples' }, ...EXAMPLES.map(x => h('button', { class: 'ai-chip', text: x, on: { click: () => { input.value = x; input.focus(); } } }))));
 }
 
@@ -535,6 +535,24 @@ function itemOf(el) {
   return [...chats.values()].flatMap(c => c.items).find(x => x.el === el);
 }
 
+// refused: a command "AI assistants may run" did not let the AI run, with
+// the way to change that (the session's editor, where it is set).
+function refused(it) {
+  const cmds = it.commands || [];
+  const n = it.nodeId ? state.byId.get(it.nodeId) : null;
+  const why = it.access === 'read' ? 'In this session AI assistants may run show commands only.' : 'AI assistants may not run commands in this session.';
+  const change = async () => {
+    const { editSession } = await import('./editor.js');
+    editSession(n, '', 'Connection');
+    setTimeout(() => /** @type {HTMLElement | null} */ (document.querySelector('select[aria-label="AI assistants may run"]'))?.focus(), 150);
+  };
+  return h('div', { class: 'ai-refused' },
+    h('div', { class: 'ai-tool' }, h('span', { class: 'ai-tool-dot skipped' }), h('span', { text: 'Not run ' }),
+      h('code', { text: cmds.length > 1 ? `${cmds[0]} … (${cmds.length} commands)` : cmds[0] || '' })),
+    h('div', { class: 'ai-refused-why' }, h('span', { text: n ? why : `${why} Save the session to change that.` }),
+      n ? h('button', { type: 'button', class: 'btn small', text: it.access === 'read' ? 'Change what AI may run…' : 'Allow show commands…', on: { click: change } }) : null));
+}
+
 function tool(it) {
   const cmds = it.commands || [];
   if (it.name === 'read_output') {
@@ -553,6 +571,7 @@ function tool(it) {
         h('button', { class: 'btn small primary', text: 'Run', on: { click: () => answer(true) } }),
         h('button', { class: 'btn small', text: 'Skip', on: { click: () => answer(false) } })));
   }
+  if (it.status === 'refused') return refused(it);
   const label = { running: 'Running', done: 'Ran', skipped: 'Skipped' }[it.status] || 'Ran';
   return h('div', { class: 'ai-tool' }, h('span', { class: `ai-tool-dot ${it.status || ''}` }),
     h('span', { text: `${label} ` }), h('code', { text: cmds.length > 1 ? `${cmds[0]} … (${cmds.length} commands)` : cmds[0] || '' }));
@@ -608,7 +627,7 @@ function event(ev) {
     case 'approve':
     case 'tool': {
       let it = c.items.find(x => x.callId === ev.callId);
-      const fields = { name: ev.name || it?.name || 'run_command', commands: ev.commands || it?.commands, detail: ev.detail, status: ev.kind === 'approve' ? 'ask' : ev.status };
+      const fields = { name: ev.name || it?.name || 'run_command', commands: ev.commands || it?.commands, detail: ev.detail, status: ev.kind === 'approve' ? 'ask' : ev.status, access: ev.access, nodeId: ev.nodeId };
       if (!it) { it = { role: 'tool', callId: ev.callId, ...fields }; add(ev.tabId, c, it); } else { Object.assign(it, fields); later(ev.tabId, it); }
       break;
     }
