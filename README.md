@@ -61,10 +61,14 @@ the copy command written for you. Website: [yacm.app](https://yacm.app).
 
 | | |
 |---|---|
+| ![Claude Code and Codex in the AI panel beside a router session](docs/images/06-ai-agents.png) | ![An AI assistant asks to change a router; YACM shows the commands and waits for approval](docs/images/07-ai-approve.png) |
+| **AI agents** beside the session, each in its own tab of the AI panel. | **Your approval**: commands that change something are shown first and sent only when you say so. |
+| ![A Windows desktop over RDP in a tab next to a router session](docs/images/08-rdp.png) | ![The web page of a firewall manager in a tab, with Fill login](docs/images/09-web.png) |
+| **Remote desktops**: Windows over RDP in a tab, next to the network sessions. | **Web pages of devices** in a tab, with the login from the vault. |
 | ![Type to many: one command to four sessions in a 2x2 split](docs/images/02-type-to-many.png) | ![Files tab: an IOS XE image sent to flash: with the MD5 check](docs/images/03-files.png) |
-| **Type to many** in a split view: one command to four devices. | **Files tab** on the session's own SSH connection, with the MD5 check. |
-| ![File servers: TFTP running and the copy command for IOS XE](docs/images/04-file-servers.png) | ![A team library session that now points to another address](docs/images/05-team-guard.png) |
-| **File servers** that write the `copy` command and type it into the session. | **Team libraries** ask before your login goes to a changed address. |
+| **Type to many** in a split view: one command to four devices. | **Files tab**: a file manager on the session's own SSH connection, drag and drop, each copy checked with MD5. |
+| ![File servers: TFTP running and the copy command for IOS XE](docs/images/04-file-servers.png) | |
+| **File servers** that write the `copy` command and type it into the session. | |
 
 ## Download
 

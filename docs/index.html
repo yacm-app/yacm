@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>YACM: connection manager for network engineers</title>
-<meta name="description" content="YACM is a free, open-source SSH, telnet and serial console manager for network engineers and teams that look after hundreds or thousands of devices. Windows, macOS and Linux.">
+<meta name="description" content="YACM is a free, open-source SSH, telnet, serial, RDP, VNC and web session manager with AI assistants under your control, for network engineers and teams that look after hundreds or thousands of devices. Windows, macOS and Linux.">
 <meta property="og:title" content="YACM: Yet Another Connection Manager">
-<meta property="og:description" content="Free, open-source SSH, telnet and serial console manager for network teams.">
+<meta property="og:description" content="Free, open-source connection manager for network teams: SSH, telnet, serial, RDP, VNC and device web pages, with AI under your control.">
 <meta property="og:image" content="https://yacm.app/images/yacm.png">
 <meta property="og:url" content="https://yacm.app/">
 <meta property="og:type" content="website">
@@ -19,7 +19,7 @@
   "@type": "SoftwareApplication",
   "name": "YACM",
   "alternateName": "Yet Another Connection Manager",
-  "description": "Free, open-source SSH, telnet and serial console manager for network engineers and teams.",
+  "description": "Free, open-source connection manager for network engineers and teams: SSH, telnet, serial, RDP, VNC and device web pages, with AI assistants under your control.",
   "url": "https://yacm.app/",
   "downloadUrl": "https://github.com/yacm-app/yacm/releases/latest",
   "image": "https://yacm.app/images/yacm.png",
@@ -47,6 +47,7 @@
   }
   * { box-sizing: border-box; }
   .card code { white-space: nowrap; font-size: 14px; }
+  .card code.cmd { display: block; margin: 4px 0 8px; white-space: normal; overflow-wrap: anywhere; }
   body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, sans-serif; }
   a { color: var(--accent); }
   .wrap { max-width: 1080px; margin: 0 auto; padding: 0 20px; }
@@ -71,6 +72,7 @@
   .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
   .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; }
   .card h3 { margin: 0 0 6px; font-size: 17px; }
+  h3.group { margin: 26px 0 12px; font-size: 14px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
   .card p { margin: 0; color: var(--muted); font-size: 15px; }
   .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 8px; vertical-align: 1px; }
   .badges { display: flex; flex-wrap: wrap; gap: 8px; margin: 20px 0 0; }
@@ -78,6 +80,7 @@
   .security { background: var(--panel); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
   ul.checks { list-style: none; padding: 0; margin: 0; columns: 2 300px; column-gap: 32px; }
   ul.checks li { break-inside: avoid; padding: 0 0 10px 26px; position: relative; }
+  ul.checks.guard { margin-top: 22px; }
   ul.checks li::before { content: ""; position: absolute; left: 4px; top: .55em; width: 9px; height: 9px; border-radius: 2px; background: var(--green); }
   .gallery { display: grid; grid-template-columns: repeat(2, 1fr); gap: 24px; }
   @media (max-width: 720px) { .gallery { grid-template-columns: 1fr; } }
@@ -96,6 +99,7 @@
     <a class="brand" href="./"><img src="images/icon.svg" alt="">YACM</a>
     <nav>
       <a href="#security">Security</a>
+      <a href="#ai">AI</a>
       <a href="#features">Features</a>
       <a href="#screenshots">Screenshots</a>
       <a href="#support">Support</a>
@@ -105,14 +109,14 @@
 
   <div class="hero">
     <h1>One connection manager for all your devices.<br>Free and open source.</h1>
-    <p class="lead">YACM (Yet Another Connection Manager) keeps your SSH, telnet and serial sessions in one place, on Windows, macOS and Linux. It is built for network engineers and works for anyone who looks after devices or servers: share sessions with your colleagues without sharing passwords, and get files onto devices through jump hosts with the copy command written for you.</p>
+    <p class="lead">YACM (Yet Another Connection Manager) keeps your SSH, telnet and serial sessions, remote desktops and the web pages of your devices in one place, on Windows, macOS and Linux. It is built for network engineers and works for anyone who looks after devices or servers: share sessions with your colleagues without sharing passwords, get files onto devices through jump hosts, and ask an AI beside the session what the device is telling you.</p>
     <div class="cta">
       <a class="btn primary" href="https://github.com/yacm-app/yacm/releases">Download</a>
       <a class="btn" href="https://github.com/yacm-app/yacm/blob/main/docs/guide.md">Read the user guide</a>
     </div>
     <p class="platforms">Windows 10 and 11 · macOS 13 or newer · Linux · no installation, no account, no telemetry</p>
     <p class="platforms">Version 1.3.1, December 2026 · <a href="https://github.com/yacm-app/yacm/releases/latest">What's new</a> · the Windows packages are not code-signed yet</p>
-    <div class="shot"><img src="images/yacm.png" width="1440" height="900" alt="YACM: a session tree with data centre, branch and lab groups and a team library next to a Cisco IOS XE session"></div>
+    <div class="shot"><img src="images/yacm.png" width="1440" height="900" alt="YACM: a session tree with data centre, branch and lab groups, a router session and the AI chat beside it planning SNMPv3 and syslog for the router"></div>
   </div>
 </div>
 
@@ -125,6 +129,9 @@
       <li>No telemetry; the update check is off unless you switch it on</li>
       <li>Host keys checked on every hop; changed keys are a warning</li>
       <li>Secrets masked in session logs</li>
+      <li>Unlock with Windows Hello or Touch ID; the key stays on this computer</li>
+      <li>Passwords from KeePass or Bitwarden, without a copy</li>
+      <li>AI off until a group allows it; every AI command in an audit log</li>
       <li>Team libraries without passwords; foreign tunnels switched off</li>
       <li>Public source, SBOM and build provenance for every release</li>
       <li>Signed and notarised macOS app</li>
@@ -137,6 +144,26 @@
   </div>
 </section>
 
+<section id="ai">
+  <div class="wrap">
+    <h2>AI beside your sessions, under your control</h2>
+    <p class="sub">Ask what a device is telling you. The AI reads the session and runs show commands; anything that changes something waits until you approve it.</p>
+    <div class="grid">
+      <div class="card"><h3>AI chat</h3><p>A chat beside the terminal with your own API keys: Anthropic, OpenAI, or a server with the OpenAI API such as Ollama on your own computer. It sees the session, runs show commands and explains what it finds.</p></div>
+      <div class="card"><h3>AI agents</h3><p>Claude Code, Codex, Gemini CLI, GitHub Copilot CLI or Grok Build in the AI panel beside the session, several at once, signed in with your own subscription.</p></div>
+      <div class="card"><h3>MCP connector</h3><p>Claude Desktop and other MCP clients can find your sessions, open one in a tab you can see and run show commands there, without ever seeing a password.</p></div>
+    </div>
+    <ul class="checks guard">
+      <li>Off by default: each group or session allows nothing, show commands only, or other commands after you approve them</li>
+      <li>Show commands on network devices, Linux and Windows run at once; options that change something wait for you</li>
+      <li>Passwords and keys never reach the AI; secrets in the output are masked</li>
+      <li>Every command the AI runs goes into an audit log</li>
+      <li>The AI looks up how YACM works in the guide built into YACM</li>
+      <li>A harmful or inappropriate reply can be reported from the chat</li>
+    </ul>
+  </div>
+</section>
+
 <section id="features">
   <div class="wrap">
     <h2>Built for teams and large networks</h2>
@@ -144,10 +171,11 @@
     <div class="grid">
       <div class="card"><h3>Team libraries</h3><p>Publish a group of sessions as one file on a share or in git. Colleagues see the same devices, read-only, and log in with their own accounts. Libraries never contain passwords.</p></div>
       <div class="card"><h3>Credential profiles</h3><p>One login for many sessions. When your directory password changes, change it once. Profiles also fill in telnet and serial logins.</p></div>
-      <div class="card"><h3>Group defaults and bulk edits</h3><p>A group gives its sessions a login, a jump host, an algorithm profile and colours. Move a site behind a new bastion by changing one group.</p></div>
+      <div class="card"><h3>Group defaults and bulk edits</h3><p>A group gives its sessions a login, a jump host, an algorithm profile and colours. Move a site behind a new bastion by changing one group, or edit many sessions at once in the same editor.</p></div>
       <div class="card"><h3>Find among thousands</h3><p>One field filters the tree and connects; Go to session ranks matches among thousands of sessions and remembers the ones you opened last.</p></div>
       <div class="card"><h3>Import what you have</h3><p>SecureCRT, Xshell, MobaXterm, mRemoteNG, Royal TS, PuTTY, Ásbrú, ssh config, CSV and Excel lists, and NetBox. Saved passwords go into the vault.</p></div>
-      <div class="card"><h3>Type to many, saved commands</h3><p>Send the same commands to several sessions, keep a library of commands per vendor, and highlight errors and alerts in every session.</p></div>
+      <div class="card"><h3>In step with NetBox</h3><p>A folder follows its NetBox query: new devices become sessions, changed addresses follow and devices that are gone are tagged, after a preview.</p></div>
+      <div class="card"><h3>Type to many, saved commands</h3><p>Send the same commands to several sessions side by side in a split view, keep a library of commands per vendor, and highlight errors and alerts in every session.</p></div>
     </div>
   </div>
 </section>
@@ -155,12 +183,24 @@
 <section>
   <div class="wrap">
     <h2>Old and new devices, through any path</h2>
-    <p class="sub">From post-quantum SSH to a console cable.</p>
+    <p class="sub">From post-quantum SSH to a console cable, and the desktops and web pages next to them.</p>
+    <h3 class="group">Terminals</h3>
     <div class="grid">
       <div class="card"><h3><span class="dot" style="background:var(--green)"></span>SSH</h3><p>Modern and post-quantum algorithms by default, compatible and legacy profiles for older gear, keys, agents, .ppk files and certificates, host key checks on every hop.</p></div>
       <div class="card"><h3><span class="dot" style="background:var(--amber)"></span>Telnet</h3><p>For the devices that never learnt SSH, with login automation and telnet break.</p></div>
       <div class="card"><h3><span class="dot" style="background:var(--blue)"></span>Serial consoles</h3><p>Any baud rate and line setting, USB adapters by name, break for ROMMON and password recovery.</p></div>
-      <div class="card"><h3>Jump hosts</h3><p>Chains of jump hosts with their own logins and MFA prompts, per session or for a whole group.</p></div>
+      <div class="card"><h3>IPMI Serial-over-LAN</h3><p>A server's serial console through its BMC (iDRAC, iLO, any IPMI 2.0 BMC), without the vendor's web page or Java.</p></div>
+      <div class="card"><h3>Local terminals and containers</h3><p>PowerShell, cmd, WSL, bash or zsh on this computer, or a shell in a Docker container or Kubernetes pod, with logs, saved commands and automation.</p></div>
+      <div class="card"><h3>X11 forwarding</h3><p>Graphical programs on an SSH server open their windows here, as with ssh -X; the real X cookie never leaves this computer.</p></div>
+    </div>
+    <h3 class="group">Desktops and web pages</h3>
+    <div class="grid">
+      <div class="card"><h3>RDP and VNC</h3><p>Windows (with Network Level Authentication) and xrdp, TigerVNC, macOS Screen Sharing and VNC over TLS, with YACM's own clients on all three systems, through jump hosts, with the clipboard both ways.</p></div>
+      <div class="card"><h3>Web pages of devices</h3><p>The web page of a firewall, iDRAC or controller in a tab, with its own cookies, through jump hosts, and the login filled from the vault.</p></div>
+    </div>
+    <h3 class="group">Paths and files</h3>
+    <div class="grid">
+      <div class="card"><h3>Jump hosts</h3><p>Chains of jump hosts with their own logins and MFA prompts, per session or for a whole group, also through routers that can only type ssh or telnet.</p></div>
       <div class="card"><h3>Files and file servers</h3><p>A Files tab for SFTP and SCP with MD5 checks, command output to a file through the session, and TFTP, HTTP, SCP/SFTP and FTP servers with the copy command written for Cisco, Arista, Juniper and Linux.</p></div>
       <div class="card"><h3>Tunnels</h3><p>Local, remote and dynamic port forwards, a SOCKS and HTTP proxy, and tunnels that bring the file servers to devices behind a jump host and to servers behind a VPN.</p></div>
     </div>
@@ -174,7 +214,7 @@
     <div class="grid">
       <div class="card"><h3>Free for teams</h3><p>No licence per seat and no account: the whole team uses the same version, with shared session libraries and personal logins.</p></div>
       <div class="card"><h3>One program on every desk</h3><p>The same sessions and the same behaviour on Windows, macOS and Linux, from one portable folder or a package manager.</p></div>
-      <div class="card"><h3>Install</h3><p>Windows: unpack the zip and start YACM.exe, or get it from the <a href="https://apps.microsoft.com/detail/9NDFGL8RB4B8">Microsoft Store</a> (Windows 11) or with Scoop (<code>scoop bucket add yacm https://github.com/yacm-app/scoop-bucket</code>). macOS: <code>brew install --cask yacm-app/tap/yacm</code>. Ubuntu, Debian, Fedora: the .deb or .rpm, which then update with apt or dnf. <a href="https://github.com/yacm-app/yacm/releases/latest">All downloads</a></p></div>
+      <div class="card"><h3>Install</h3><p>Windows: unpack the zip and start YACM.exe, or get it from the <a href="https://apps.microsoft.com/detail/9NDFGL8RB4B8">Microsoft Store</a> (Windows 11) or with Scoop: <code class="cmd">scoop bucket add yacm https://github.com/yacm-app/scoop-bucket</code> macOS: <code class="cmd">brew install --cask yacm-app/tap/yacm</code> Ubuntu, Debian, Fedora: the .deb or .rpm, which then update with apt or dnf. <a href="https://github.com/yacm-app/yacm/releases/latest">All downloads</a></p></div>
     </div>
   </div>
 </section>
@@ -182,12 +222,15 @@
 <section id="screenshots">
   <div class="wrap">
     <h2>See it at work</h2>
-    <p class="sub">Real sessions against the YACM demo device.</p>
+    <p class="sub">Real sessions: YACM demo devices and a lab.</p>
     <div class="gallery">
+      <figure><a href="images/06-ai-agents.png"><img src="images/06-ai-agents.png" width="1440" height="900" loading="lazy" alt="Claude Code and Codex in the AI panel beside a router session"></a><figcaption><b>AI agents.</b> Claude Code and Codex beside the session, each in its own tab of the AI panel.</figcaption></figure>
+      <figure><a href="images/07-ai-approve.png"><img src="images/07-ai-approve.png" width="1440" height="900" loading="lazy" alt="An AI assistant asks to change a router; YACM shows the commands and waits for approval"></a><figcaption><b>Your approval.</b> Commands that change something are shown first and sent only when you say so.</figcaption></figure>
+      <figure><a href="images/08-rdp.png"><img src="images/08-rdp.png" width="1440" height="900" loading="lazy" alt="A Windows desktop over RDP in a tab next to a router session"></a><figcaption><b>Remote desktops.</b> Windows over RDP in a tab, next to the network sessions.</figcaption></figure>
+      <figure><a href="images/09-web.png"><img src="images/09-web.png" width="1440" height="900" loading="lazy" alt="The web page of a firewall manager in a tab, with Fill login"></a><figcaption><b>Web pages of devices.</b> The firewall manager's own page in a tab, with the login from the vault.</figcaption></figure>
       <figure><a href="images/02-type-to-many.png"><img src="images/02-type-to-many.png" width="1440" height="900" loading="lazy" alt="Type to many: one command sent to four sessions in a 2x2 split view"></a><figcaption><b>Type to many.</b> One command to four devices in a split view.</figcaption></figure>
-      <figure><a href="images/03-files.png"><img src="images/03-files.png" width="1440" height="900" loading="lazy" alt="Files tab: an IOS XE image sent to flash: with the MD5 check"></a><figcaption><b>Files tab.</b> On the session's own SSH connection, with the MD5 check.</figcaption></figure>
-      <figure><a href="images/04-file-servers.png"><img src="images/04-file-servers.png" width="1440" height="900" loading="lazy" alt="File servers: TFTP running and the copy command written for Cisco IOS XE"></a><figcaption><b>File servers.</b> YACM writes the copy command and types it into the session.</figcaption></figure>
-      <figure><a href="images/05-team-guard.png"><img src="images/05-team-guard.png" width="1440" height="900" loading="lazy" alt="A team library session that now points to another address: YACM asks before connecting"></a><figcaption><b>Team libraries.</b> YACM asks before your login goes to a changed address.</figcaption></figure>
+      <figure><a href="images/03-files.png"><img src="images/03-files.png" width="1440" height="900" loading="lazy" alt="Files tab: an IOS XE image sent to flash: with the MD5 check"></a><figcaption><b>Files tab.</b> A file manager built in, on the session's own SSH connection: drag files to and from the device, each copy checked with MD5.</figcaption></figure>
+      <figure><a href="images/04-file-servers.png"><img src="images/04-file-servers.png" width="1440" height="900" loading="lazy" alt="File servers in a tab: TFTP running and the copy command written for Cisco IOS XE"></a><figcaption><b>File servers.</b> YACM writes the copy command and types it into the session.</figcaption></figure>
     </div>
   </div>
 </section>
