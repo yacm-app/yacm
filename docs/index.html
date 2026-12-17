@@ -47,6 +47,7 @@
   }
   * { box-sizing: border-box; }
   .card code { white-space: nowrap; font-size: 14px; }
+  .card code.cmd { display: block; margin: 4px 0 8px; white-space: normal; overflow-wrap: anywhere; }
   body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, sans-serif; }
   a { color: var(--accent); }
   .wrap { max-width: 1080px; margin: 0 auto; padding: 0 20px; }
@@ -115,7 +116,7 @@
     </div>
     <p class="platforms">Windows 10 and 11 · macOS 13 or newer · Linux · no installation, no account, no telemetry</p>
     <p class="platforms">Version 1.3.1, December 2026 · <a href="https://github.com/yacm-app/yacm/releases/latest">What's new</a> · the Windows packages are not code-signed yet</p>
-    <div class="shot"><img src="images/yacm.png" width="1440" height="900" alt="YACM: a session tree with data centre, branch and lab groups, a router session and the AI chat beside it explaining why an interface is down"></div>
+    <div class="shot"><img src="images/yacm.png" width="1440" height="900" alt="YACM: a session tree with data centre, branch and lab groups, a router session and the AI chat beside it planning SNMPv3 and syslog for the router"></div>
   </div>
 </div>
 
@@ -213,7 +214,7 @@
     <div class="grid">
       <div class="card"><h3>Free for teams</h3><p>No licence per seat and no account: the whole team uses the same version, with shared session libraries and personal logins.</p></div>
       <div class="card"><h3>One program on every desk</h3><p>The same sessions and the same behaviour on Windows, macOS and Linux, from one portable folder or a package manager.</p></div>
-      <div class="card"><h3>Install</h3><p>Windows: unpack the zip and start YACM.exe, or get it from the <a href="https://apps.microsoft.com/detail/9NDFGL8RB4B8">Microsoft Store</a> (Windows 11) or with Scoop (<code>scoop bucket add yacm https://github.com/yacm-app/scoop-bucket</code>). macOS: <code>brew install --cask yacm-app/tap/yacm</code>. Ubuntu, Debian, Fedora: the .deb or .rpm, which then update with apt or dnf. <a href="https://github.com/yacm-app/yacm/releases/latest">All downloads</a></p></div>
+      <div class="card"><h3>Install</h3><p>Windows: unpack the zip and start YACM.exe, or get it from the <a href="https://apps.microsoft.com/detail/9NDFGL8RB4B8">Microsoft Store</a> (Windows 11) or with Scoop: <code class="cmd">scoop bucket add yacm https://github.com/yacm-app/scoop-bucket</code> macOS: <code class="cmd">brew install --cask yacm-app/tap/yacm</code> Ubuntu, Debian, Fedora: the .deb or .rpm, which then update with apt or dnf. <a href="https://github.com/yacm-app/yacm/releases/latest">All downloads</a></p></div>
     </div>
   </div>
 </section>
@@ -225,10 +226,10 @@
     <div class="gallery">
       <figure><a href="images/06-ai-agents.png"><img src="images/06-ai-agents.png" width="1440" height="900" loading="lazy" alt="Claude Code and Codex in the AI panel beside a router session"></a><figcaption><b>AI agents.</b> Claude Code and Codex beside the session, each in its own tab of the AI panel.</figcaption></figure>
       <figure><a href="images/07-ai-approve.png"><img src="images/07-ai-approve.png" width="1440" height="900" loading="lazy" alt="An AI assistant asks to change a router; YACM shows the commands and waits for approval"></a><figcaption><b>Your approval.</b> Commands that change something are shown first and sent only when you say so.</figcaption></figure>
-      <figure><a href="images/08-rdp.png"><img src="images/08-rdp.png" width="1440" height="900" loading="lazy" alt="A Windows desktop over RDP in a tab next to a router session"></a><figcaption><b>Remote desktops.</b> A Windows server over RDP in a tab, next to the network.</figcaption></figure>
-      <figure><a href="images/09-web.png"><img src="images/09-web.png" width="1440" height="900" loading="lazy" alt="The web page of a firewall in a tab, with Fill login"></a><figcaption><b>Web pages of devices.</b> The firewall's own page in a tab, with the login from the vault.</figcaption></figure>
+      <figure><a href="images/08-rdp.png"><img src="images/08-rdp.png" width="1440" height="900" loading="lazy" alt="A Windows desktop over RDP in a tab next to a router session"></a><figcaption><b>Remote desktops.</b> Windows over RDP in a tab, next to the network sessions.</figcaption></figure>
+      <figure><a href="images/09-web.png"><img src="images/09-web.png" width="1440" height="900" loading="lazy" alt="The web page of a firewall manager in a tab, with Fill login"></a><figcaption><b>Web pages of devices.</b> The firewall manager's own page in a tab, with the login from the vault.</figcaption></figure>
       <figure><a href="images/02-type-to-many.png"><img src="images/02-type-to-many.png" width="1440" height="900" loading="lazy" alt="Type to many: one command sent to four sessions in a 2x2 split view"></a><figcaption><b>Type to many.</b> One command to four devices in a split view.</figcaption></figure>
-      <figure><a href="images/03-files.png"><img src="images/03-files.png" width="1440" height="900" loading="lazy" alt="Files tab: an IOS XE image sent to flash: with the MD5 check"></a><figcaption><b>Files tab.</b> On the session's own SSH connection, with the MD5 check.</figcaption></figure>
+      <figure><a href="images/03-files.png"><img src="images/03-files.png" width="1440" height="900" loading="lazy" alt="Files tab: an IOS XE image sent to flash: with the MD5 check"></a><figcaption><b>Files tab.</b> A file manager built in, on the session's own SSH connection: drag files to and from the device, each copy checked with MD5.</figcaption></figure>
       <figure><a href="images/04-file-servers.png"><img src="images/04-file-servers.png" width="1440" height="900" loading="lazy" alt="File servers in a tab: TFTP running and the copy command written for Cisco IOS XE"></a><figcaption><b>File servers.</b> YACM writes the copy command and types it into the session.</figcaption></figure>
     </div>
   </div>
