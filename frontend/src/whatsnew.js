@@ -12,6 +12,7 @@ export const WHATS_NEW = [
     items: [
       ['Web pages in a tab on Windows and macOS', 'Web sessions now open in a tab on Windows (WebView2) and macOS too, as on Linux: with the session\'s own cookies, Fill login, certificates accepted once like a host key, and through jump hosts (on a Mac from macOS 14).'],
       ['Report an AI reply', 'Report under a reply in the AI chat tells the YACM authors about a harmful or inappropriate one, by email that you can edit before sending.'],
+      ['The AI chat keeps to "AI assistants may run"', 'The setting now means the same for the AI chat as for agents and the AI connector. Nothing: the chat reads the tab and gives commands to insert. Show commands only: it runs show commands and nothing else. Show commands, other commands after I approve them: as before, with Run and Skip. A command that was not run says why, with a button to the setting.'],
     ],
   },
   {
