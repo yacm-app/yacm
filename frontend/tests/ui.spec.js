@@ -2484,6 +2484,17 @@ test('AI chat: providers in Settings, ask beside the tab, switch the model, appr
   await expect(ask).toContainText('Run these 2 commands on core-sw1?');
   await ask.getByRole('button', { name: 'Run' }).click();
   expect((await calls(page, 'AIChatApprove')).at(-1).args).toEqual([tabId, 'c2', true]);
+  // A command the session's setting does not let the AI run: why, and the
+  // way to the setting.
+  await emit({ kind: 'tool', callId: 'c3', name: 'run_command', status: 'refused', commands: ['conf t'], access: 'read', nodeId: 's1' });
+  const refused = page.locator('#ai-panel .ai-refused');
+  await expect(refused).toContainText('Not run conf t');
+  await expect(refused).toContainText('In this session AI assistants may run show commands only.');
+  await refused.getByRole('button', { name: 'Change what AI may run…' }).click();
+  await expect(page.getByRole('dialog').getByLabel('AI assistants may run')).toBeFocused();
+  await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
+  await emit({ kind: 'tool', callId: 'c4', name: 'run_command', status: 'refused', commands: ['show clock'], access: 'none', nodeId: '' });
+  await expect(page.locator('#ai-panel .ai-refused').nth(1)).toContainText('AI assistants may not run commands in this session. Save the session to change that.');
   await emit({ kind: 'text', text: 'The port was **shut down**. ' });
   await emit({ kind: 'text', text: 'To save it:\n\n```\nwrite memory\n```\n\nThen check:\n\n```\nshow interfaces status\nshow interfaces counters errors\n```\n' });
   await emit({ kind: 'done' });

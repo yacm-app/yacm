@@ -65,7 +65,7 @@ func TestAIChat(t *testing.T) {
 			}
 		}
 	})
-	g, _ := a.SaveNode(store.Node{Name: "Core", IsGroup: true, AIAccess: store.AIRead}, nil)
+	g, _ := a.SaveNode(store.Node{Name: "Core", IsGroup: true, AIAccess: store.AIApprove}, nil)
 	sess := store.Session{Protocol: store.ProtoSSH, Host: "127.0.0.1", Port: port, User: "admin", Auth: store.AuthPassword}
 	r1, err := a.SaveNode(store.Node{Name: "R1", ParentID: g.ID, Session: &sess}, &SecretInput{Password: sp("pw")})
 	if err != nil {
@@ -86,6 +86,20 @@ func TestAIChat(t *testing.T) {
 {"type":"message_delta","delta":{"stop_reason":"tool_use"}}`,
 		`{"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}
 {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Done."}}
+{"type":"message_delta","delta":{"stop_reason":"end_turn"}}`,
+		// Show commands only: conf t is not run.
+		`{"type":"content_block_start","index":0,"content_block":{"type":"tool_use","id":"t5","name":"run_command"}}
+{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"{\"command\":\"conf t\"}"}}
+{"type":"message_delta","delta":{"stop_reason":"tool_use"}}`,
+		`{"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}
+{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Run conf t yourself."}}
+{"type":"message_delta","delta":{"stop_reason":"end_turn"}}`,
+		// Nothing: not even a show command.
+		`{"type":"content_block_start","index":0,"content_block":{"type":"tool_use","id":"t7","name":"run_command"}}
+{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"{\"command\":\"show clock\"}"}}
+{"type":"message_delta","delta":{"stop_reason":"tool_use"}}`,
+		`{"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}
+{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Run show clock yourself."}}
 {"type":"message_delta","delta":{"stop_reason":"end_turn"}}`,
 	}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -154,7 +168,6 @@ func TestAIChat(t *testing.T) {
 		time.Sleep(50 * time.Millisecond)
 	}
 	mu.Lock()
-	defer mu.Unlock()
 	if len(reqs) != 4 {
 		t.Fatalf("%d requests", len(reqs))
 	}
@@ -191,6 +204,66 @@ func TestAIChat(t *testing.T) {
 	var rec map[string]any
 	if json.Unmarshal([]byte(strings.Split(strings.TrimSpace(string(b)), "\n")[0]), &rec) != nil {
 		t.Fatal("audit not JSON")
+	}
+
+	mu.Unlock()
+
+	// The setting means what it says, as for agents: with show commands
+	// only, conf t is not run (and not offered to approve); with nothing,
+	// not even show clock. The AI is told why, the chat shows where to
+	// change it.
+	round := func(access string, msg, cmd string) {
+		t.Helper()
+		g.AIAccess = access
+		if _, err := a.SaveNode(*g, nil); err != nil {
+			t.Fatal(err)
+		}
+		mu.Lock()
+		events = nil
+		mu.Unlock()
+		if err := a.AIChatSend(tabID, msg, "p1", "claude-test"); err != nil {
+			t.Fatal(err)
+		}
+		deadline := time.Now().Add(20 * time.Second)
+		for {
+			mu.Lock()
+			done := len(events) > 0 && events[len(events)-1]["kind"] == "done"
+			mu.Unlock()
+			if done || time.Now().After(deadline) {
+				break
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		var refused map[string]any
+		for _, e := range events {
+			if e["kind"] == "approve" {
+				t.Fatalf("%s: approval asked for %v", access, e["commands"])
+			}
+			if e["kind"] == "tool" && e["status"] == "refused" {
+				refused = e
+			}
+		}
+		if refused == nil || refused["access"] != access || refused["nodeId"] != r1.ID {
+			t.Fatalf("%s: events %v", access, events)
+		}
+		b, _ := os.ReadFile(filepath.Join(a.mcpDir(), mcpAudit))
+		if !strings.Contains(string(b), `"command":"`+cmd+`","decision":"refused"`) {
+			t.Fatalf("%s: audit %s", access, b)
+		}
+		last := reqs[len(reqs)-1]
+		if !strings.Contains(last, "Not run") || !strings.Contains(last, "code block") {
+			t.Fatalf("%s: the AI was not told: %s", access, last)
+		}
+	}
+	round(store.AIRead, "Configure it", "conf t")
+	if !strings.Contains(reqs[len(reqs)-1], "may not run here") {
+		t.Fatalf("system prompt for show commands only: %s", reqs[len(reqs)-1])
+	}
+	round(store.AINone, "What time is it there?", "show clock")
+	if !strings.Contains(reqs[len(reqs)-1], "You may not run commands in this tab") {
+		t.Fatalf("system prompt for nothing: %s", reqs[len(reqs)-1])
 	}
 }
 
