@@ -4,12 +4,13 @@ go 1.26.4
 
 require (
 	github.com/Microsoft/go-winio v0.6.4
-	github.com/bougou/go-ipmi v0.9.2
+	github.com/bougou/go-ipmi v0.9.3
 	github.com/creack/pty v1.1.24
 	github.com/goccy/go-yaml v1.19.2
 	github.com/pkg/sftp v1.13.13
 	github.com/tc-hib/winres v0.3.1
 	github.com/tobischo/gokeepasslib/v3 v3.7.1
+	github.com/wailsapp/go-webview2 v1.0.22
 	github.com/wailsapp/wails/v2 v2.17.1
 	go.bug.st/serial v1.8.0
 	golang.org/x/crypto v0.60.0
@@ -46,7 +47,6 @@ require (
 	github.com/tobischo/argon2 v0.2.0 // indirect
 	github.com/valyala/bytebufferpool v1.0.0 // indirect
 	github.com/valyala/fasttemplate v1.2.2 // indirect
-	github.com/wailsapp/go-webview2 v1.0.22 // indirect
 	golang.org/x/image v0.47.0 // indirect
 	golang.org/x/net v0.64.0 // indirect
 	golang.org/x/term v0.48.0 // indirect
