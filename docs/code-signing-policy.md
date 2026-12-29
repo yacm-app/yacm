@@ -5,15 +5,27 @@ and approve a signed release, and what YACM sends over the network.
 
 ## Windows
 
-Free code signing provided by [SignPath.io](https://about.signpath.io),
-certificate by [SignPath Foundation](https://signpath.org).
+`YACM.exe` in `yacm-*-windows-x64.zip` and `yacm-*-windows-arm64.zip`, and
+`yacm-demo-device.exe` in `yacm-demo-device-*-windows.zip`, are signed with the
+maintainer's Certum Open Source Code Signing certificate (issued by Certum
+Code Signing 2021 CA) and timestamped by Certum. Releases up to 1.3.1 are not
+signed. Only files built from this repository are signed.
 
-The application to SignPath Foundation is under review. Until it is approved,
-the Windows packages are not signed; the first release after that is.
+The private key stays in Certum's SimplySign cloud service. The release
+workflow signs in its job "Sign the Windows packages", which uses the
+environment `release` (only the maintainer can approve it), on the commit of
+`main` the release is built from (`build/windows/sign.ps1`). The zips are
+signed before their checksums, software bill of materials and build
+provenance are made, so those cover the signed files.
 
-Signed files: `YACM.exe` in `yacm-*-windows-x64.zip` and
-`yacm-*-windows-arm64.zip`, and `yacm-demo-device.exe` in
-`yacm-demo-device-*-windows.zip`. Only files built from this repository are signed.
+To check a file: Properties > Digital Signatures, or in PowerShell
+`Get-AuthenticodeSignature YACM.exe` (status Valid, a signer whose name
+starts with "Open Source Developer", issued by Certum Code Signing 2021 CA).
+The current certificate has the SHA-1 thumbprint
+`01B8992549323A83AB44DDDB6423E2C8898E5935` and is valid until 29 December
+2027.
+
+The Microsoft Store package is signed by Microsoft.
 
 ## macOS
 
@@ -51,7 +63,7 @@ organisation, `--repo icavar/yacm`).
 
 Contributions from others come as pull requests and are reviewed before they
 are merged ([CONTRIBUTING.md](../CONTRIBUTING.md)). All team members use
-multi-factor authentication for GitHub and SignPath.
+multi-factor authentication for GitHub and Certum.
 
 ## Privacy
 
