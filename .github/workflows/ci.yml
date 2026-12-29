@@ -101,6 +101,12 @@ jobs:
           path: dist-macos/*.dmg
           retention-days: 7
 
+      # The release's signing script, as far as it needs no Certum login.
+      - name: Signing script self-test
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./build/windows/sign.ps1 -SelfTest
+
       # Real RDP server for the RDP tests (they skip without it).
       - name: RDP test server
         if: runner.os == 'Linux'

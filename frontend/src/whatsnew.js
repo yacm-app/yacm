@@ -8,6 +8,12 @@
 //   { version: '1.1.0', items: [['Title', 'One or two sentences.'], …] },
 export const WHATS_NEW = [
   {
+    version: '1.3.2',
+    items: [
+      ['Signed for Windows', 'YACM.exe and the demo device in the Windows downloads are signed with a code signing certificate from Certum, so Windows names the publisher instead of an unknown one. For a while after a release SmartScreen may still ask before it starts.'],
+    ],
+  },
+  {
     version: '1.3.1',
     items: [
       ['Web pages in a tab on Windows and macOS', 'Web sessions now open in a tab on Windows (WebView2) and macOS too, as on Linux: with the session\'s own cookies, Fill login, certificates accepted once like a host key, and through jump hosts (on a Mac from macOS 14).'],

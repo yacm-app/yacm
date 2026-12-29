@@ -8,7 +8,8 @@ name: Release
 # (download them from the run's Artifacts section), e.g. a .dmg for testers.
 # A tag pushed from a computer still works as before: packages and a draft.
 # Every run also builds the Microsoft Store bundle (artifact store-msix),
-# which is uploaded to Partner Center by hand.
+# which is uploaded to Partner Center by hand. For a release, the Windows
+# zips are signed (job windows-sign) before they go into it.
 # In a private copy (yacm-dev) it builds the Windows and Linux packages only:
 # no macOS (its minutes count ten times) and no release, which comes from the
 # public repository.
@@ -178,6 +179,50 @@ jobs:
           path: store/*.msixbundle
           retention-days: 30
 
+  # YACM.exe and the demo device in the Windows zips, signed with the Certum
+  # certificate in SimplySign (build/windows/sign.ps1, docs/code-signing-policy.md).
+  # The login lives in the environment "release", which only the maintainer
+  # can approve: secrets CERTUM_EMAIL and CERTUM_TOTP, variable
+  # CERTUM_THUMBPRINT. A fork without them releases its zips unsigned.
+  windows-sign:
+    name: Sign the Windows packages
+    needs: [plan, windows-linux]
+    if: needs.plan.outputs.release != '' && !github.event.repository.private
+    environment: release
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: yacm-windows-linux
+          path: in
+      - name: Sign
+        shell: pwsh
+        env:
+          CERTUM_EMAIL: ${{ secrets.CERTUM_EMAIL }}
+          CERTUM_TOTP: ${{ secrets.CERTUM_TOTP }}
+          CERTUM_THUMBPRINT: ${{ vars.CERTUM_THUMBPRINT }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Path signed | Out-Null
+          Copy-Item -Path in/*-windows*.zip -Destination signed
+          $zips = @(Get-ChildItem signed/*.zip | ForEach-Object FullName)
+          if ($zips.Count -ne 3) { throw "expected 3 Windows zips, found $($zips.Count)" }
+          if (-not $env:CERTUM_TOTP) {
+            if ($env:GITHUB_REPOSITORY -eq 'yacm-app/yacm') { throw 'CERTUM_TOTP is not set in the environment release' }
+            Write-Host '::warning::No Certum login: the Windows zips stay unsigned'
+            exit 0
+          }
+          ./build/windows/sign.ps1 @zips
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-signed
+          path: signed/*.zip
+          retention-days: 30
+
   macos:
     name: macOS disk image and demo
     needs: plan
@@ -249,7 +294,7 @@ jobs:
   publish:
     name: Draft GitHub release
     if: needs.plan.outputs.release != '' && !github.event.repository.private
-    needs: [plan, windows-linux, msix, macos]
+    needs: [plan, windows-linux, windows-sign, msix, macos]
     environment: release
     runs-on: ubuntu-24.04
     permissions:
@@ -267,6 +312,20 @@ jobs:
           pattern: yacm-*
           path: out
           merge-multiple: true
+      # The signed Windows zips take the place of the unsigned ones.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: windows-signed
+          path: signed
+      - name: Signed Windows zips
+        run: |
+          n=0
+          for f in signed/*.zip; do
+            [ -f "out/$(basename "$f")" ] || { echo "::error::$(basename "$f") is not among the packages"; exit 1; }
+            cp -f "$f" out/; n=$((n + 1))
+          done
+          [ "$n" -eq 3 ] || { echo "::error::expected 3 signed Windows zips, got $n"; exit 1; }
+          ls -l out
       # Software bill of materials: the Go modules and npm packages in the
       # build (go.mod / go.sum and frontend/package-lock.json), SPDX JSON.
       - name: SBOM

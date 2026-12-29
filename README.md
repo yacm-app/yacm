@@ -76,10 +76,10 @@ Get the latest version from [Releases](https://github.com/yacm-app/yacm/releases
 
 - **Windows** (10 and 11): unpack `yacm-*-windows-x64.zip` (most PCs) or
   `yacm-*-windows-arm64.zip` (Windows on ARM) and start `YACM.exe`. No
-  installation and no administrator rights are needed. Until the Windows
-  builds are signed (see the [code signing policy](docs/code-signing-policy.md)),
-  SmartScreen may ask: *More info > Run anyway*. Or install it from the
-  [Microsoft Store](https://apps.microsoft.com/detail/9NDFGL8RB4B8)
+  installation and no administrator rights are needed. `YACM.exe` is signed
+  ([code signing policy](docs/code-signing-policy.md)); for a while after a
+  release SmartScreen may still ask: *More info > Run anyway*. Or install it
+  from the [Microsoft Store](https://apps.microsoft.com/detail/9NDFGL8RB4B8)
   (Windows 11; also `winget install 9NDFGL8RB4B8 --source msstore`), or with
   Scoop: `scoop bucket add yacm https://github.com/yacm-app/scoop-bucket`,
   then `scoop install yacm/yacm`. All of them share the same data folder.

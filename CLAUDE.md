@@ -13,7 +13,8 @@ Nothing beyond section 7. Contributions need the CLA (`CLA.md`; for employers
 `CLA-ENTITY.md`; both Harmony).
 Privacy: the maintainer's full name appears only in the copyright line of
 `NOTICE.md` and as the party in `CLA.md`; elsewhere "The YACM Authors" or the
-project link, contact `support@yacm.app`. Every Go and JavaScript source file
+project link, contact `support@yacm.app`. (The Windows signature carries it
+too: Certum issues Open Source certificates to a person.) Every Go and JavaScript source file
 starts with the SPDX and copyright header (`core/headers_test.go`); new
 dependencies must be permissively licensed (`tools/licensecheck`).
 
@@ -193,7 +194,10 @@ candidates are `0.9.0-rc.1`, `-rc.2` …: a pre-release for testers; the
 final version drops the suffix. Releases are made from the browser: Actions > Release >
 Run workflow on `main` with the version (`v0.9.0`) builds Windows, Linux
 and macOS packages, the SBOM and (in the public repository) build
-provenance, the Microsoft Store bundle (`build/windows/msix.sh` on a Windows
+provenance, signs `YACM.exe` and the demo device in the Windows zips (job
+`windows-sign`, `build/windows/sign.ps1`: the Certum certificate in
+SimplySign, logged in with the secrets `CERTUM_EMAIL` and `CERTUM_TOTP` and
+the variable `CERTUM_THUMBPRINT` of the environment `release`), the Microsoft Store bundle (`build/windows/msix.sh` on a Windows
 runner; the run's artifact `store-msix`, uploaded to Partner Center by hand,
 not a release file), and a draft GitHub release with notes from What's new on that
 commit (for 0.9.x with the beta line); Publish on the Releases page creates the tag, and the run the tag
