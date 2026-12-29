@@ -565,7 +565,8 @@ func stampLines(b []byte, midLine bool, now time.Time) ([]byte, bool) {
 		return b, midLine
 	}
 	stamp := []byte(now.Format("[2006-01-02 15:04:05] "))
-	out := make([]byte, 0, len(b)+len(stamp)*4)
+	// Room for the text; append grows it for the stamps.
+	out := make([]byte, 0, len(b))
 	for _, c := range b {
 		if !midLine && c != '\n' && c != '\r' {
 			out = append(out, stamp...)
